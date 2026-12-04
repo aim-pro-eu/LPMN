@@ -23,7 +23,7 @@ A BPMN-like language for modeling learning processes (courses, workshops, exerci
 ### 1.1 Requirements
 
 | # | Requirement | Main constructs |
-|---|---|---|
+| --- | --- | --- |
 | R1 | **Hierarchy**: a task can be detailed in a linked diagram | `CompositeTask`, `ProcessInterface`, `RoleParameter` |
 | R2 | **Real-time adaptation**: abstract tasks defined by goals, structural constraints and prerequisites, realised at runtime. A failed prerequisite triggers a remediation path that may rejoin the main flow at a different point | `AdaptiveTask`, `AdaptationSpec`, `Prerequisite`, `RemediationHandler`, `ReentryPolicy`, `Anchor` |
 | R3 | **Roles and participants**: who does what and how they interact. TRAINER and LEARNER are interchangeable among people. AGENT is reserved for software agents, and a process may contain several agents that interact with each other | `PerformerAssignment`, `ExecutionMode`, `AgentProfile`, `InteractionTask`, `MessageFlow` |
@@ -44,8 +44,8 @@ A BPMN-like language for modeling learning processes (courses, workshops, exerci
 
 ### 1.4 Terminology
 
-- **Remediation** (not "compensation"): the recovery path taken when prerequisites fail. In BPMN, *compensation* means undoing completed work, which is a different thing.
-- **Role** = a responsibility in a given activity. **Participant** = who someone is. A role is never an attribute of a participant.
+- **Remediation**: the recovery path taken when prerequisites fail.
+- **Role**: a responsibility in a given activity. **Participant**: who someone is. A role is never an attribute of a participant.
 
 ---
 
@@ -57,10 +57,21 @@ A BPMN-like language for modeling learning processes (courses, workshops, exerci
 - `extends` inheritance, `abstract` non-instantiable
 - References to other elements are by id
 
+### 2.2 Class-to-Metamodel mapping and conventions
+
+- Classes with `extends` become metamodel classes with inheritance. Multiple inheritance is allowed.
+- `abstract class` are abstract metamodel classes.
+- Enumerations starts with `E`.
+- `Ref<T>` attributes become metamodel references.
+- `T`, `T?` and `T[]` attributes become metamodel attributes with multiplicity 1, 0..1, 0..\*, respectively.
+- If `T` is a primitive type (Bool, Int, Real, String, Duration, Timestamp, Enum). Otherwise they become containment references.
+- `Set<T>` attributes become unordered containment references.
+- `Map<K,V>` attributes become unordered containment of object of class `<K>To<V>MapEntry` with attributes `key: K` and `value: V`.
+
 ### 2.2 Packages
 
 | Package | Content |
-|---|---|
+| --- | --- |
 | **Core** | `Element`, expressions, `StatePath`, `DurationSpec` |
 | **Process** | model root, process definitions, interfaces, lanes |
 | **Flow** | activities, events, gateways, anchors, flows |
@@ -71,7 +82,7 @@ A BPMN-like language for modeling learning processes (courses, workshops, exerci
 
 ### 2.3 Class hierarchy
 
-```
+```text
 Element
 ├── Model                         (root)
 ├── ProcessDefinition
@@ -106,30 +117,32 @@ Element
 
 ### 2.4 Core
 
-```
-abstract Element
+```typescript
+abstract class Element {
   id: ID
   name: String
   documentation: String?
+}
 
-abstract Expression
-  body: String                    // written in the expression language (§3)
+abstract class Expression { body: String }                    // written in the expression language (§3)
 class Predicate extends Expression        // → Bool
 class ValueExpr extends Expression        // → value
 class BindingExpr extends Expression      // → Set<Participant>
 
-class StatePath
-  path: String                    // restricted sub-grammar, see §3.8
+class StatePath { path: String }                   // restricted sub-grammar, see §3.8
 
-class DurationSpec
+class DurationSpec {
   expected: Duration?
   max: Duration?
+}
+
+abstract class IMessage       // Just a type for MessageFlow.source/target, not a model element
 ```
 
 ### 2.5 Process
 
-```
-class Model extends Element               // root: everything shared
+```typescript
+class Model extends Element {               // root: everything shared
   competences: Competence[]
   goals: LearningGoal[]
   stateSchema: StateSchema
@@ -137,27 +150,33 @@ class Model extends Element               // root: everything shared
   tools: Tool[]
   resources: Resource[]
   processes: ProcessDefinition[]
+}
 
-class ProcessDefinition extends Element
+class ProcessDefinition extends Element {
   interface: ProcessInterface
-  lanes: Lane[]
   nodes: FlowNode[]
   flows: Flow[]
-  origin: { AUTHORED, GENERATED }
+  lanes: Lane[]
+  origin: EProcessOrigin
+}
 
-class ProcessInterface
+class ProcessInterface {
   roleParameters: RoleParameter[]         // "I need 1 TRAINER and N LEARNERs"
   goals: LearningGoal[]                   // exposed goals
   prerequisites: Prerequisite[]           // exposed prerequisites
+}
 
-class RoleParameter extends Element
+class RoleParameter extends Element {
   role: Role
   min: Int
   max: Int?                               // null = unbounded
+}
 
-class Lane extends Element
+class Lane extends Element, IMessage {
   role: Role
   binding: BindingExpr?
+  nodes: FlowNode[]
+}
 ```
 
 Every process definition has a **single entry and a single exit**. This keeps fragments composable and easier to validate.
@@ -166,15 +185,14 @@ Every process definition has a **single entry and a single exit**. This keeps fr
 
 #### Activities
 
-```
-abstract FlowNode extends Element
-  lane: Lane?
+```typescript
+abstract class FlowNode extends Element
 
-abstract Activity extends FlowNode
+abstract class Activity extends FlowNode, IMessage {
   performers: PerformerAssignment[]
-  mode: ExecutionMode
+  mode: EExecutionMode
   completion: CompletionCondition?        // required when mode is PER_PARTICIPANT or PER_GROUP
-  modality: Modality?
+  modality: EModality?
   duration: DurationSpec?
   prerequisites: Prerequisite[]
   effects: Effect[]
@@ -184,52 +202,60 @@ abstract Activity extends FlowNode
   support: SupportAssignment[]            // supporting agents (e.g. AI tutor)
   outputs: OutputSpec[]
   boundaryEvents: BoundaryEvent[]
+}
 
-class Task extends Activity
-  taskType: TaskType
+class Task extends Activity { 
+  taskType: ETaskType 
+}
 
-class ServiceTask extends Activity        // the process itself calls a tool
+class ServiceTask extends Activity   {     // the process itself calls a tool
   invocation: ToolInvocation
+}
 
-class CompositeTask extends Activity      // R1: hierarchy
+class CompositeTask extends Activity {      // R1: hierarchy
   calledProcess: Ref<ProcessDefinition>
   roleBindings: RoleBinding[]
+}
 
-class AdaptiveTask extends Activity       // R2: generated at runtime
+class AdaptiveTask extends Activity {      // R2: generated at runtime
   spec: AdaptationSpec
+}
 
-class InteractionTask extends Activity    // interaction among agents
-  pattern: InteractionPattern
+class InteractionTask extends Activity {   // interaction among agents
+  pattern: EInteractionPattern
   coordinator: BindingExpr?               // required for DELEGATION
   maxTurns: Int
   timeout: Duration
-  aggregation: Aggregation?               // for CONSENSUS
+  aggregation: EAggregation?               // for CONSENSUS
   onDisagreement: Activity?               // e.g. TRAINER approval
   fallback: Activity?
+}
 
-class OutputSpec extends Element
-  type: { ARTIFACT, EVIDENCE, MESSAGE }
+class OutputSpec extends Element {
+  type: EOutputType
   target: StatePath?
+}
 ```
 
-`ASSESSMENT` tasks are where the system **measures** learners and updates the learner model, so they are usually followed by a gateway.
+`ASSESSMENT` and `TRAINER_FEEDBACK` tasks are where the system **measures** users and updates their learner models or the context models, so they are usually followed by a gateway.
 
 #### Events
 
-```
-abstract Event extends FlowNode
+```typescript
+abstract class Event extends FlowNode
 class StartEvent extends Event
 class EndEvent extends Event
-class IntermediateEvent extends Event
+class IntermediateEvent extends Event {
   trigger: EventTrigger
+}
 
-class BoundaryEvent extends Event
-  attachedTo: Ref<Activity>
+class BoundaryEvent extends Element {
   trigger: EventTrigger
   interrupting: Bool
   handler: RemediationHandler?            // only with PrerequisiteFailedTrigger
+}
 
-abstract EventTrigger
+abstract class EventTrigger
 class TimerTrigger extends EventTrigger              { after: Duration?, at: ValueExpr? }
 class MessageTrigger extends EventTrigger            { messageType: String }
 class SignalTrigger extends EventTrigger             { signal: String }
@@ -242,39 +268,42 @@ Remediation is attached through a `BoundaryEvent`, so it is visible in the diagr
 
 #### Gateways, anchors, flows
 
-```
-abstract Gateway extends FlowNode
+```typescript
+abstract class Gateway extends FlowNode
 
-class DecisionGateway extends Gateway
-  selection: SelectionMode                // FIRST, LONGEST, ALL
+class DecisionGateway extends Gateway {
+  selection: ESelectionMode                // FIRST, LONGEST, ALL
   defaultFlow: Ref<SequenceFlow>
+}
 
 class ParallelGateway extends Gateway     // AND-split
 class EventBasedGateway extends Gateway
 
-class JoinGateway extends Gateway
-  kind: { AND, XOR, OR }                  // OR = with dead-path elimination
-  matches: Ref<Gateway>?                  // corresponding split
+class JoinGateway extends Gateway {
+  kind: EJoinKind                         // OR = with dead-path elimination
+}
 
 class Anchor extends FlowNode             // named re-entry point
 
-abstract Flow extends Element
-class SequenceFlow extends Flow
+abstract class Flow extends Element
+class SequenceFlow extends Flow {
   source: Ref<FlowNode>
   target: Ref<FlowNode>
   condition: Predicate?
   order: Int?                             // order for FIRST, tie-break for LONGEST
+}
 
-class MessageFlow extends Flow
-  source: Ref<Activity> | Ref<Lane>
-  target: Ref<Activity> | Ref<Lane>
+class MessageFlow extends Flow {
+  source: MessageInterface
+  target: MessageInterface
   messageType: String
+}
 ```
 
-**Gateway selection modes**
+### Gateway selection modes
 
 | Mode | Behaviour |
-|---|---|
+| --- | --- |
 | `FIRST` | take only the first outgoing flow (by `order`) whose condition is true |
 | `LONGEST` | among the true conditions, take the one with the greatest **length**, meaning the number of atoms in its syntax tree (§3.10). Ties are broken by `order` |
 | `ALL` | take every outgoing flow whose condition is true |
@@ -284,35 +313,42 @@ class MessageFlow extends Flow
 
 ### 2.7 Knowledge
 
-```
-class Competence extends Element
+```typescript
+class Competence extends Element {
   parent: Ref<Competence>?                // hierarchical taxonomy
+}
 
-class LearningGoal extends Element
+class LearningGoal extends Element {
   competence: Ref<Competence>
   targetLevel: Real                       // mastery threshold in [0, 1]
-  bloomLevel: BloomLevel?
+  bloomLevel: EBloomLevel?
+}
 
-class GoalContribution
+class GoalContribution {
   goal: Ref<LearningGoal>
   expectedDelta: Real?
+}
 
-class StateSchema
+class StateSchema {
   learnerAttributes: AttributeDef[]       // one copy per learner
   contextAttributes: AttributeDef[]       // one shared copy
+}
 
-class AttributeDef extends Element
+class AttributeDef extends Element {
   type: DataType
   default: ValueExpr?
+}
 
-class Prerequisite
+class Prerequisite {
   condition: Predicate
-  evaluatedOn: { PARTICIPANT, GROUP, PROCESS }
+  evaluatedOn: EPrerequisiteScope
   goal: Ref<LearningGoal>?                // the goal that satisfies this prerequisite
+}
 
-class Effect
+class Effect {
   target: StatePath
   value: ValueExpr
+}
 ```
 
 #### Global state: `StateSchema`, `AttributeDef`, `StatePath`
@@ -322,6 +358,7 @@ class Effect
 - **StatePath** is the *address* of a location in the state, used wherever the model reads or writes.
 
 Why declare them explicitly:
+
 1. **Static validation**: typos and type errors are caught at design time.
 2. **CPN translation**: the colour sets of the `LearnerModel` and `Context` tokens are derived from the schema.
 3. **Generator vocabulary**: adaptive generators (e.g. an LLM) know exactly what they may read and write.
@@ -341,7 +378,7 @@ stateSchema:
 ```
 
 | StatePath | Meaning |
-|---|---|
+| --- | --- |
 | `learner.mastery[@sql.select]` | current learner's mastery of `sql.select` |
 | `learner.lastScore` | current learner's last score |
 | `context.groups` | groups formed so far |
@@ -355,48 +392,55 @@ stateSchema:
 - **Assignment**: *who plays which role in this activity*, resolved at runtime through binding expressions.
 
 Binding rules:
+
 - **Humans** play `TRAINER` or `LEARNER`, and the two are interchangeable across activities (e.g. a learner acts as `TRAINER` in a peer review).
 - **Software agents** play only `AGENT`. An AI tutor is an `AGENT`, not a `TRAINER`.
 - In a single activity instance a participant has exactly one role.
 
-```
-class AgentProfile extends Element
-  capabilities: Ref<Capability>[]
+```typescript
+class AgentProfile extends Element {
+  capabilities: Ref<Capability>[]         // Aggregation references, not containment
   tools: Ref<Tool>[]
   permissions: StatePermission[]
   maxConcurrency: Int?                    // null = unbounded
+}
 
 class Capability extends Element
 
-class StatePermission
+class StatePermission {
   path: StatePath
-  access: { READ, WRITE }
-  scope: { SELF, ASSISTED, ALL }          // ASSISTED = the learners it is supporting
+  access: EAccessType
+  scope: EAccessScope          // ASSISTED = the learners it is supporting
+}
 
-class PerformerAssignment
+class PerformerAssignment {
   alias: String?                          // e.g. "reviewer"
   role: Role
   binding: BindingExpr
+}
 
-class RoleBinding                         // for CompositeTask
+class RoleBinding {                        // for CompositeTask
   parameter: Ref<RoleParameter>
   binding: BindingExpr
+}
 
-class CompletionCondition
-  kind: { ALL, AT_LEAST, PERCENT, DEADLINE, EXPRESSION }
+class CompletionCondition {
+  kind: EConditionKind
   value: ValueExpr?                       // AT_LEAST: Int, PERCENT: Real, DEADLINE: Duration
   condition: Predicate?                   // only for EXPRESSION (may use $instances)
+}
 
-class SupportAssignment
+class SupportAssignment {
   agent: BindingExpr                      // must resolve to agents
-  activation: { ON_DEMAND, PROACTIVE }
+  activation: ESupportActivation
   tools: ToolAccess[]
+}
 ```
 
 #### Execution modes
 
 | Mode | Semantics | Example |
-|---|---|---|
+| --- | --- | --- |
 | `SINGLE` | one performer | trainer prepares material |
 | `PER_PARTICIPANT` | one instance per participant | same exercise assigned to everyone |
 | `PER_GROUP` | one instance per group | group project |
@@ -416,84 +460,96 @@ class SupportAssignment
    - `CONSENSUS`: several agents evaluate the same thing, and the results are aggregated (majority, mean, unanimity). Disagreement leads to `onDisagreement`
 
 Constraints on agents:
+
 - **Guaranteed termination**: every interaction declares `maxTurns` and `timeout`.
 - **Human in the loop**: high-stakes decisions (final grades, progression) can be followed by an `APPROVAL` task for the `TRAINER`.
 - **Traceability**: every state change made by an agent is logged with the agent's id.
 
 ### 2.9 Resources & Tools
 
-```
-abstract Resource extends Element
+```typescript
+abstract class Resource extends Element
 
-class EducationalResource extends Resource
-  type: ResourceType
+class EducationalResource extends Resource {
+  type: EResourceType
   uri: URI
   covers: Ref<LearningGoal>[]
   difficulty: Real?
   modality: Modality?
   estimatedDuration: Duration?
+}
 
-class PhysicalResource extends Resource
-  type: { ROOM, LAB, DEVICE, OTHER }
+class PhysicalResource extends Resource {
+  type: EPhysicalResourceType
   capacity: Int
+}
 
-class ResourceUsage
+class ResourceUsage {
   resource: Ref<Resource>
-  usage: { REQUIRED, RECOMMENDED, ON_DEMAND }
+  usage: EResourceUsage
   quantity: Int?                          // for physical resources
+}
 
-class Tool extends Element
+class Tool extends Element {
   inputSchema: Schema
   outputSchema: Schema
   allowedRoles: Role[]
   effects: Effect[]                       // declared effects on state
-  invocation: { SYNC, ASYNC }
+  invocation: EToolInvocation
   errors: String[]                        // possible error codes
+}
 
-class ToolAccess                          // ad-hoc use during a task
+class ToolAccess {                          // ad-hoc use during a task
   tool: Ref<Tool>
   roles: Role[]
   maxCalls: Int?
+}
 
-class ToolInvocation                      // called by a ServiceTask
+class ToolInvocation {                     // called by a ServiceTask
   tool: Ref<Tool>
   inputMapping: Map<String, ValueExpr>
   outputMapping: Map<String, StatePath>
+}
 ```
 
 ### 2.10 Adaptation
 
-```
-class AdaptationSpec
-  goals: Ref<LearningGoal>[]  |  ValueExpr  // static list or expression, e.g. goals($missing)
-  constraints: StructuralConstraint[]
-  resourcePool: Ref<Resource>[]
-  generator: GeneratorSpec
-  exitCondition: Predicate
-  maxIterations: Int
+```typescript
+abstract class AdaptationSpec {
+  constraints: StructuralConstraint[],
+  resourcePool: Ref<Resource>[],
+  generator: GeneratorSpec,
+  exitCondition: Predicate,
+  maxIterations: Int,
   fallback: Ref<ProcessDefinition>
+}
 
-abstract StructuralConstraint
+class StaticAdaptationSpec extends AdaptationSpec { goals: Ref<LearningGoal>[] }
+class ExpressionAdaptationSpec extends AdaptationSpec { goals: ValueExpr }  // e.g. goals($missing)
+
+abstract class StructuralConstraint {}
 class MaxActivities extends StructuralConstraint     { n: Int }
 class MaxDuration extends StructuralConstraint       { d: Duration }
-class AllowedModalities extends StructuralConstraint { values: Modality[] }
-class AllowedTaskTypes extends StructuralConstraint  { values: TaskType[] }
-class RequiredTaskType extends StructuralConstraint  { type: TaskType, position: { ANY, LAST } }
+class AllowedModalities extends StructuralConstraint { values: EModality[] }
+class AllowedTaskTypes extends StructuralConstraint  { values: ETaskType[] }
+class RequiredTaskType extends StructuralConstraint  { type: ETaskType, position: ETaskPosition }
 class AvailableAgents extends StructuralConstraint   { agents: Ref<AgentProfile>[] }
 
-class GeneratorSpec
-  kind: { RULE_BASED, LLM, HYBRID }
+class GeneratorSpec {
+  kind: EGeneratorKind
   agent: Ref<AgentProfile>?               // the generator may be an agent
   parameters: Map<String, ValueExpr>
+}
 
-class RemediationHandler
-  scope: { INDIVIDUAL, GROUP_WAIT, GROUP }
+class RemediationHandler {
+  scope: ERemediationScope
   remediation: Activity                   // typically an AdaptiveTask with goals = goals($missing)
   reentry: ReentryPolicy
-  concurrentBranches: { CANCEL, SUSPEND }
+  concurrentBranchesPolicy: EBranchCancellation
   maxAttempts: Int
+}
 
-abstract ReentryPolicy
+abstract class ReentryPolicy {}
 class Retry extends ReentryPolicy                    // back to the failed activity
 class Skip extends ReentryPolicy                     // continue after it
 class ToAnchor extends ReentryPolicy       { anchor: Ref<Anchor> }
@@ -507,6 +563,7 @@ class NextFeasible extends ReentryPolicy   { searchFrom: Ref<FlowNode>? }
 **Activation → prerequisite check → generation → validation → binding → execution → exit check.** If the exit condition is false, generation runs again, up to `maxIterations`. If generation or validation fails, `fallback` is used.
 
 Validation of a generated fragment checks:
+
 - well-formedness (single entry/exit, no orphan nodes, all rules in §2.12)
 - compliance with every `StructuralConstraint`, using only resources from `resourcePool`
 - **soundness** (option to complete, proper completion), checkable by state-space exploration because fragments are small
@@ -523,38 +580,51 @@ Jumping forward is safe in practice because every activity checks its own prereq
 
 ### 2.11 Enumerations
 
-```
-enum Role               { TRAINER, LEARNER, AGENT }
-enum ExecutionMode      { SINGLE, PER_PARTICIPANT, PER_GROUP, SHARED }
-enum Modality           { IN_PERSON, ONLINE_SYNC, ONLINE_ASYNC }
-enum TaskType           { LECTURE, STUDY, EXERCISE, ASSESSMENT, DISCUSSION,
-                          FEEDBACK, APPROVAL, GROUP_FORMATION }
-enum SelectionMode      { FIRST, LONGEST, ALL }
-enum InteractionPattern { DELEGATION, REVIEW, CONSENSUS }
-enum Aggregation        { MAJORITY, MEAN, UNANIMITY }
-enum BloomLevel         { REMEMBER, UNDERSTAND, APPLY, ANALYZE, EVALUATE, CREATE }
-enum ResourceType       { DOCUMENT, SLIDES, VIDEO, DATASET, INTERACTIVE, LINK }
+```typescript
+enum ERole                  { TRAINER, LEARNER, AGENT }
+enum EExecutionMode         { SINGLE, PER_PARTICIPANT, PER_GROUP, SHARED }
+enum EModality              { IN_PERSON, ONLINE_SYNC, ONLINE_ASYNC }
+enum ETaskType              { LECTURE, STUDY, EXERCISE, ASSESSMENT, DISCUSSION, TRAINER_FEEDBACK, FEEDBACK, APPROVAL, GROUP_FORMATION }
+enum ESelectionMode         { FIRST, LONGEST, ALL }
+enum EInteractionPattern    { DELEGATION, REVIEW, CONSENSUS }
+enum EAggregation           { MAJORITY, MEAN, UNANIMITY }
+enum EBloomLevel            { REMEMBER, UNDERSTAND, APPLY, ANALYZE, EVALUATE, CREATE }
+enum EResourceType          { DOCUMENT, SLIDES, VIDEO, DATASET, INTERACTIVE, LINK }
+enum EProcessOrigin         { AUTHORED, GENERATED }
+enum EOutputType            { ARTIFACT, EVIDENCE, MESSAGE }
+enum EJoinKind              { AND, XOR, OR }
+enum EPrerequisiteScope     { PARTICIPANT, GROUP, PROCESS }
+enum EAccessType            { READ, WRITE }
+enum EAccessScope           { SELF, ASSISTED, ALL }
+enum EConditionKind         { ALL, AT_LEAST, PERCENT, DEADLINE, EXPRESSION }
+enum ESupportActivation     { ON_DEMAND, PROACTIVE }
+enum EPhysicalResourceType  { ROOM, LAB, DEVICE, OTHER }
+enum EResourceUsage         { REQUIRED, RECOMMENDED, ON_DEMAND }
+enum EToolInvocation        { SYNC, ASYNC }
+enum ETaskPosition          { ANY, LAST, FIRST }
+enum EGeneratorKind         { RULE_BASED, LLM, HYBRID }
+enum ERemediationScope      { INDIVIDUAL, GROUP_WAIT, GROUP }
+enum EBranchCancellation    { CANCEL, SUSPEND }
 ```
 
 ### 2.12 Well-formedness rules
 
 Checked by the validator on hand-written diagrams and on generated fragments.
 
-1. Every `ProcessDefinition` has exactly one `StartEvent` and one `EndEvent`.
-2. A `PerformerAssignment` with `role = AGENT` resolves only to agents. With `TRAINER` or `LEARNER` it resolves only to humans.
-3. In a single `ActivityInstance` a participant has exactly one role.
-4. `PER_PARTICIPANT` and `PER_GROUP` require a `CompletionCondition`.
-5. A `DecisionGateway` with `FIRST` or `LONGEST` has a defined and distinct `order` on all outgoing flows.
-6. Every `JoinGateway` of kind `OR` has `matches` pointing to a `DecisionGateway` with `ALL`.
-7. A `ToAnchor` points to an `Anchor` in the same `ProcessDefinition`. If the anchor is inside a parallel block, `concurrentBranches` is mandatory.
-8. An `InteractionTask` has only `AGENT` performers, and `maxTurns` and `timeout` are mandatory.
-9. `Effect`s of an activity performed by an agent respect the `StatePermission`s of its profile.
-10. No cycles in `CompositeTask` → `ProcessDefinition` references (no recursion).
-11. A generated fragment satisfies every `StructuralConstraint` of its `AdaptationSpec` and uses only resources from its `resourcePool`.
-12. A `CompletionCondition` with `kind = EXPRESSION` has `condition` set and `value` null. With `AT_LEAST`, `PERCENT` or `DEADLINE` it has `value` set and `condition` null. With `ALL` both are null.
-13. `$instances` appears only in `CompletionCondition.condition`.
-14. If a `RemediationHandler`'s remediation is an `AdaptiveTask` whose goals use `$missing`, then **every** prerequisite of the attached activity has `goal` set, so `goals($missing)` is never empty.
-15. Every expression type-checks against the type expected by its slot (§3.7), and every variable is used only where it is available (§3.5).
+- Every `ProcessDefinition` has exactly one `StartEvent` and one `EndEvent`.
+- A `PerformerAssignment` with `role = AGENT` resolves only to agents. With `TRAINER` or `LEARNER` it resolves only to humans.
+- In a single `ActivityInstance` a participant has exactly one role.
+- `PER_PARTICIPANT` and `PER_GROUP` require a `CompletionCondition`.
+- A `DecisionGateway` with `FIRST` or `LONGEST` has a defined and distinct `order` on all outgoing flows.
+- A `ToAnchor` points to an `Anchor` in the same `ProcessDefinition`. If the anchor is inside a parallel block, `concurrentBranches` is mandatory.
+- An `InteractionTask` has only `AGENT` performers, and `maxTurns` and `timeout` are mandatory.
+- `Effect`s of an activity performed by an agent respect the `StatePermission`s of its profile.
+- No cycles in `CompositeTask` → `ProcessDefinition` references (no recursion).
+- A generated fragment satisfies every `StructuralConstraint` of its `AdaptationSpec` and uses only resources from its `resourcePool`.
+- A `CompletionCondition` with `kind = EXPRESSION` has condition set and value null. With `AT_LEAST`, `PERCENT` or `DEADLINE` it has value set and condition null. With `ALL` both are null.
+- `$instances` appears only in `CompletionCondition.condition`.
+- If a `RemediationHandler`'s remediation is an `AdaptiveTask` whose goals use `$missing`, then **every** prerequisite of the attached activity has `goal` set, so `goals($missing)` is never empty.
+- Every expression type-checks against the type expected by its slot (§3.7), and every variable is used only where it is available (§3.5).
 
 ---
 
@@ -635,6 +705,7 @@ REF_NAME        ::= [A-Za-z0-9_] ( [A-Za-z0-9_.#x2D]* [A-Za-z0-9_] )?
 **Reserved words:** `if then else and or not in subsetof true false null learner context all any none count filter sum avg min max`
 
 **Design choices to avoid ambiguity:**
+
 - **`@` marks references to model elements** (competences, goals, activities, anchors, tools, agent profiles, capabilities, resources). Without it, `learner.mastery[sql.select]` would be ambiguous.
 - **Binder names are reserved.** `min`/`max` exist only in binder form. Scalar minimum/maximum are `least(a, b)` / `greatest(a, b)`.
 - After a comparison operand, `not` must be followed by `in` (2-token lookahead).
@@ -643,7 +714,7 @@ REF_NAME        ::= [A-Za-z0-9_] ( [A-Za-z0-9_.#x2D]* [A-Za-z0-9_] )?
 ### 3.2 Operator precedence (lowest to highest)
 
 | Level | Operators |
-|---|---|
+| --- | --- |
 | 1 | `if … then … else …` |
 | 2 | `??` |
 | 3 | `or` |
@@ -657,9 +728,9 @@ REF_NAME        ::= [A-Za-z0-9_] ( [A-Za-z0-9_.#x2D]* [A-Za-z0-9_] )?
 
 ### 3.3 Types
 
-```
+```text
 Bool, Int, Real, String, Duration, Timestamp
-Enum            (Modality, TaskType, Role, ActivityState, ...)
+Enum            (EModality, ETaskType, ERole, EActivityState, ...)
 Set<T>, List<T>, Record
 Human, Agent, Participant, Group, ActivityInstance        // runtime instances (read-only)
 Competence, LearningGoal, Activity, Anchor, Resource,
@@ -670,7 +741,7 @@ T?                                                       // optional
 Implicit promotions: `Int → Real`, `Human → Participant`, `Agent → Participant`, and `T → Set<T>` where a set is expected (a single participant in a `BindingExpr`).
 
 | Operator | Types |
-|---|---|
+| --- | --- |
 | `+ - * / %` | numeric; `Duration ± Duration`, `Timestamp ± Duration`, `Duration * Real` |
 | `< <= > >=` | numeric, `Duration`, `Timestamp` |
 | `== !=` | any two values of the same type |
@@ -689,7 +760,7 @@ Implicit promotions: `Int → Real`, `Human → Participant`, `Agent → Partici
 ### 3.5 Predefined variables
 
 | Variable | Type | Available in |
-|---|---|---|
+| --- | --- | --- |
 | `$self` | `Human` | instances with a `subject` (children of `PER_PARTICIPANT`), prerequisites with `evaluatedOn = PARTICIPANT` |
 | `$group` | `Group` | `PER_GROUP` instances |
 | `$process.<param>` | `Set<Participant>` | everywhere; `<param>` is a `RoleParameter` name |
@@ -703,7 +774,7 @@ Implicit promotions: `Int → Real`, `Human → Participant`, `Agent → Partici
 ### 3.6 Built-in functions
 
 | Group | Functions |
-|---|---|
+| --- | --- |
 | Knowledge | `mastery(c: Competence): Real` (shorthand for `learner.mastery[c]`), `confidence(c): Real?`, `reached(g: LearningGoal): Bool`, `completed(a: Activity): Bool`, `goals(p: Set<Prerequisite>): Set<LearningGoal>` (the non-null `p.goal` values) |
 | Participants | `agent(capability: Capability): Set<Agent>`, `agentsOf(p: AgentProfile): Set<Agent>`, `peer(h: Human): Human?`, `groupOf(h: Human): Group?`, `members(g: Group): Set<Human>` |
 | Sets | `size(s)`, `union(a, b)`, `intersect(a, b)`, `minus(a, b)`, `isEmpty(s)` |
@@ -713,7 +784,7 @@ Implicit promotions: `Int → Real`, `Human → Participant`, `Agent → Partici
 
 **Binders** (bound variable, always over finite sets):
 
-```
+```text
 all(x in S : pred)      any(x in S : pred)      none(x in S : pred)
 count(x in S : pred)    filter(x in S : pred)
 sum(x in S : expr)      avg(x in S : expr)      min(x in S : expr)    max(x in S : expr)
@@ -755,17 +826,17 @@ In a `PER_GROUP` instance, an effect on `learner.*` applies to every member of t
 "all(g in {@G1, @G2} : reached(g))"
 
 # BindingExpr
-"$process.trainer"
-"filter(l in $process.learners : mastery(@sql.select) < 0.5)"
-"agent(capability: @tutoring)"
-"peer($self)"
+"$process.trainer"  // trainer(s) of the current process
+"filter(l in $process.learners : mastery(@sql.select) < 0.5)" // All learners who have not mastered SQL SELECT
+"agent(capability: @tutoring)"  // all agents with the tutoring capability
+"peer($self)" // the peer of the current learner, if any
 
 # ValueExpr in Effects
 "$output.score"
 "learner.attempts + 1"
 "greatest(learner.mastery[@sql.select], $output.score)"
 
-# CompletionCondition (kind = EXPRESSION)
+# ExpressionBasedCompletionCondition
 "count(i in $instances : i.state == COMPLETED) >= 3 or elapsed(@esercizio) > 40min"
 ```
 
@@ -781,7 +852,7 @@ These classes describe **executing instances**. They are separate from the metam
 
 ### 4.1 Type conventions
 
-```
+```text
 ID          = UUID
 Timestamp   = instant (ISO 8601)
 Duration    = duration (ISO 8601, e.g. PT45M)
@@ -801,11 +872,11 @@ Value =                           // dynamic value, typed according to the State
 
 ### 4.2 Processes and activities
 
-```
+```typescript
 enum ProcessState   { CREATED, RUNNING, SUSPENDED, COMPLETED, FAILED, CANCELLED }
 enum ActivityState  { READY, RUNNING, SUSPENDED, COMPLETED, FAILED, CANCELLED, SKIPPED }
 
-class ProcessInstance
+class ProcessInstance {
   id: ID
   definition: Ref<ProcessDefinition>
   state: ProcessState
@@ -815,8 +886,9 @@ class ProcessInstance
   context: Ref<Context>                   // shared with the root process
   startedAt: Timestamp?
   endedAt: Timestamp?
+}
 
-class ActivityInstance
+class ActivityInstance {
   id: ID
   activity: Ref<Activity>
   process: Ref<ProcessInstance>
@@ -831,83 +903,98 @@ class ActivityInstance
   outputs: Map<String, Value>             // keys = OutputSpec names
   startedAt: Timestamp?
   endedAt: Timestamp?
+}
 
-class RoleAssignment
+class RoleAssignment {
   participant: Ref<Participant>
   role: Role
   alias: String?
+}
 ```
 
 **Multi-instance activities** have one **aggregate instance** (`parent = null`) that carries the `CompletionCondition`, plus one **child instance** per participant or group (`parent` set, `subject` or `group` filled). The aggregate completes when the condition holds.
 
 ### 4.3 Participants
 
-```
-enum AgentStatus { AVAILABLE, BUSY, UNAVAILABLE }
+```typescript
+enum EAgentStatus { AVAILABLE, BUSY, UNAVAILABLE }
 
-abstract class Participant
+abstract class Participant {
   id: ID
   displayName: String
+}
 
-class Human extends Participant
+class Human extends Participant {
   externalId: String?                     // id in the external system (LMS, SSO)
+}
 
-class Agent extends Participant
+class Agent extends Participant {
   profile: Ref<AgentProfile>
-  status: AgentStatus
+  status: EAgentStatus
   activeAssignments: Int                  // ≤ profile.maxConcurrency
+}
 ```
 
 The role is **not** an attribute of the participant. It exists only in `RoleAssignment`, per activity instance.
 
 ### 4.4 State: learner model and context
 
-```
-class LearnerModel
+```typescript
+enum EEvidenceKind { SCORE, OBSERVATION, SELF_ASSESSMENT, PEER_ASSESSMENT, AGENT_ASSESSMENT }
+
+class LearnerModel {
   learner: Ref<Human>
   mastery: Map<Ref<Competence>, MasteryValue>
   attributes: Map<String, Value>          // keys = learnerAttributes in the StateSchema
   version: Int
+}
 
-class MasteryValue
+class MasteryValue {
   value: Real                             // [0, 1]
   confidence: Real?                       // [0, 1]
   updatedAt: Timestamp
   updatedBy: Ref<Participant>?            // null = engine
+}
 
-class Evidence
+class Evidence {
   id: ID
   learner: Ref<Human>
   competence: Ref<Competence>
   value: Real                             // [0, 1]
-  kind: { SCORE, OBSERVATION, SELF_ASSESSMENT, PEER_ASSESSMENT, AGENT_ASSESSMENT }
+  kind: EEvidenceKind
   source: Ref<ActivityInstance>
   producedBy: Ref<Participant>
   artifact: URI?
   timestamp: Timestamp
+}
 
-class Context
+class Context {
   id: ID
   rootProcess: Ref<ProcessInstance>
   attributes: Map<String, Value>          // keys = contextAttributes in the StateSchema
   groups: Set<Ref<Group>>
   version: Int
+}
 
-class Group
+class Group {
   id: ID
   label: String?
   members: Set<Ref<Human>>
   formedBy: Ref<ActivityInstance>         // the GROUP_FORMATION task
+}
 ```
 
 Mastery is **derived** from evidence: `MasteryValue` is the current value, and `Evidence` is the history that justifies it.
 
 ### 4.5 Adaptation and remediation
 
-```
-enum FragmentStatus { GENERATED, VALID, INVALID, BOUND, DISCARDED }
+```typescript
+enum EFragmentStatus { GENERATED, VALID, INVALID, BOUND, DISCARDED }
+enum ESeverity { ERROR, WARNING }
+enum ERemediationState { RUNNING, COMPLETED, FAILED, ABANDONED }
 
-class GeneratedFragment
+
+class GeneratedFragment {
   id: ID
   adaptiveInstance: Ref<ActivityInstance>
   iteration: Int                          // ≥ 1, ≤ spec.maxIterations
@@ -915,22 +1002,23 @@ class GeneratedFragment
   generatedBy: Ref<Participant>?          // the generator agent, if any
   inputSnapshot: RecordValue              // the state the generator saw (reproducibility)
   validation: ValidationReport
-  status: FragmentStatus
+  status: EFragmentStatus
   createdAt: Timestamp
+}
 
-class ValidationReport
+class ValidationReport {
   valid: Bool
   issues: ValidationIssue[]
+}
 
-class ValidationIssue
+class ValidationIssue {
   rule: String                            // e.g. "WF-07"
-  severity: { ERROR, WARNING }
+  severity: ESeverity
   element: ID?
   message: String
+}
 
-enum RemediationState { RUNNING, COMPLETED, FAILED, ABANDONED }
-
-class RemediationRecord
+class RemediationRecord {
   id: ID
   failedActivity: Ref<ActivityInstance>
   missing: Ref<Prerequisite>[]
@@ -938,31 +1026,35 @@ class RemediationRecord
   remediationInstance: Ref<ActivityInstance>
   attempt: Int                            // ≤ handler.maxAttempts
   resolvedTarget: Ref<FlowNode>?          // where the flow re-entered
-  state: RemediationState
+  state: ERemediationState
   startedAt: Timestamp
   endedAt: Timestamp?
+}
 ```
 
 ### 4.6 Interactions, messages, tools, resources
 
-```
-enum InteractionOutcome { AGREED, DISAGREED, COMPLETED, TIMEOUT, MAX_TURNS }
+```typescript
+enum EInteractionOutcome { AGREED, DISAGREED, COMPLETED, TIMEOUT, MAX_TURNS }
+enum EToolCallStatus { PENDING, SUCCEEDED, FAILED }
 
-class InteractionSession
+class InteractionSession {
   id: ID
   activityInstance: Ref<ActivityInstance>   // the InteractionTask
   turns: Turn[]
-  outcome: InteractionOutcome?              // null while running
+  outcome: EInteractionOutcome?              // null while running
   result: Value?
+}
 
-class Turn
+class Turn {
   index: Int                              // ≤ maxTurns
   from: Ref<Agent>
   to: Ref<Agent>?                         // null = broadcast
   content: Value
   timestamp: Timestamp
+}
 
-class Message                             // instance of a MessageFlow
+class Message {                             // instance of a MessageFlow
   id: ID
   flow: Ref<MessageFlow>
   from: Ref<Participant>
@@ -970,33 +1062,34 @@ class Message                             // instance of a MessageFlow
   payload: Value
   sentAt: Timestamp
   consumedAt: Timestamp?
+}
 
-enum ToolCallStatus { PENDING, SUCCEEDED, FAILED }
-
-class ToolCall
+class ToolCall {
   id: ID
   tool: Ref<Tool>
   caller: Ref<Participant>
   activityInstance: Ref<ActivityInstance>
   input: RecordValue                      // matches tool.inputSchema
   output: RecordValue?                    // matches tool.outputSchema
-  status: ToolCallStatus
+  status: EToolCallStatus
   errorCode: String?                      // one of tool.errors
   startedAt: Timestamp
   endedAt: Timestamp?
+}
 
-class ResourceAllocation                  // PhysicalResource only
+class ResourceAllocation {                 // PhysicalResource only
   resource: Ref<PhysicalResource>
   activityInstance: Ref<ActivityInstance>
   quantity: Int
   from: Timestamp
   to: Timestamp?
+}
 ```
 
 ### 4.7 Log
 
-```
-enum LogAction {
+```typescript
+enum ELogAction {
   PROCESS_STARTED, PROCESS_ENDED,
   ACTIVITY_STARTED, ACTIVITY_COMPLETED, ACTIVITY_FAILED, ACTIVITY_CANCELLED,
   STATE_UPDATED, EVIDENCE_RECORDED,
@@ -1005,22 +1098,23 @@ enum LogAction {
   TOOL_CALLED, MESSAGE_SENT, GATEWAY_DECIDED
 }
 
-class LogEntry
+class LogEntry {
   id: ID
   timestamp: Timestamp
   actor: Ref<Participant>?                // null = engine
-  action: LogAction
+  action: ELogAction
   target: ID
   path: StatePath?                        // STATE_UPDATED only
   oldValue: Value?                        // STATE_UPDATED only
   newValue: Value?                        // STATE_UPDATED only
   details: RecordValue?
+}
 ```
 
 ### 4.8 Tokens vs records
 
 | Class | In the CPN |
-|---|---|
+| --- | --- |
 | `ActivityInstance` (id, epoch, subject, group, attempt) | colour of control tokens |
 | `LearnerModel` | token in place `LearnerModel`, one per learner |
 | `Context` | token in place `Context` |
@@ -1045,7 +1139,7 @@ The marking holds only what decides *what can happen next*. This keeps the state
 ### 5.2 Global places and colour sets
 
 | Place | Colour | Tokens |
-|---|---|---|
+| --- | --- | --- |
 | control places (per flow node) | `ActivityInstance` subset: `(caseId, epoch, subject?, group?, attempt)` | one per active thread of control |
 | `LearnerModel` | record derived from `StateSchema.learnerAttributes` + mastery | one per learner |
 | `Context` | record derived from `StateSchema.contextAttributes` | one per root process |
@@ -1061,7 +1155,7 @@ Transitions that only read state use **test arcs** (input and output arc on the 
 ### 5.3 Construct mapping
 
 | Construct | CPN translation |
-|---|---|
+| --- | --- |
 | Sequence flow | place between the two nodes |
 | Human `Task` | `t_start` → place `running` → `t_complete`. Completion is an external event. Timeouts use timed CPN |
 | `ServiceTask` | transition whose action calls the tool and applies the output mapping |
@@ -1090,7 +1184,7 @@ With a single input place `p_in` holding the token, one transition per branch:
 
 **FIRST.** Branch *i* fires only if its condition is true **and all preceding ones are false**:
 
-```
+```text
 guard(t_i)       = c_i and not c_1 and ... and not c_(i-1)
 guard(t_default) = not c_1 and ... and not c_n
 ```
@@ -1246,7 +1340,7 @@ nodes:
 ## 7. Open decisions
 
 | # | Question | Current position |
-|---|---|---|
+| --- | --- | --- |
 | 1 | Who generates adaptive fragments (rules, LLM, hybrid), and how much freedom do they have? | Configurable per `GeneratorSpec`. Validation is mandatory regardless |
 | 2 | Granularity of the learner model | Mastery per competence + schema attributes. Finer means more adaptivity but more states |
 | 3 | Default cancellation semantics on jumps (`CANCEL` vs `SUSPEND`) | Explicit per handler, mandatory inside parallel blocks |
