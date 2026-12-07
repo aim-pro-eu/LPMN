@@ -281,6 +281,7 @@ class EventBasedGateway extends Gateway
 
 class JoinGateway extends Gateway {
   kind: EJoinKind                         // OR = with dead-path elimination
+  matches: Ref<Gateway>?                  // corresponding split
 }
 
 class Anchor extends FlowNode             // named re-entry point
@@ -616,6 +617,7 @@ Checked by the validator on hand-written diagrams and on generated fragments.
 - In a single `ActivityInstance` a participant has exactly one role.
 - `PER_PARTICIPANT` and `PER_GROUP` require a `CompletionCondition`.
 - A `DecisionGateway` with `FIRST` or `LONGEST` has a defined and distinct `order` on all outgoing flows.
+- Every `JoinGateway` of kind `OR` has `matches` pointing to a `DecisionGateway` with `ALL`.
 - A `ToAnchor` points to an `Anchor` in the same `ProcessDefinition`. If the anchor is inside a parallel block, `concurrentBranches` is mandatory.
 - An `InteractionTask` has only `AGENT` performers, and `maxTurns` and `timeout` are mandatory.
 - `Effect`s of an activity performed by an agent respect the `StatePermission`s of its profile.
