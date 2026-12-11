@@ -1,0 +1,285 @@
+# SCN01 — Watching the prompts: writing a first business prompt
+# LPMN model (spec draft 3). Source scenario: SCN01.yaml
+#
+# Setting: SME. One evening, in-person workshop for owners and office managers of six
+# micro-businesses with little or no AI experience. Trainer: a small-business digital
+# adviser (TRAINER), with a peer owner who already uses AI (custom role PEER_OWNER).
+# Fictional customer details only.
+
+model: scn01-first-business-prompt
+name: "Watching the prompts: writing a first business prompt"
+documentation: >-
+  Business owners want to use AI for routine customer messages (payment reminders,
+  social media posts) but most have hardly used it. Learners watch prompting decisions
+  being made visibly, annotate them, then build a first prompt for their own business.
+
+roles:
+  - id: PEER_OWNER
+    name: "Peer owner"
+    documentation: >-
+      A micro-business owner who already uses AI. Models her own prompting practice,
+      failures included, and helps the adviser coach; is not assessed.
+
+competences:
+  - { id: D04,           name: "AI Interaction & Prompting" }
+  - { id: D04.choices,   name: "Identify relevant prompting choices",  parent: D04 }
+  - { id: D04.construct, name: "Construct a first prompt for an own business task", parent: D04 }
+
+goals:                                   # Foundation level of the catalogue
+  - { id: G-identify,  name: "Identify relevant prompting choices",
+      competence: D04.choices,   targetLevel: 0.6, bloomLevel: UNDERSTAND }
+  - { id: G-construct, name: "Construct a first prompt for a task from one's own business",
+      competence: D04.construct, targetLevel: 0.6, bloomLevel: APPLY }
+
+strategies:
+  - id: familiarization
+    name: "Familiarization (S1)"
+    documentation: >-
+      Watching before doing lowers the threshold for novices.
+  - id: modelling-ai-practices
+    name: "Modelling AI practices (SC2)"
+    documentation: >-
+      Experts make their prompting decisions visible (thinking aloud, weak vs improved
+      versions, failures included); learners then reuse those decisions in a prompt of
+      their own. A polished demo of finished outputs would build familiarity, not competence.
+
+artifactTypes:
+  - id: DemoTranscript
+    documentation: >-
+      Transcript of the adviser's live prompting session: the successive versions of the
+      payment-reminder prompt and the AI's responses, weak and improved side by side.
+    attributes:
+      - { name: versions,                type: Int }    # prompt versions shown
+      - { name: includesWorseningChange, type: Bool }   # the change that made the output worse
+  - id: MovesCard
+    documentation: "A learner's 'prompt moves' card, with the moves ticked while watching"
+    attributes:
+      - { name: movesTicked, type: Int }
+  - id: AnnotatedTranscript
+    documentation: "A pair's annotations on the demo transcript: where each move was made and why"
+    attributes:
+      - { name: movesMarked,           type: Int }
+      - { name: worseningChangeFound,  type: Bool }
+  - id: BusinessPrompt
+    documentation: "A learner's first prompt for a routine message of their own business"
+    attributes:
+      - { name: task,                  type: String }   # e.g. PAYMENT_REMINDER, SOCIAL_POST
+      - { name: fictionalDataOnly,     type: Bool }     # scenario constraint: no real customer details
+
+stateSchema:
+  learnerAttributes:
+    - { name: movesCard,   type: "MovesCard?",      default: null }
+    - { name: firstPrompt, type: "BusinessPrompt?", default: null }   # the learner's own business prompt
+  groupAttributes:                                                  # pairs
+    - { name: annotation,      type: "AnnotatedTranscript?", default: null }
+    - { name: annotationScore, type: Real,                 default: 0 }   # trainers' score, 0..1
+  contextAttributes:
+    - { name: groups,         type: Set<Group>,          default: [] }     # pairs for transcript annotation
+    - { name: demoTranscript, type: "DemoTranscript?",     default: null }
+    - { name: prompts,        type: Set<BusinessPrompt>, default: [] }     # shared at the wrap-up
+
+resources:
+  - { id: genai-assistant, name: "General-purpose generative AI chat assistant", type: TOOL,
+      uri: "https://example.org/scn01/genai-assistant",
+      covers: [G-construct],
+      documentation: Used by people during activities; it is the object of learning, not a process agent. }
+  - { id: prompt-moves-card, name: "'Prompt moves' tick card (blank)", type: DOCUMENT,
+      uri: "https://example.org/scn01/prompt-moves-card.pdf",
+      covers: [G-identify], modality: IN_PERSON }
+  - { id: fictional-customers, name: "Fictional customer details sheet", type: DATASET,
+      uri: "https://example.org/scn01/fictional-customers.csv",
+      covers: [G-construct],
+      documentation: Only fictional customer data may be put into prompts (scenario constraint). }
+
+process: first-business-prompt-workshop
+name: "Evening workshop: a first business prompt"
+interface:
+  people:
+    TRAINER:    { min: 1, max: 1 }       # small-business digital adviser
+    PEER_OWNER: { min: 1, max: 1 }       # peer owner who already uses AI
+    LEARNER:    { min: 2, max: 12 }      # owners / office managers of six micro-businesses
+  goals: [G-identify, G-construct]
+  strategies: [familiarization, modelling-ai-practices]
+nodes:
+  # 1. Modelling by the adviser. Learners tick the prompt moves they see on the card.
+  # GAP: each learner fills in their own card during this plenary activity, but an activity
+  # without forEach produces one artifact authored by all its performers. The cards are
+  # recorded by the separate per-learner step hand-in-card (after the showcase).
+  - activity: adviser-live-demo
+    type: LECTURE
+    documentation: >-
+      The adviser builds a payment-reminder prompt live, thinking aloud, and shows weak and
+      improved versions side by side, including one change that made the output worse.
+      Learners tick each 'prompt move' they notice on their card.
+    modality: IN_PERSON
+    performers: { TRAINER: "people(TRAINER)", PEER_OWNER: "people(PEER_OWNER)",
+                  LEARNER: "people(LEARNER)" }
+    duration: { expected: 30min }
+    resources: [genai-assistant, prompt-moves-card, fictional-customers]
+    contributes: [G-identify]
+    # The transcript is produced here; its authors are all performers, learners included
+    # (spec open decision 10), although only the adviser writes the prompts.
+    outputs: [ { name: transcript, type: DemoTranscript } ]
+    effects:
+      - { target: context.demoTranscript, value: "$output.transcript" }
+
+  # 2. Modelling by a peer: real prompts from a similar business, failures included.
+  - activity: peer-owner-showcase
+    type: LECTURE
+    documentation: >-
+      The peer owner shows her own prompts for customer messages, including ones that failed,
+      and explains what she changed. Learners keep ticking prompt moves on the card.
+    modality: IN_PERSON
+    performers: { PEER_OWNER: "people(PEER_OWNER)", TRAINER: "people(TRAINER)",
+                  LEARNER: "people(LEARNER)" }
+    duration: { expected: 20min }
+    resources: [genai-assistant, prompt-moves-card]
+    contributes: [G-identify]
+
+  # 2b. Each learner hands in the card ticked during steps 1-2 (see GAP at step 1).
+  - activity: hand-in-card
+    type: EXERCISE
+    documentation: >-
+      Each learner completes and hands in their 'prompt moves' card with the moves they
+      ticked while watching the adviser and the peer owner.
+    modality: IN_PERSON
+    forEach: "people(LEARNER)"
+    performers: { LEARNER: "learner" }
+    duration: { expected: 2min }
+    resources: [prompt-moves-card]
+    outputs: [ { name: card, type: MovesCard } ]
+    effects:
+      - { target: learner.movesCard, value: "$output.card" }
+
+  # 3. Pairs for the annotation exercise.
+  - activity: form-pairs
+    type: GROUP_FORMATION
+    modality: IN_PERSON
+    performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+    duration: { expected: 5min }
+    outputs: [ { name: pairs, type: Set<Group> } ]
+    effects:
+      - { target: context.groups, value: "$output.pairs" }
+
+  # 4. Making the decisions visible: pairs annotate the demo transcript.
+  - activity: annotate-transcript
+    type: EXERCISE
+    documentation: >-
+      In pairs, learners mark on the transcript where each prompt move was made and why,
+      and which change made the output worse.
+    modality: IN_PERSON
+    forEach: "context.groups"            # one instance per pair
+    performers: { LEARNER: "group.members" }
+    duration: { expected: 20min, max: 25min }
+    resources: [prompt-moves-card]
+    uses: "context.demoTranscript"
+    contributes: [G-identify]
+    outputs: [ { name: annotation, type: AnnotatedTranscript } ]
+    effects:
+      - { target: group.annotation, value: "$output.annotation" }
+    onTimeout:                          # the annotation handed in so far is kept
+      then: check-annotations           # unfinished pairs move on to the check
+
+  # 5. Trainers check each pair's annotations: first measure of G-identify.
+  # GAP: the adviser and the peer owner could check two pairs at a time, one each. There is
+  # no way to bind "one of the coaches" per instance or to allow at most 2 concurrent
+  # instances (only a physical resource with capacity 2, which §3.11 discourages).
+  # Workaround: one pair at a time, with both coaches.
+  - activity: check-annotations
+    type: FEEDBACK
+    documentation: >-
+      The coaches go through the pair's annotations, correct misread moves and score how
+      many relevant prompting choices the pair identified (0..1).
+    modality: IN_PERSON
+    forEach: "context.groups"
+    concurrency: SEQUENTIAL
+    performers: { TRAINER: "people(TRAINER)", PEER_OWNER: "people(PEER_OWNER)",
+                  LEARNER: "group.members" }
+    duration: { expected: 5min }
+    uses: "group.annotation"
+    outputs: [ { name: annotationScore, type: Real } ]
+    effects:                             # the pair's result
+      - { target: group.annotationScore, value: "$output.annotationScore" }
+
+  # 5b. Update step: each member of a pair gets the pair's score.
+  - activity: share-annotation-score
+    forEach: "filter(l in people(LEARNER) : any(g in context.groups : l in g.members))"
+    effects:
+      - { target: "learner.mastery[@D04.choices]",
+          value: "max(learner.mastery[@D04.choices],
+                      avg(g in filter(t in context.groups : learner in t.members) : g.annotationScore))" }
+
+  # 6. Doing: each learner writes a prompt for a task from their own business.
+  - activity: write-own-prompt
+    type: EXERCISE
+    documentation: >-
+      Each learner writes a prompt for a routine message of their own business (e.g. a
+      payment reminder or a social media post), tries it with the AI assistant using
+      fictional customer details only, and improves it using the moves on the card.
+    modality: IN_PERSON
+    forEach: "people(LEARNER)"
+    performers: { LEARNER: "learner" }
+    duration: { expected: 25min }
+    resources: [genai-assistant, prompt-moves-card, fictional-customers]
+    uses: "learner.movesCard"
+    contributes: [G-construct]
+    prerequisites:
+      - { condition: "learner.mastery[@D04.choices] >= 0.4", goal: G-identify }
+    onPrerequisiteFailed:
+      do:                                # short one-to-one recap before writing
+        activity: recap-prompt-moves
+        type: FEEDBACK
+        documentation: >-
+          A coach walks the learner back through the prompt moves on the learner's own card
+          using the payment-reminder example, then checks the learner can name them.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "learner" }
+        duration: { expected: 5min }
+        resources: [prompt-moves-card]
+        uses: "learner.movesCard"
+        outputs: [ { name: recapScore, type: Real } ]
+        effects:
+          - { target: "learner.mastery[@D04.choices]",
+              value: "max(learner.mastery[@D04.choices], $output.recapScore)" }
+      then: write-own-prompt            # retry: the prerequisite is checked again
+      maxAttempts: 2
+    outputs: [ { name: prompt, type: BusinessPrompt } ]
+    effects:
+      - { target: learner.firstPrompt, value:  "$output.prompt" }
+      - { target: context.prompts,     append: "$output.prompt" }
+
+  # 7. Each learner, in turn, presents the prompt and explains two choices: measures both goals.
+  - activity: explain-choices
+    type: ASSESSMENT
+    documentation: >-
+      The learner shows their prompt and explains two prompting choices they made and why.
+      The adviser scores the prompt (fit for the task, fictional data only) and the
+      explanation of the choices; the peer owner adds comments.
+    modality: IN_PERSON
+    forEach: "filter(l in people(LEARNER) : l.firstPrompt != null)"   # only who has a prompt
+    concurrency: SEQUENTIAL              # one learner at a time in front of the coaches
+    performers: { TRAINER: "people(TRAINER)", PEER_OWNER: "people(PEER_OWNER)",
+                  LEARNER: "learner" }
+    duration: { expected: 5min }
+    resources: [prompt-moves-card]
+    uses: "learner.firstPrompt"
+    outputs:
+      - { name: promptScore,  type: Real }
+      - { name: choicesScore, type: Real }
+    effects:
+      - { target: "learner.mastery[@D04.construct]",
+          value: "max(learner.mastery[@D04.construct], $output.promptScore)" }
+      - { target: "learner.mastery[@D04.choices]",
+          value: "max(learner.mastery[@D04.choices], $output.choicesScore)" }
+
+  # 8. Close the evening together.
+  - activity: wrap-up
+    type: DISCUSSION
+    documentation: >-
+      Plenary: a few learners share their prompt; the group lists the moves that helped most
+      and agrees how each will keep using their first prompt at work.
+    modality: IN_PERSON
+    performers: { TRAINER: "people(TRAINER)", PEER_OWNER: "people(PEER_OWNER)",
+                  LEARNER: "people(LEARNER)" }
+    duration: { expected: 15min }
+    uses: "context.prompts"
