@@ -2,7 +2,7 @@
 
 Companion to the [LPMN Specification, draft 4](learning-process-language-spec-v4.md) ("spec" below). It describes how models execute: the runtime model of executing instances and the translation of every construct to Coloured Petri Nets. It is meant for engine and tool builders. Model authors do not need it.
 
-**Status:** fourth working draft (4.1: `forEach` blocks; 4.2: `forEach` on an activity is a one-activity block; 4.3: clarifications and `exhausted`), Dec 2026. Draft 3 is [lpmn-execution-semantics.md](../v3/lpmn-execution-semantics.md). What changed is listed in [§3](#3-changes-from-draft-3).
+**Status:** fourth working draft (4.1: `forEach` blocks; 4.2: `forEach` on an activity is a one-activity block; 4.3: clarifications and `exhausted`; 4.4: `exclusive` blocks), Dec 2026. Draft 3 is [lpmn-execution-semantics.md](../v3/lpmn-execution-semantics.md). What changed is listed in [§3](#3-changes-from-draft-3).
 
 ---
 
@@ -118,6 +118,28 @@ The aggregate run completes when every child run has completed, or when its `Com
 **Sequential runs** (`concurrency: SEQUENTIAL`) are all created at once but start one at a time. The aggregate holds the turn: the engine gives it to one waiting run (by default the one with the lowest element id), and takes it back when that run ends, whether it completes, is cancelled, or ends through a handler (a handler's `do` runs within the turn). A run's activities check their prerequisites, resolve their performers and reserve their resources only once its turn has started. When the aggregate completes, the runs still waiting are set to `SKIPPED`. Runs are logged with `RUN_STARTED` and `RUN_ENDED`, which also give the order of the turns.
 
 An activity outside any run has a single instance with no `run`, `subject` or `group`. A handler's `do` activity instance belongs to the run of the instance it handles, and gets its `subject` or `group`.
+
+**Choices.** When the flow reaches an `exclusive` block, the engine evaluates `by` (with the run's `subject` or `group`, if any) and creates a `ChoiceInstance`, which the people in `by` see as a pending choice with the block's options:
+
+```typescript
+enum ChoiceState { OPEN, MADE, WITHDRAWN }
+
+class ChoiceInstance {
+  id: ID
+  block: Ref<ExclusiveBlock>
+  process: Ref<ProcessInstance>
+  run: Ref<RunInstance>?                  // the innermost run, as for an ActivityInstance
+  epochs: Map<ID, Int>                    // the epochs of its enclosing scopes at creation time
+  choosers: Set<Ref<Human>>               // the value of by, evaluated once, when the block is reached
+  state: ChoiceState
+  option: Int?                            // index of the chosen branch, once MADE
+  chosenBy: Ref<Human>?
+  offeredAt: Timestamp
+  chosenAt: Timestamp?
+}
+```
+
+The first person in `choosers` to choose sets `option` and `chosenBy`; the choice is `MADE`, it is logged with `CHOICE_MADE`, and the chosen branch starts. Later attempts to choose are refused. A choice still `OPEN` when its scope is cancelled (a jump, `completion`, a timeout of the called process) becomes `WITHDRAWN`. If `choosers` is empty, the process instance fails. A jump to the block creates a new `ChoiceInstance`; a jump into one of its branches creates none.
 
 **Update steps** (an activity with only effects) complete as soon as they start: the engine applies their effects and creates no assignments.
 
@@ -341,7 +363,8 @@ enum ELogAction {
   ARTIFACT_PRODUCED, GROUP_FORMED,
   PREREQUISITE_FAILED, REMEDIATION_STARTED, REENTRY, HANDLER_EXHAUSTED,
   FRAGMENT_GENERATED, FRAGMENT_BOUND,
-  TOOL_CALLED, DECISION_TAKEN                // DECISION_TAKEN: details = { branch: index, or ELSE, or NONE }
+  TOOL_CALLED, DECISION_TAKEN,               // DECISION_TAKEN: details = { branch: index, or ELSE, or NONE }
+  CHOICE_OFFERED, CHOICE_MADE, CHOICE_WITHDRAWN // details = { choice: ChoiceInstance id, option: index }; actor of CHOICE_MADE = chosenBy
 }
 
 class LogEntry {
@@ -371,7 +394,7 @@ The values of provided attributes are logged once, with `STATE_UPDATED` and `act
 | `Agent` | token in place `Agents` |
 | available `PhysicalResource` | tokens in resource places |
 | `Artifact` (id, type, the attributes that guards read) | token in place `Artifacts`, one per artifact, only if some guard reads an artifact attribute |
-| artifact content, `Evidence`, `ToolCall`, `GeneratedFragment`, `RemediationRecord`, `LogEntry` | **not tokens**: records kept by the engine |
+| artifact content, `Evidence`, `ToolCall`, `GeneratedFragment`, `RemediationRecord`, `ChoiceInstance` (beyond the `choiceId` and `choosers` in the control token), `LogEntry` | **not tokens**: records kept by the engine |
 
 The marking holds only what decides *what can happen next*. This keeps the state space small for verification. State refers to artifacts and groups by id; their tokens hold the attributes.
 
@@ -398,6 +421,7 @@ The marking holds only what decides *what can happen next*. This keeps the state
 | `Artifacts` | `(artifactId, type, authors, decision-relevant attributes)` | one per artifact (if needed, §1.10) |
 | `Agents` | `(agentId, profile, activeAssignments)` | one per agent |
 | `Participants` | `(participantId, kind)` | one per human |
+| `Choices` | `(choiceId, option, personId)` | one per choice made by a person, produced by the environment (§2.4) |
 | resource places | `PhysicalResource` unit | `capacity` tokens |
 
 **Do not put all state in a single token.** One token per learner, one per group, plus a separate context token lets different learners and groups progress concurrently. A single state token would serialise every transition that touches it.
@@ -408,7 +432,7 @@ Transitions that only read state use **test arcs** (input and output arc on the 
 
 | Construct | CPN translation |
 | --- | --- |
-| Sequence, `parallel` and `decision` blocks | composed from one-entry, one-exit nets (§2.4) |
+| Sequence, `parallel`, `decision` and `exclusive` blocks | composed from one-entry, one-exit nets (§2.4) |
 | Plain `Activity` | `t_start` → place `running` → `t_complete`. Completion is an external event, with a guard that every required output has been handed in |
 | Output `ensure` | guard of `t_complete`: every `ensure` holds. A second transition `t_ensure_failed`, with the negated guard, fires the `onError` handler (`ENSURE_FAILED`) and applies no effects |
 | `Activity` with `invokes` | transition whose action calls the tool, stores its outputs and applies the activity's effects |
@@ -446,6 +470,7 @@ The translation is **compositional**. Every node becomes a net with one entry pl
 | sequence `[n1, ..., nk]` | the nets of `n1` … `nk` chained: the exit place of `n(i)` is the entry place of `n(i+1)`. An empty sequence is a single place, both entry and exit |
 | `parallel: [b1, ..., bk]` | `t_split` consumes from `p_entry` and produces one token in the entry place of every branch; `t_join` consumes one token from the exit place of every branch and produces one in `p_exit`. Each branch is a scope with its own epoch (§2.7) |
 | `decision: [...]` | one guarded transition per branch from `p_entry` to the branch's entry place (below). Every branch's exit place is the block's `p_exit`, so no join transition is needed |
+| `exclusive: [...]` | `t_offer` from `p_entry` to a place `p_open`, evaluating `by`; one transition `t_choose_k` per option from `p_open` to the branch's entry place, each also consuming a matching token from `Choices` (below). Every branch's exit place is the block's `p_exit` |
 | `forEach` block | `t_fork` from `p_entry` to the entry place of the sequence's net, one token per element with `subject` or `group` set; `t_join` from its exit place to `p_exit` (§2.5). Each run is a scope (§2.7) |
 | process | the net of its `sequence`; the subpage's entry and exit transitions (§2.9) produce into its first place and consume from its last |
 
@@ -456,6 +481,10 @@ parallel:   p_entry ──► t_split ──► [branch 1] ──► t_join ─�
 decision:   p_entry ──► t_1    ──► [branch 1] ──┐
                    ├──► t_2    ──► [branch 2] ──┼──► p_exit
                    └──► t_else ──► [else]     ──┘
+
+exclusive:  p_entry ──► t_offer ──► p_open ──► t_choose_1 ──► [option 1] ──┐
+                                        └────► t_choose_2 ──► [option 2] ──┴──► p_exit
+                                  Choices ──┘ (one token, consumed by the t_choose_k it matches)
 ```
 
 **Decisions.** Number the branches with `if` 1…n in the order written. Branch *i* fires only if its condition is true **and all preceding ones are false**; `t_else` belongs to the `else` branch, or, if there is none, goes straight from `p_entry` to `p_exit`:
@@ -466,6 +495,10 @@ guard(t_else) = not c_1 and ... and not c_n
 ```
 
 The guards are mutually exclusive and together exhaustive by construction, so exactly one transition is enabled whenever `p_entry` holds a token. This gives a deterministic XOR that never deadlocks: the missing `else` behaves as `{ else: [] }`. Each guard reads state with test arcs; it fires once, so the decision is taken on the state at that moment. The firing is logged with `DECISION_TAKEN`.
+
+**Exclusive blocks.** This is the *deferred choice* of workflow patterns: the branches compete for the token in `p_open`, and the environment, not a guard on the state, decides which transition fires. `t_offer` creates the `ChoiceInstance` and puts in `p_open` a control token carrying its `choiceId` and the set of `choosers`. When a person chooses, the engine produces `(choiceId, k, personId)` in `Choices`. Only `t_choose_k` can consume it, with the guard `personId ∈ choosers` and the epoch guard (§2.7); its firing consumes the token in `p_open`, so the other options are disabled at once and a second choice finds nothing to match. The firing is logged with `CHOICE_MADE`. Tokens in `Choices` that match no open choice are discarded by the engine.
+
+For **verification**, leave out the `Choices` place: every `t_choose_k` is then enabled as soon as `p_open` is marked, so the state space contains every option. An exclusive block is sound like a decision, provided someone eventually chooses: a choice nobody makes is a marking that waits forever in `p_open` (spec open decision 20), like an activity whose performers never finish.
 
 **Priorities (alternative).** CPN Tools supports transition priorities: a lower-priority `t_else` fires only if no higher-priority transition is enabled. This is convenient when negating a condition is awkward, but priorities change the semantics and weaken some classical analyses. Complementary guards are preferred when formal verification matters.
 
@@ -510,7 +543,7 @@ A handler's jump to its `then` node must not leave stale tokens in the branches 
 - so every token inside the jump's scope, in any branch of any block nested in it, becomes stale at once, while tokens outside the scope (other branches of an enclosing `parallel` block) keep running
 - tokens with an old epoch are removed by a generic garbage-collection transition
 
-A jump whose target is the `parallel` block itself has that block's enclosing scope as its scope, so all the block's branches are cancelled before `t_split` fires again. A jump into a `decision` branch needs no special case: the target's entry place is an ordinary place, and the branch's exit place is the block's exit.
+A jump whose target is the `parallel` block itself has that block's enclosing scope as its scope, so all the block's branches are cancelled before `t_split` fires again. A jump into a `decision` or `exclusive` branch needs no special case: the target's entry place is an ordinary place, and the branch's exit place is the block's exit. A jump that cancels a scope with a token in an `exclusive` block's `p_open` withdraws its `ChoiceInstance` (`CHOICE_WITHDRAWN`); the stale token is collected like any other.
 
 This avoids writing one removal transition per place. A jump does not reset the process's outputs: what was written before the jump stays.
 
@@ -565,4 +598,5 @@ The changes from draft 2 to draft 3 are in [draft 3, §3](../v3/lpmn-execution-s
 | `forEach` blocks (step 6, draft 4.1) | `RunInstance`, `ActivityInstance.run`, `RUN_STARTED`/`RUN_ENDED` (§1.2, §1.9); fork and join around the sequence's net (§2.3, §2.4, §2.5); one scope per run (§2.7) |
 | `forEach` on an activity is a one-activity block (step 7, draft 4.2) | one mechanism, runs: the aggregate and child `ActivityInstance`s and `ActivityInstance.parent` are gone; an activity with `forEach` has one aggregate run and one activity instance per child run (§1.2); one fork and join construction (§2.3, §2.5) and one kind of scope (§2.7) |
 | Clarifications and `exhausted` (step 8, draft 4.3) | runs count as completed when they reach their end (§1.2); handled instances' states, attempts per run, `HANDLER_EXHAUSTED`, required outputs (§1.2, §1.9); guards for attempts and `exhausted`, empty handlers, the required-output guard on `t_complete` (§2.3) |
+| `exclusive` blocks (step 9, draft 4.4) | `ChoiceInstance`, `CHOICE_OFFERED`/`CHOICE_MADE`/`CHOICE_WITHDRAWN` (§1.2, §1.9); the `Choices` place and the deferred-choice net (§2.2, §2.3, §2.4); withdrawal on a jump (§2.7) |
 | Other | `GATEWAY_DECIDED` renamed `DECISION_TAKEN`, with the branch taken (§1.9) |

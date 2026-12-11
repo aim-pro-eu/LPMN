@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structural check of LPMN draft-4.3 models (spec §5, the rules that need no type checker).
+"""Structural check of LPMN draft-4.4 models (spec §5, the rules that need no type checker).
 
 Usage: python3 check_v4.py FILE.yaml [FILE.yaml ...]
 Exit status 1 if any file has an error. Warnings do not fail.
@@ -7,7 +7,7 @@ Exit status 1 if any file has an error. Warnings do not fail.
 import sys
 import yaml
 
-NODE_KINDS = ("activity", "timer", "parallel", "decision")
+NODE_KINDS = ("activity", "timer", "parallel", "decision", "exclusive")
 
 
 def node_kind(node):
@@ -107,6 +107,30 @@ class Checker:
                     if body is None:
                         body = []
                     self.walk(body, f"{w}.decision[{j}]", path + (("D", id(node), j),), out, fes)
+            elif kind == "exclusive":
+                br = node["exclusive"]
+                if set(node) - {"exclusive", "by", "id"}:
+                    self.err(w, f"an exclusive block has unknown keys {sorted(set(node) - {'exclusive', 'by', 'id'})}")
+                by = node.get("by")
+                if not by:
+                    self.err(w, "an exclusive block needs `by`: who chooses")
+                elif any(r in str(by) for r in ("learner", "group")) and not fes:
+                    self.err(w, f"`by: {by}` reads learner or group outside a forEach block")
+                if not isinstance(br, list) or len(br) < 2:
+                    self.err(w, "exclusive needs at least two options")
+                    continue
+                labels = []
+                for j, b in enumerate(br):
+                    bw = f"{w}.exclusive[{j}]"
+                    if not isinstance(b, dict) or set(b) != {"option", "then"}:
+                        self.err(bw, "an option has exactly `option` and `then`")
+                        continue
+                    if not isinstance(b["option"], str) or not b["option"].strip():
+                        self.err(bw, "`option` is a non-empty label")
+                    labels.append(b["option"])
+                    self.walk(b["then"] or [], bw, path + (("X", id(node), j),), out, fes)
+                if len(set(map(str, labels))) != len(labels):
+                    self.err(w, "the options of an exclusive block are distinct")
             elif kind == "timer":
                 if ("after" in node) == ("at" in node):
                     self.err(w, "a timer has exactly one of `after` and `at`")
@@ -147,7 +171,7 @@ class Checker:
         self.walk(seq, f"{where}.sequence", (), nodes)
         ids = {}
         for node, kind, path, fes in nodes:
-            nid = node.get("id") if kind in ("parallel", "decision", "foreach") else node.get(kind)
+            nid = node.get("id") if kind in ("parallel", "decision", "exclusive", "foreach") else node.get(kind)
             if kind in ("activity", "timer") and not nid:
                 self.err(where, f"a {kind} has no id")
             if nid:
