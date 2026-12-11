@@ -1,0 +1,359 @@
+# SCN02 — Would you have sent it? Checking AI-drafted replies
+# LPMN model (spec draft 2). Source scenario: SCN02.yaml
+#
+# Setting: SME. A letting and property-management company (about 30 employees), two weeks
+# into piloting an AI assistant. Learners: customer-service and property staff in mixed
+# groups that include a team leader and the staff member responsible for data protection.
+# Trainer (facilitator): the operations manager.
+# Risks: legal and financial content (deposits, notice periods, fees), personal data in
+# prompts, rules that change over time.
+#
+# Note: the source scenario's `rationale` is cut off mid-sentence; the model uses the part
+# that is there.
+
+model: scn02-checking-ai-drafted-replies
+name: "Would you have sent it? Checking AI-drafted replies"
+documentation: >-
+  Staff accept AI-drafted replies too easily and sometimes send errors to customers.
+  Staff bring real drafts they corrected or nearly sent, groups check them against current
+  regulations and company policy, name recurring error types and agree a 'before you send'
+  checklist. Two weeks later each person applies the checklist alone to a fresh draft.
+
+competences:
+  - { id: D05,             name: "AI Output Evaluation" }
+  - { id: D05.errors,      name: "Recognise recurring error types in AI-drafted replies", parent: @D05 }
+  - { id: D05.evaluate,    name: "Decide to accept, correct or reject a draft against current sources and agreed criteria",
+      parent: @D05 }
+  - { id: D05.uncertainty, name: "Explain what remains uncertain in an evaluated draft", parent: @D05 }
+
+goals:                                   # Intermediate level of the catalogue
+  - { id: G-errors,      name: "Recognise recurring error types in AI-drafted replies",
+      competence: @D05.errors,      targetLevel: 0.7, bloomLevel: ANALYZE }
+  - { id: G-evaluate,    name: "Evaluate a new AI-drafted reply against current sources and agreed criteria (accept, correct or reject)",
+      competence: @D05.evaluate,    targetLevel: 0.7, bloomLevel: EVALUATE }
+  - { id: G-uncertainty, name: "Explain what remains uncertain after evaluating a draft",
+      competence: @D05.uncertainty, targetLevel: 0.7, bloomLevel: EVALUATE }
+
+strategies:
+  - id: reflective-practice
+    name: "Reflective practice (S2)"
+    documentation: >-
+      Reflecting on real cases from several perspectives exposes errors one person missed.
+  - id: reflective-discussion
+    name: "Reflective discussion (SC10)"
+    documentation: >-
+      Groups describe each case and discuss how the error was (or could have been) detected,
+      so that the detection itself becomes explicit and reusable.
+  - id: output-evaluation
+    name: "Output evaluation (SC8)"
+    documentation: >-
+      AI outputs are checked against current sources and agreed criteria; the agreed
+      criteria are then reused individually on a new output.
+
+stateSchema:
+  learnerAttributes:
+    - { name: dataProtectionLead, type: Bool,    default: false }  # the staff member responsible for data protection
+    - { name: teamLeader,         type: Bool,    default: false }  # team leader: one per group, moderates the case review
+    - { name: ownCase,            type: String?, default: null }   # anonymised draft (and prompt) the learner brought
+    - { name: finalVerdict,       type: String?, default: null }   # ACCEPT / CORRECT / REJECT on the fresh draft
+  contextAttributes:
+    - { name: groups,          type: Set<Group>,  default: [] }    # mixed case-review groups
+    - { name: caseSet,         type: String?,     default: null }  # staff cases + facilitator's fine drafts
+    - { name: errorTypes,      type: Set<String>, default: [] }    # recurring error types named by the groups
+    - { name: sendChecklist,   type: String?,     default: null }  # the agreed 'before you send' checklist
+
+tools:
+  - id: ai-assistant
+    name: "Piloted AI assistant for drafting replies"
+    documentation: >-
+      The company's AI assistant used to draft replies to tenants' and landlords' enquiries.
+      It is the object of evaluation, not a process agent.
+    inputs:  [ { name: prompt, type: String } ]
+    outputs: [ { name: draft,  type: String } ]
+
+resources:
+  - { id: current-regulations, name: "Current letting regulations (deposits, notice periods, fees)",
+      type: DOCUMENT, uri: "https://example.org/scn02/current-regulations.pdf",
+      covers: [@G-evaluate, @G-uncertainty],
+      documentation: Must be the version in force on the day; rules change over time. }
+  - { id: company-policy, name: "Company policy and approved forms list",
+      type: DOCUMENT, uri: "https://example.org/scn02/company-policy.pdf",
+      covers: [@G-evaluate] }
+  - { id: reflection-protocol, name: "Case reflection protocol (what was wrong, how it was detected, what is still uncertain)",
+      type: DOCUMENT, uri: "https://example.org/scn02/reflection-protocol.pdf",
+      covers: [@G-errors, @G-uncertainty], modality: IN_PERSON }
+  - { id: case-set, name: "Anonymised case set: staff drafts plus drafts that are fine",
+      type: DATASET, uri: "https://example.org/scn02/case-set",
+      covers: [@G-errors, @G-evaluate],
+      documentation: >-
+        Built by the facilitator from the drafts staff submitted (e.g. an outdated deposit
+        rule, a form that does not exist, a reply that assumes the customer is a tenant
+        rather than a landlord) mixed with drafts that need no change. }
+  - { id: checklist-template, name: "'Before you send' checklist template",
+      type: DOCUMENT, uri: "https://example.org/scn02/checklist-template.docx",
+      covers: [@G-errors, @G-evaluate] }
+  - { id: fresh-drafts, name: "Pool of fresh enquiries for the individual check",
+      type: DATASET, uri: "https://example.org/scn02/fresh-enquiries",
+      covers: [@G-evaluate, @G-uncertainty],
+      documentation: Anonymised tenant and landlord enquiries not used in the session. }
+
+process: checking-ai-drafted-replies
+name: "Would you have sent it? Reflective case review and individual check"
+interface:
+  trainers: { min: 1, max: 1 }           # operations manager
+  learners: { min: 3, max: 30 }          # customer-service and property staff
+  goals: [@G-errors, @G-evaluate, @G-uncertainty]
+  strategies: [@reflective-practice, @reflective-discussion, @output-evaluation]
+nodes:
+  # 0. Each staff member states their job role, so that team leaders and the data
+  #    protection lead are known to the process (state changes only through effects).
+  - activity: register-role
+    type: STUDY
+    documentation: >-
+      Each staff member reads the session brief and states whether they are a team leader
+      and whether they are the staff member responsible for data protection.
+    modality: ONLINE_ASYNC
+    mode: PER_PARTICIPANT
+    completion: { kind: DEADLINE, value: "5d" }   # who does not answer keeps the defaults (false)
+    performers: { LEARNER: "$self" }
+    duration: { expected: 5min }
+    outputs:
+      - { name: isTeamLeader,         type: Bool }
+      - { name: isDataProtectionLead, type: Bool }
+    effects:
+      - { target: learner.teamLeader,         value: "$output.isTeamLeader" }
+      - { target: learner.dataProtectionLead, value: "$output.isDataProtectionLead" }
+
+  # 1. Before the session: each staff member submits a case of their own.
+  - activity: submit-own-case
+    type: EXERCISE
+    documentation: >-
+      Each staff member submits an anonymised AI draft they corrected or nearly sent,
+      with the prompt that produced it and the correction they made.
+    modality: ONLINE_ASYNC
+    mode: PER_PARTICIPANT
+    completion: { kind: DEADLINE, value: "5d" }   # staff who did not submit still join the session
+    performers: { LEARNER: "$self" }
+    duration: { expected: 20min }
+    tools: [@ai-assistant]
+    outputs: [ { name: anonymisedCase, type: String } ]
+    effects:
+      - { target: learner.ownCase, value: "$output.anonymisedCase" }
+
+  # 2. The facilitator builds the case set, adding drafts that are fine.
+  - activity: build-case-set
+    type: STUDY
+    documentation: >-
+      The operations manager reviews the submitted cases, removes any remaining personal
+      details from what is shown, and adds some AI drafts that are fine, so that groups must
+      decide rather than assume every draft is wrong. Keeps an answer key per case.
+    modality: ONLINE_ASYNC
+    mode: SINGLE
+    performers: { TRAINER: "$process.trainers" }
+    duration: { expected: 1h }
+    tools: [@ai-assistant]
+    resources: [@current-regulations, @company-policy]
+    outputs: [ { name: caseSet, type: String } ]
+    effects:
+      - { target: context.caseSet, value: "$output.caseSet" }
+
+  # 3. Mixed groups: customer-service and property staff, exactly one team leader each.
+  - activity: form-mixed-groups
+    type: GROUP_FORMATION
+    documentation: >-
+      The facilitator forms mixed groups of customer-service and property staff, putting
+      exactly one team leader (learner.teamLeader) in each group, and as many groups as there
+      are team leaders. The team leader moderates the group's case review (step 4).
+    modality: IN_PERSON
+    mode: SHARED
+    performers: { TRAINER: "$process.trainers", LEARNER: "$process.learners" }
+    duration: { expected: 5min }
+    outputs: [ { name: groups, type: Set<Group> } ]
+    effects:
+      - { target: context.groups, value: "$output.groups" }
+
+  # 4. Reflective discussion of the cases, checked against current sources,
+  #    moderated by the group's team leader.
+  - activity: review-cases
+    type: DISCUSSION
+    documentation: >-
+      For each case, the group describes the enquiry and the draft, checks it against the
+      current regulations and company policy, decides accept / correct / reject, and records,
+      following the protocol, how the error was detected (or why it was missed) and what
+      remains uncertain. The team leader moderates and keeps the protocol.
+    modality: IN_PERSON
+    mode: PER_GROUP
+    performers:
+      TRAINER: "filter(m in $group.members : m.teamLeader)"       # the group's team leader moderates
+      LEARNER: "filter(m in $group.members : not m.teamLeader)"
+    duration: { expected: 50min, max: 60min }
+    prerequisites:                       # checked per group
+      - { condition: "count(m in $group.members : m.teamLeader) == 1" }
+    onPrerequisiteFailed:
+      do:                                # no team leader (or more than one): the facilitator moderates
+        activity: facilitator-moderated-review
+        type: DISCUSSION
+        documentation: >-
+          Same case review, moderated by the facilitator for this group.
+        modality: IN_PERSON
+        mode: SHARED
+        performers: { TRAINER: "$process.trainers", LEARNER: "$group.members" }
+        duration: { expected: 50min }
+        resources: [@case-set, @current-regulations, @company-policy, @reflection-protocol]
+      then: @check-group-verdicts        # the group's review is done; go on to the check
+    resources: [@case-set, @current-regulations, @company-policy, @reflection-protocol]
+    contributes:
+      - { goal: @G-errors,      expectedDelta: 0.3 }
+      - { goal: @G-evaluate,    expectedDelta: 0.2 }
+      - { goal: @G-uncertainty, expectedDelta: 0.2 }
+    outputs: [ { name: verdicts, type: String } ]
+    onTimeout:
+      then: @check-group-verdicts         # unfinished groups go to the check with what they have
+
+  # 5. Facilitator compares each group's verdicts with the answer key: first measure.
+  - activity: check-group-verdicts
+    type: TRAINER_FEEDBACK
+    documentation: >-
+      The facilitator goes through the group's verdicts against the answer key, including
+      fine drafts wrongly rejected, and scores how well the group identified the errors and
+      how they were detected (0..1).
+    modality: IN_PERSON
+    mode: PER_GROUP
+    performers: { TRAINER: "$process.trainers", LEARNER: "$group.members" }
+    duration: { expected: 10min }
+    resources: [@case-set]
+    outputs: [ { name: verdictScore, type: Real } ]
+    effects:                             # applied to every member of the group
+      - { target: "learner.mastery[@D05.errors]",
+          value: "max(learner.mastery[@D05.errors], $output.verdictScore)" }
+
+  # 6. Data protection review of the prompts behind the cases.
+  - activity: prompt-data-check
+    type: TRAINER_FEEDBACK
+    documentation: >-
+      The colleague responsible for data protection goes through the prompts behind the
+      cases and shows which personal details (names, addresses, deposit amounts, bank
+      details) went into them and which should not have.
+    modality: IN_PERSON
+    mode: SHARED
+    performers:
+      TRAINER: "filter(l in $process.learners : l.dataProtectionLead)"   # a learner acting as TRAINER
+      LEARNER: "filter(l in $process.learners : not l.dataProtectionLead)"
+    duration: { expected: 15min }
+    resources: [@case-set, @company-policy]
+    prerequisites:
+      - { condition: "any(l in $process.learners : l.dataProtectionLead)" }
+    onPrerequisiteFailed:
+      do:                                # no data protection lead present: the facilitator leads it
+        activity: facilitator-data-check
+        type: TRAINER_FEEDBACK
+        modality: IN_PERSON
+        mode: SHARED
+        performers: { TRAINER: "$process.trainers", LEARNER: "$process.learners" }
+        duration: { expected: 15min }
+        resources: [@case-set, @company-policy]
+      then: @agree-checklist             # continue as if the check had completed
+
+  # 7. Plenary: name recurring error types and agree the checklist.
+  - activity: agree-checklist
+    type: DISCUSSION
+    documentation: >-
+      Groups report back. Everyone names the recurring error types (e.g. outdated legal rule,
+      invented form or procedure, wrong customer type, personal data in the prompt) and agrees
+      a 'before you send' checklist with the sources to check for each item.
+    modality: IN_PERSON
+    mode: SHARED
+    performers: { TRAINER: "$process.trainers", LEARNER: "$process.learners" }
+    duration: { expected: 30min }
+    resources: [@checklist-template, @reflection-protocol]
+    contributes:
+      - { goal: @G-errors,   expectedDelta: 0.2 }
+      - { goal: @G-evaluate, expectedDelta: 0.1 }
+    outputs:
+      - { name: errorTypes, type: Set<String> }
+      - { name: checklist,  type: String }
+    effects:
+      - { target: context.errorTypes,    value: "$output.errorTypes" }
+      - { target: context.sendChecklist, value: "$output.checklist" }
+
+  # 8. Two weeks of normal work with the agreed checklist.
+  - timer: two-weeks-later
+    after: 14d
+
+  # 9. Each person applies the checklist alone to a fresh draft.
+  - activity: apply-checklist-alone
+    type: EXERCISE
+    documentation: >-
+      Each staff member takes a fresh enquiry, has the AI assistant draft a reply (without
+      personal data in the prompt), applies the checklist alone and records: accept, correct
+      or reject; the corrections made; the sources checked; and what remains uncertain.
+    modality: ONLINE_ASYNC
+    mode: PER_PARTICIPANT
+    completion: { kind: DEADLINE, value: "3d" }
+    performers: { LEARNER: "$self" }
+    duration: { expected: 30min }
+    tools: [@ai-assistant]
+    resources: [@fresh-drafts, @checklist-template, @current-regulations, @company-policy]
+    contributes:
+      - { goal: @G-evaluate,    expectedDelta: 0.3 }
+      - { goal: @G-uncertainty, expectedDelta: 0.3 }
+    prerequisites:
+      - { condition: "mastery(@D05.errors) >= 0.5", goal: @G-errors }
+    onPrerequisiteFailed:
+      do:                                # one-to-one walk-through before working alone
+        activity: checklist-walkthrough
+        type: TRAINER_FEEDBACK
+        documentation: >-
+          The facilitator walks the learner through the checklist on one case from the
+          session, asking the learner to say at each item what to check and where.
+        modality: ONLINE_SYNC
+        mode: SHARED
+        performers: { TRAINER: "$process.trainers", LEARNER: "$self" }
+        duration: { expected: 15min }
+        resources: [@case-set, @checklist-template]
+        outputs: [ { name: walkthroughScore, type: Real } ]
+        effects:
+          - { target: "learner.mastery[@D05.errors]",
+              value: "max(learner.mastery[@D05.errors], $output.walkthroughScore)" }
+      then: @apply-checklist-alone       # retry: the prerequisite is checked again
+      maxAttempts: 2
+    outputs:
+      - { name: verdict,   type: String }   # ACCEPT / CORRECT / REJECT, with reasons
+      - { name: rationale, type: String }   # sources checked and remaining uncertainty
+    effects:
+      - { target: learner.finalVerdict, value: "$output.verdict" }
+
+  # 10. The facilitator assesses each individual evaluation.
+  - activity: assess-evaluation
+    type: ASSESSMENT
+    documentation: >-
+      The facilitator checks the learner's verdict on the fresh draft against current sources
+      and the checklist, and scores the decision and the explanation of what remains uncertain.
+    modality: ONLINE_SYNC
+    mode: PER_PARTICIPANT
+    performers: { TRAINER: "$process.trainers", LEARNER: "$self" }
+    duration: { expected: 10min }
+    resources: [@current-regulations, @company-policy, @checklist-template]
+    outputs:
+      - { name: evaluationScore,  type: Real }
+      - { name: uncertaintyScore, type: Real }
+    effects:
+      - { target: "learner.mastery[@D05.evaluate]",
+          value: "max(learner.mastery[@D05.evaluate], $output.evaluationScore)" }
+      - { target: "learner.mastery[@D05.uncertainty]",
+          value: "max(learner.mastery[@D05.uncertainty], $output.uncertaintyScore)" }
+
+  # 11. Short follow-up: revise the checklist with what the individual checks showed.
+  - activity: revise-checklist
+    type: DISCUSSION
+    documentation: >-
+      Online follow-up: staff share what the checklist caught or missed on their fresh
+      drafts, and the group updates the checklist (including any rule that has changed).
+    modality: ONLINE_SYNC
+    mode: SHARED
+    performers: { TRAINER: "$process.trainers", LEARNER: "$process.learners" }
+    duration: { expected: 20min }
+    resources: [@checklist-template, @current-regulations]
+    outputs: [ { name: revisedChecklist, type: String } ]
+    effects:
+      - { target: context.sendChecklist, value: "$output.revisedChecklist" }

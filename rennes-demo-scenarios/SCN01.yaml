@@ -1,0 +1,37 @@
+id: SCN01
+title: 'Watching the prompts: writing a first business prompt'
+setting: SME
+challenge: >-
+  The business owners in my workshop want to use AI for routine customer messages, but most have hardly
+  used it and don’t know where to start.
+context:
+  task: Drafting routine customer messages (payment reminders, social media posts).
+  learners_and_ai_experience: >-
+    Owners and office managers of six micro-businesses; little or no AI experience. Facilitator: small-business
+    digital adviser, with a peer owner who already uses AI.
+  risks_and_constraints: One evening workshop; low confidence; use fictional customer details only.
+competency:
+  id: D04
+  name: AI Interaction & Prompting
+  catalogue_level: Foundation
+  learning_target: >-
+    Identify relevant prompting choices and construct a first prompt for a task from one’s own business.
+  context_details_behind_choice: >-
+    Little or no AI use, so the first need is knowing how to ask. A first prompt, not a working routine,
+    is a realistic target for one evening.
+strategy:
+  synthesis:
+    id: S1
+    name: Familiarization
+  activity:
+    id: SC2
+    name: Modelling AI practices
+  in_practice: >-
+    The adviser builds a payment-reminder prompt live, thinking aloud and showing weak and improved versions
+    side by side, including one change that made it worse. A peer owner shows her own prompts, failures
+    included. Learners tick ‘prompt moves’ on a card, annotate a transcript in pairs, then write a prompt
+    for their own business and explain two choices.
+  rationale: >-
+    Watching before doing lowers the threshold for novices. Modelling builds prompting competence only
+    if the decisions are made visible and learners then use them in a prompt of their own; a polished
+    demo of finished outputs would build familiarity, not competence.

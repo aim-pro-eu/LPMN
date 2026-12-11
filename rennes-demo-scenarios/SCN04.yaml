@@ -1,0 +1,38 @@
+id: SCN04
+title: AI or not? Choosing a tool for student feedback
+setting: HE
+challenge: >-
+  Our lecturers face too many AI tools and don’t know which ones are reliable or allowed for student work.
+context:
+  task: Choosing support (an AI tool or none) for formative feedback on draft student proposals.
+  learners_and_ai_experience: >-
+    Lecturers from four disciplines on a postgraduate certificate; each has tried at least one tool. Facilitator:
+    academic developer.
+  risks_and_constraints: Student data protection and licensing; accessibility and equity; cost.
+competency:
+  id: D09
+  name: AI Tools Selection
+  catalogue_level: Intermediate
+  learning_target: >-
+    Justify selecting an AI tool, or no AI tool, for a defined feedback task, and explain how shared evidence
+    influenced the choice.
+  context_details_behind_choice: >-
+    Lecturers have scattered first-hand experience; the gap is choosing against criteria. One defined
+    task keeps the target feasible, and ‘no AI’ must be a valid outcome.
+strategy:
+  synthesis:
+    id: S3
+    name: Collaborative design
+  activity:
+    id: SC13
+    name: AI resource & strategy sharing
+  in_practice: >-
+    Each lecturer posts a ‘tool card’ (strengths, failures, cost, data permission, accessibility, source
+    of evidence). After a gallery walk, teams compare options for one feedback task, using anonymised
+    sample drafts and a selection matrix (task fit, reliability, data protection, accessibility, cost,
+    equity). They defend their choice to another team, and each lecturer writes a short rationale naming
+    the shared evidence that changed or confirmed their choice.
+  rationale: >-
+    Pooling colleagues’ experience, failures included, widens the evidence. Sharing alone builds awareness;
+    it builds selection competence because the cards follow selection criteria, the task is defined and
+    choices must be justified.

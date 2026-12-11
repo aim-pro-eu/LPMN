@@ -1,0 +1,42 @@
+id: SCN03
+title: 'What the AI can’t see: combining AI suggestions with classroom evidence'
+setting: HE (teacher education)
+challenge: >-
+  Trainee teachers get AI suggestions for grouping pupils or adapting questions, but struggle to combine
+  them with what they see in the classroom.
+context:
+  task: Using AI suggestions during a lesson (regrouping pupils, questions at different levels).
+  learners_and_ai_experience: >-
+    Postgraduate trainee teachers, many career-changers; varied AI experience. Facilitator: teacher educator
+    as microteaching tutor; peers act as pupils.
+  risks_and_constraints: >-
+    In real classes, decisions affect pupils; live tools can misbehave; three workshop sessions.
+competency:
+  id: D07
+  name: AI-Augmented Decision Making
+  catalogue_level: Intermediate
+  learning_target: >-
+    Justify an instructional decision that combines an AI suggestion with contextual evidence, and reconsider
+    it after feedback.
+  context_details_behind_choice: >-
+    The challenge is judgement in the moment, not tool use. Trainees have no class of their own yet, so
+    a safe rehearsal setting fits.
+strategy:
+  synthesis:
+    id: S4
+    name: A cycle of authentic experiences
+  activity:
+    id: SC18
+    name: AI-assisted microteaching
+    supporting:
+    - id: SC21
+      name: AI-integrated lesson refinement
+  in_practice: >-
+    Trainees teach 10-minute segments using an AI tool live. At a planned decision point the AI suggestion
+    is sometimes sound and sometimes conflicts with what the trainee can see; they accept, adapt or reject
+    it and explain why. A decision log and peer and tutor feedback follow, and they re-teach with a new
+    decision point.
+  rationale: >-
+    Repeated realistic episodes with feedback turn a one-off judgement into a developing skill. It targets
+    decision making only if AI output must be weighed against human evidence and the reasoning is made
+    explicit; sound suggestions ensure overriding the AI is not the expected answer.

@@ -1,0 +1,43 @@
+id: SCN02
+title: Would you have sent it? Checking AI-drafted replies
+setting: SME
+challenge: Our staff accept AI-drafted replies too easily and sometimes send errors to customers.
+context:
+  task: Checking AI-drafted replies to tenants’ and landlords’ enquiries before sending.
+  learners_and_ai_experience: >-
+    Customer-service and property staff at a letting and property-management company (about 30 employees),
+    two weeks into piloting an AI assistant; some hands-on experience. Mixed groups include a team leader
+    and the staff member responsible for data protection. Facilitator: operations manager.
+  risks_and_constraints: >-
+    Legal and financial content (deposits, notice periods, fees); personal data in prompts; rules change
+    over time.
+competency:
+  id: D05
+  name: AI Output Evaluation
+  catalogue_level: Intermediate
+  learning_target: >-
+    Evaluate a new AI-drafted reply against current sources and agreed criteria, explaining what to accept,
+    correct or reject and what remains uncertain.
+  context_details_behind_choice: >-
+    Staff already use the tool, so the gap is judging outputs, not producing them. Their own corrected
+    drafts give authentic cases, and the legal and financial stakes justify explicit criteria.
+strategy:
+  synthesis:
+    id: S2
+    name: Reflective practice
+  activity:
+    id: SC10
+    name: Reflective discussion
+    supporting:
+    - id: SC8
+      name: Output evaluation
+  in_practice: >-
+    Each staff member brings an anonymised AI draft they corrected or nearly sent; the facilitator adds
+    some drafts that are fine. Groups describe each case and check it against current regulations and
+    company policy, finding for example an outdated deposit rule, a form that does not exist, or a reply
+    that assumes the customer is a tenant rather than a landlord. The colleague responsible for data protection
+    checks which personal details went into the prompts. Groups name recurring error types and agree a
+    ‘before you send’ checklist. Two weeks later each person applies it alone to a fresh draft.
+  rationale: >-
+    Reflecting on real cases from several perspectives exposes errors one person missed. It builds evaluation
+    competence because the protocol asks how errors were detected and the agreed criteria are reused individually,

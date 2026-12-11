@@ -1,0 +1,336 @@
+# SCN04 — AI or not? Choosing a tool for student feedback
+# LPMN model (spec draft 2). Source scenario: SCN04.yaml
+#
+# Setting: HE. Lecturers from four disciplines on a postgraduate certificate; each has tried
+# at least one AI tool. Trainer (facilitator): academic developer. Task: choosing support (an
+# AI tool or none) for formative feedback on draft student proposals. Risks: student data
+# protection and licensing, accessibility and equity, cost.
+#
+# Activity hierarchy (`calls`, §3.3):
+#
+#   tool-selection-module                        root: the whole module
+#   ├── post-tool-card                           before the workshop, online
+#   ├── workshop           → selection-workshop  the in-person session
+#   │   └── defend-choice  → team-defence        one team defends, the other team challenges
+#   ├── write-rationale                          after the workshop, online
+#   └── assess-rationale
+#
+# Every process is a sequence (no `flows`), so start and end events stay implicit.
+# Notation note: a YAML file cannot repeat the `process:` key, so the processes are written
+# as a `processes:` list (Model.processes in Appendix A).
+
+model: scn04-choosing-a-feedback-tool
+name: "AI or not? Choosing a tool for student feedback"
+documentation: >-
+  Lecturers face too many AI tools and don't know which ones are reliable or allowed for
+  student work. They pool their experience on 'tool cards', compare options in teams for one
+  defined feedback task with a selection matrix, defend their choice to another team, and each
+  writes a rationale naming the shared evidence that changed or confirmed their choice.
+  'No AI tool' is always a valid outcome.
+
+competences:
+  - { id: D09,          name: "AI Tools Selection" }
+  - { id: D09.criteria, name: "Compare AI tools (and no tool) against selection criteria for a defined task",
+      parent: @D09 }
+  - { id: D09.justify,  name: "Justify selecting an AI tool, or no AI tool, and explain how shared evidence influenced the choice",
+      parent: @D09 }
+
+goals:                                   # Intermediate level of the catalogue
+  - { id: G-criteria, name: "Compare options for a defined feedback task against the selection matrix",
+      competence: @D09.criteria, targetLevel: 0.7, bloomLevel: ANALYZE }
+  - { id: G-justify,  name: "Justify selecting an AI tool, or no AI tool, for a defined feedback task, naming the shared evidence that influenced the choice",
+      competence: @D09.justify,  targetLevel: 0.7, bloomLevel: EVALUATE }
+
+strategies:
+  - id: collaborative-design
+    name: "Collaborative design (S3)"
+    documentation: >-
+      Teams of colleagues design a choice together for a shared, defined task.
+  - id: ai-resource-sharing
+    name: "AI resource & strategy sharing (SC13)"
+    documentation: >-
+      Pooling colleagues' experience, failures included, widens the evidence. Sharing alone
+      builds awareness; it builds selection competence because the cards follow selection
+      criteria, the task is defined and choices must be justified.
+
+stateSchema:
+  learnerAttributes:
+    - { name: discipline,  type: String?, default: null }   # used to form mixed-discipline teams
+    - { name: toolCard,    type: String?, default: null }   # the lecturer's tool card
+    - { name: teamChoice,  type: String?, default: null }   # the team's choice: a tool, or NO_AI
+    - { name: finalChoice, type: String?, default: null }   # the lecturer's own final choice
+    - { name: rationale,   type: String?, default: null }   # short written rationale
+  contextAttributes:
+    - { name: groups, type: Set<Group>, default: [] }       # mixed-discipline teams
+
+tools:
+  - id: candidate-feedback-tools
+    name: "Candidate AI feedback tools (institutional trial accounts)"
+    documentation: >-
+      The tools on the cards, tried by the teams on anonymised sample drafts only. They are
+      the object of the choice, not process agents.
+    inputs:  [ { name: draft,    type: String } ]
+    outputs: [ { name: feedback, type: String } ]
+
+resources:
+  - { id: tool-card-template, name: "Tool card template (strengths, failures, cost, data permission, accessibility, source of evidence)",
+      type: DOCUMENT, uri: "https://example.org/scn04/tool-card-template.docx",
+      covers: [@G-criteria] }
+  - { id: tool-card-board, name: "Shared board of tool cards",
+      type: INTERACTIVE, uri: "https://example.org/scn04/tool-card-board",
+      covers: [@G-criteria, @G-justify] }
+  - { id: selection-matrix, name: "Selection matrix (task fit, reliability, data protection, accessibility, cost, equity), with a 'no AI' column",
+      type: DOCUMENT, uri: "https://example.org/scn04/selection-matrix.xlsx",
+      covers: [@G-criteria, @G-justify] }
+  - { id: sample-drafts, name: "Anonymised sample drafts of student proposals",
+      type: DATASET, uri: "https://example.org/scn04/sample-drafts",
+      covers: [@G-criteria],
+      documentation: Only anonymised drafts may be put into a tool (student data protection). }
+  - { id: institutional-guidance, name: "Institutional guidance on student data, licensing and accessibility",
+      type: DOCUMENT, uri: "https://example.org/scn04/institutional-guidance.pdf",
+      covers: [@G-criteria, @G-justify] }
+  - { id: defence-slot, name: "Defence slot (one team defends at a time)", type: OTHER, capacity: 1,
+      documentation: >-
+        Each defend-choice instance reserves the slot, so the teams defend in turn and each
+        team is free to challenge the others. }
+
+processes:
+  # =======================================================================================
+  # Root: the whole module.
+  # =======================================================================================
+  - process: tool-selection-module
+    name: "Choosing a tool for student feedback"
+    interface:
+      trainers: { min: 1, max: 1 }       # academic developer
+      learners: { min: 6, max: 16 }      # lecturers from four disciplines
+      goals: [@G-criteria, @G-justify]
+      strategies: [@collaborative-design, @ai-resource-sharing]
+    nodes:
+      # 1. Before the workshop: each lecturer posts a tool card.
+      - activity: post-tool-card
+        type: EXERCISE
+        documentation: >-
+          Each lecturer posts a tool card for a tool they have tried: strengths, failures,
+          cost, data permission, accessibility, and the source of the evidence (own use,
+          colleague, vendor claim).
+        modality: ONLINE_ASYNC
+        mode: PER_PARTICIPANT
+        completion: { kind: DEADLINE, value: "7d" }   # missing cards are written at the workshop
+        performers: { LEARNER: "$self" }
+        duration: { expected: 30min }
+        resources: [@tool-card-template, @tool-card-board]
+        contributes: [ { goal: @G-criteria, expectedDelta: 0.1 } ]
+        outputs:
+          - { name: card,       type: String }
+          - { name: discipline, type: String }
+        effects:
+          - { target: learner.toolCard,   value: "$output.card" }
+          - { target: learner.discipline, value: "$output.discipline" }
+
+      # 2. The in-person workshop.
+      - activity: workshop
+        calls: @selection-workshop
+        modality: IN_PERSON
+        mode: SHARED
+        performers: { TRAINER: "$process.trainers", LEARNER: "$process.learners" }
+
+      # 3. After the workshop: each lecturer writes a short rationale.
+      - activity: write-rationale
+        type: EXERCISE
+        documentation: >-
+          Each lecturer states their own choice for the feedback task (a tool, or no AI tool)
+          and writes a short rationale against the matrix criteria, naming the shared evidence
+          (cards, sample-draft trials, the other team's challenges) that changed or confirmed it.
+        modality: ONLINE_ASYNC
+        mode: PER_PARTICIPANT
+        completion: { kind: DEADLINE, value: "7d" }
+        performers: { LEARNER: "$self" }
+        duration: { expected: 30min }
+        resources: [@selection-matrix, @tool-card-board, @institutional-guidance]
+        contributes: [ { goal: @G-justify, expectedDelta: 0.3 } ]
+        outputs:
+          - { name: choice,    type: String }
+          - { name: rationale, type: String }
+        effects:
+          - { target: learner.finalChoice, value: "$output.choice" }
+          - { target: learner.rationale,   value: "$output.rationale" }
+
+      # 4. The facilitator assesses each rationale.
+      - activity: assess-rationale
+        type: ASSESSMENT
+        documentation: >-
+          The academic developer scores the rationale (0..1): the choice is justified against
+          the criteria for this task, 'no AI' was weighed as an option, and the shared evidence
+          that influenced the choice is named. Which option was chosen is not scored.
+        modality: ONLINE_ASYNC
+        mode: PER_PARTICIPANT
+        performers: { TRAINER: "$process.trainers", LEARNER: "$self" }
+        duration: { expected: 10min }
+        resources: [@selection-matrix, @institutional-guidance]
+        outputs: [ { name: justificationScore, type: Real } ]
+        effects:
+          - { target: "learner.mastery[@D09.justify]",
+              value: "max(learner.mastery[@D09.justify], $output.justificationScore)" }
+
+  # =======================================================================================
+  # The workshop session.
+  # =======================================================================================
+  - process: selection-workshop
+    name: "Workshop: comparing options for one feedback task"
+    interface:
+      trainers: { min: 1, max: 1 }
+      learners: { min: 6, max: 16 }
+      goals: [@G-criteria, @G-justify]
+      strategies: [@collaborative-design, @ai-resource-sharing]
+    nodes:
+      # 1. Define the task and the criteria.
+      - activity: introduce-task-and-matrix
+        type: LECTURE
+        documentation: >-
+          The academic developer defines the task (formative feedback on draft student
+          proposals), presents the selection matrix and the institutional rules on student
+          data, licensing and accessibility, and states that 'no AI tool' is a valid outcome.
+        modality: IN_PERSON
+        mode: SHARED
+        performers: { TRAINER: "$process.trainers", LEARNER: "$process.learners" }
+        duration: { expected: 15min }
+        resources: [@selection-matrix, @institutional-guidance]
+        contributes: [ { goal: @G-criteria, expectedDelta: 0.1 } ]
+
+      # 2. Gallery walk of the tool cards.
+      - activity: gallery-walk
+        type: STUDY
+        documentation: >-
+          Lecturers walk the tool cards, add questions and counter-evidence, and mark claims
+          whose source is weak (e.g. vendor claims only).
+        modality: IN_PERSON
+        mode: PER_PARTICIPANT
+        performers: { LEARNER: "$self" }
+        duration: { expected: 20min }
+        resources: [@tool-card-board]
+        contributes: [ { goal: @G-criteria, expectedDelta: 0.1 } ]
+        prerequisites:
+          - { condition: "learner.toolCard != null" }
+        onPrerequisiteFailed:
+          do:                            # no card posted: write it now with the facilitator
+            activity: write-card-now
+            type: EXERCISE
+            modality: IN_PERSON
+            mode: SHARED
+            performers: { TRAINER: "$process.trainers", LEARNER: "$self" }
+            duration: { expected: 10min }
+            resources: [@tool-card-template, @tool-card-board]
+            outputs:
+              - { name: card,       type: String }
+              - { name: discipline, type: String }
+            effects:
+              - { target: learner.toolCard,   value: "$output.card" }
+              - { target: learner.discipline, value: "$output.discipline" }
+          then: @gallery-walk            # retry: the prerequisite is checked again
+
+      # 3. Mixed-discipline teams.
+      - activity: form-teams
+        type: GROUP_FORMATION
+        documentation: >-
+          The academic developer forms two teams (more for a large cohort), each mixing the
+          four disciplines (learner.discipline).
+        modality: IN_PERSON
+        mode: SHARED
+        performers: { TRAINER: "$process.trainers", LEARNER: "$process.learners" }
+        duration: { expected: 5min }
+        outputs: [ { name: teams, type: Set<Group> } ]
+        effects:
+          - { target: context.groups, value: "$output.teams" }
+
+      # 4. Teams compare options for the defined task.
+      - activity: compare-options
+        type: EXERCISE
+        documentation: >-
+          Each team fills in the selection matrix for the task: the tools from the cards plus
+          'no AI tool', scored on task fit, reliability, data protection, accessibility, cost
+          and equity. They try the shortlisted tools on the anonymised sample drafts and choose.
+        modality: IN_PERSON
+        mode: PER_GROUP
+        performers: { LEARNER: "$group.members" }
+        duration: { expected: 45min, max: 55min }
+        tools: [@candidate-feedback-tools]
+        resources: [@selection-matrix, @sample-drafts, @tool-card-board, @institutional-guidance]
+        contributes:
+          - { goal: @G-criteria, expectedDelta: 0.3 }
+          - { goal: @G-justify,  expectedDelta: 0.1 }
+        outputs:
+          - { name: matrix, type: String }
+          - { name: choice, type: String }   # a tool, or NO_AI
+        effects:                             # applied to every member of the team
+          - { target: learner.teamChoice, value: "$output.choice" }
+        onTimeout:
+          then: @defend-choice               # the team defends what it has
+
+      # 5. Each team defends its choice: detailed in `team-defence`, where the defending
+      #    team are the TRAINERs and the other lecturers the LEARNERs (challengers).
+      - activity: defend-choice
+        calls: @team-defence
+        documentation: >-
+          With two teams, the challengers are exactly the other team; with more, all other
+          teams challenge. The academic developer observes; observers are not performers, so
+          their view enters the process in check-team-choice.
+        modality: IN_PERSON
+        mode: PER_GROUP
+        performers:
+          TRAINER: "$group.members"                                          # defending team
+          LEARNER: "filter(l in $process.learners : not (l in $group.members))"  # challengers
+        duration: { expected: 20min }
+        resources: [@defence-slot]
+        contributes: [ { goal: @G-justify, expectedDelta: 0.2 } ]
+
+      # 6. Facilitator feedback on each team's matrix: measures the use of criteria.
+      - activity: check-team-choice
+        type: TRAINER_FEEDBACK
+        documentation: >-
+          The academic developer goes through the team's matrix and defence: were all criteria
+          applied with evidence, was 'no AI' weighed, were data protection and licensing
+          checked against the guidance. Scores the comparison (0..1).
+        modality: IN_PERSON
+        mode: PER_GROUP
+        performers: { TRAINER: "$process.trainers", LEARNER: "$group.members" }
+        duration: { expected: 10min }
+        resources: [@selection-matrix, @institutional-guidance]
+        outputs: [ { name: criteriaScore, type: Real } ]
+        effects:                             # applied to every member of the team
+          - { target: "learner.mastery[@D09.criteria]",
+              value: "max(learner.mastery[@D09.criteria], $output.criteriaScore)" }
+
+  # =======================================================================================
+  # One team's defence. Its people come from defend-choice's performers:
+  # $process.trainers = the defending team, $process.learners = the challengers.
+  # =======================================================================================
+  - process: team-defence
+    name: "Defend the choice to another team"
+    interface:
+      trainers: { min: 2, max: 8 }       # the defending team
+      learners: { min: 2 }               # the other team(s)
+      goals: [@G-justify]
+      strategies: [@collaborative-design]
+    nodes:
+      - activity: present-choice
+        type: LECTURE
+        documentation: >-
+          The defending team presents its matrix and choice, and the evidence behind each
+          score (cards, sample-draft trials, guidance).
+        modality: IN_PERSON
+        mode: SHARED
+        performers: { TRAINER: "$process.trainers", LEARNER: "$process.learners" }
+        duration: { expected: 7min }
+        resources: [@selection-matrix]
+
+      - activity: challenge-choice
+        type: DISCUSSION
+        documentation: >-
+          The challengers question the choice criterion by criterion (e.g. is student data
+          leaving the institution, is the licence valid for student work, can every student
+          use it, would 'no AI' do as well), and the defending team answers or concedes.
+        modality: IN_PERSON
+        mode: SHARED
+        performers: { TRAINER: "$process.trainers", LEARNER: "$process.learners" }
+        duration: { expected: 13min }
+        resources: [@selection-matrix, @tool-card-board, @institutional-guidance]

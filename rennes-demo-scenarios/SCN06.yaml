@@ -1,0 +1,49 @@
+id: SCN06
+title: Help, check or hands off? Guiding apprentices’ use of AI at work
+setting: VET (dual training)
+challenge: >-
+  An apprentice followed AI maintenance instructions that looked convincing but were wrong. Our mentors
+  don’t know how to guide apprentices on when AI can help and when it can’t.
+context:
+  task: >-
+    Guiding apprentices who use AI to read technical documentation and troubleshoot equipment at work.
+  learners_and_ai_experience: >-
+    Company mentors and VET teachers in a dual maintenance programme. Mentors have deep trade expertise
+    but little AI experience; teachers use AI occasionally. Facilitator: programme coordinator.
+  risks_and_constraints: >-
+    Safety-critical tasks; manufacturer manuals and company rules take precedence; mentors have little
+    time, so two short meetings around a month of workplace practice.
+competency:
+  id: D10
+  name: Human-AI Collaboration
+  catalogue_level: Intermediate
+  learning_target: >-
+    Decide, for typical maintenance tasks, what AI may do, what must first be checked against the manual
+    or by an expert, and what should stay with people, and explain the reasons to apprentices.
+  context_details_behind_choice: >-
+    The near-miss shows the gap is not prompting but dividing work between AI and people. Mentors know
+    which tasks are safety-critical but not what AI does well or badly; teachers bring that AI know-how,
+    so pairing them combines both. With safety at stake, clear boundaries matter more than efficiency.
+strategy:
+  synthesis:
+    id: S4
+    name: A cycle of authentic experiences
+  activity:
+    id: SC22
+    name: Responsible AI use
+    supporting:
+    - id: SC7
+      name: Role negotiation
+    - id: SC8
+      name: Output evaluation
+  in_practice: >-
+    Mentors and teachers each bring a real task where an apprentice used, or could use, AI, including
+    the near-miss with names removed. In mixed pairs they test AI answers against the manual and sort
+    the tasks into ‘AI can help / check first / hands off’, noting why. Mentors then use these categories
+    with apprentices on real tasks for a month, explaining their reasons and noting unclear cases. The
+    group meets again to review and refine the categories.
+  rationale: >-
+    Judging what AI can and cannot do on real tasks, then applying those judgements at work with feedback,
+    turns general caution into practised judgement. It works only if the categories come from tasks that
+    were actually tested, the reasons are written down and unclear cases are brought back; a generic ‘always
+    check AI output’ rule would not.

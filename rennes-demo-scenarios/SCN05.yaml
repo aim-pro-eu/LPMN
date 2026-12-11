@@ -1,0 +1,48 @@
+id: SCN05
+title: 'Borrow and adapt: reusing colleagues’ ways of creating with AI'
+setting: VET
+challenge: >-
+  Our teachers use AI to make learning materials, but the results are often inaccurate or pitched at the
+  wrong level, and nobody learns from each other.
+context:
+  task: >-
+    Creating learning materials (worksheets, case descriptions, work instructions) with AI for vocational
+    courses.
+  learners_and_ai_experience: >-
+    VET teachers from hospitality, care and construction programmes at a vocational school; some use AI
+    regularly, others rarely. Facilitator: the school’s digital learning coordinator.
+  risks_and_constraints: >-
+    Technical and safety accuracy; materials must suit learners’ reading levels; no identifiable learner
+    information; two half-day sessions.
+competency:
+  id: D11
+  name: Digital Content Co-creation
+  catalogue_level: Intermediate
+  learning_target: >-
+    Adapt a colleague’s way of working with AI to a new learning material, and justify the AI contribution,
+    the human revisions and the limits of the transfer.
+  context_details_behind_choice: >-
+    Teachers already produce materials with AI; the gap is a deliberate, reusable way of working. Mixed
+    experience makes sharing worthwhile, and transfer to a new piece shows competence beyond a single
+    output.
+strategy:
+  synthesis:
+    id: S3
+    name: Collaborative design
+  activity:
+    id: SC13
+    name: AI resource & strategy sharing
+    supporting:
+    - id: SC15
+      name: Co-creation with AI
+  in_practice: >-
+    Each teacher creates a worksheet with AI for their own course and shares a ‘making-of’ record (prompts,
+    first draft, edits, reasons), for example correcting an outdated hygiene rule, removing an invented
+    safety step or simplifying the language. They then borrow a colleague’s technique, such as a ‘reading
+    level’ prompt or a check against the course manual, to create material for a different topic, and
+    note whether it worked. Teams review all materials for accuracy, safety, level and transparency about
+    AI use.
+  rationale: >-
+    Sharing the process rather than finished worksheets makes choices visible and reusable. Requiring
+    an identifiable AI contribution and substantive human edits targets co-creation; reporting where a
+    borrowed technique failed counts.
