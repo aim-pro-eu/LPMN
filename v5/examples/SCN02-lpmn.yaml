@@ -1,0 +1,440 @@
+# SCN02 — Would you have sent it? Checking AI-drafted replies
+# LPMN model (draft 5). Source scenario: SCN02.yaml. Migrated from v4/examples/SCN02-lpmn.yaml.
+#
+# Setting: SME. A letting and property-management company (about 30 employees), two weeks
+# into piloting an AI assistant. Learners: customer-service and property staff in mixed
+# groups that include a team leader and the staff member responsible for data protection.
+# Trainer (facilitator): the operations manager.
+# Risks: legal and financial content (deposits, notice periods, fees), personal data in
+# prompts, rules that change over time.
+#
+# The process is a `sequence` with one `parallel` block: while the groups review the cases,
+# the data protection colleague checks the prompts behind them. Inside it, an `if`
+# block says who does that check (the data protection lead if present, else the
+# facilitator). The other conditional steps act per group or per learner, which an `if`
+# outside a `forEach` block cannot see (no `learner` or `group`, §7.1): the team-leader rule
+# is an `ensure` on the group formation, and the walk-through before the individual check
+# stays a prerequisite with a remediation handler (§5.8, §8).
+#
+# Note: the source scenario's `rationale` is cut off mid-sentence; the model uses the part
+# that is there.
+#
+# Changes in the v5 rewrite (same behaviour):
+#   - review-cases: `duration: { expected: 50min, max: 60min }` with `onTimeout: {}`
+#     → `duration: 50min`, `timeout: 60min`.
+#   - share-verdict-score is written as an `update` step.
+#   - The `decision` block is an `if` block; the `parallel` branches have labels.
+#   - `timer: two-weeks-later` → `wait: two-weeks-later`; `completion: { deadline }` →
+#     `completion: { timeout }`.
+
+
+model: scn02-checking-ai-drafted-replies
+name: "Would you have sent it? Checking AI-drafted replies"
+description: >-
+  Staff accept AI-drafted replies too easily and sometimes send errors to customers.
+  Staff bring real drafts they corrected or nearly sent, groups check them against current
+  regulations and company policy, name recurring error types and agree a 'before you send'
+  checklist. Two weeks later each person applies the checklist alone to a fresh draft.
+
+roles:
+  - id: MODERATOR
+    name: "Group moderator"
+    description: "A team leader who moderates the group's case review and keeps the protocol"
+  - id: DATA_PROTECTION_LEAD
+    name: "Data protection lead"
+    description: >-
+      The staff member responsible for data protection, checking which personal details
+      went into the prompts. Is a learner of the process in every other activity.
+
+competences:
+  - { id: D05,             name: "AI Output Evaluation" }
+  - { id: D05.errors,      name: "Recognise recurring error types in AI-drafted replies", parent: D05 }
+  - { id: D05.evaluate,    name: "Decide to accept, correct or reject a draft against current sources and agreed criteria",
+      parent: D05 }
+  - { id: D05.uncertainty, name: "Explain what remains uncertain in an evaluated draft", parent: D05 }
+
+goals:                                   # Intermediate level of the catalogue
+  - { id: G-errors,      name: "Recognise recurring error types in AI-drafted replies",
+      competence: D05.errors,      targetLevel: 0.7, bloomLevel: ANALYZE }
+  - { id: G-evaluate,    name: "Evaluate a new AI-drafted reply against current sources and agreed criteria (accept, correct or reject)",
+      competence: D05.evaluate,    targetLevel: 0.7, bloomLevel: EVALUATE }
+  - { id: G-uncertainty, name: "Explain what remains uncertain after evaluating a draft",
+      competence: D05.uncertainty, targetLevel: 0.7, bloomLevel: EVALUATE }
+
+strategies:
+  - id: reflective-practice
+    name: "Reflective practice (S2)"
+    description: >-
+      Reflecting on real cases from several perspectives exposes errors one person missed.
+  - id: reflective-discussion
+    name: "Reflective discussion (SC10)"
+    description: >-
+      Groups describe each case and discuss how the error was (or could have been) detected,
+      so that the detection itself becomes explicit and reusable.
+  - id: output-evaluation
+    name: "Output evaluation (SC8)"
+    description: >-
+      AI outputs are checked against current sources and agreed criteria; the agreed
+      criteria are then reused individually on a new output.
+
+artifactTypes:
+  - id: StaffCase
+    description: >-
+      An anonymised AI draft a staff member corrected or nearly sent, with the prompt that
+      produced it and the correction made.
+    attributes:
+      - { name: customerType, type: String }   # TENANT / LANDLORD
+      - { name: nearlySent,   type: Bool }     # true: nearly sent; false: corrected before sending
+  - id: CaseSet
+    description: >-
+      The facilitator's case set: the staff cases, cleaned of remaining personal details,
+      mixed with drafts that are fine. The answer key per case is part of its content.
+    attributes:
+      - { name: caseCount,  type: Int }
+      - { name: fineDrafts, type: Int }        # drafts that need no change
+  - id: ReviewProtocol
+    description: >-
+      A group's protocol: per case, the verdict (accept / correct / reject), how the error
+      was detected or why it was missed, and what remains uncertain.
+    attributes:
+      - { name: casesReviewed, type: Int }
+      - { name: errorTypes,    type: Set<String> }   # error types the group named
+  - id: DataCheck
+    description: "Which personal details went into the prompts behind the cases, and which should not have"
+    attributes:
+      - { name: casesWithPersonalData, type: Int }
+  - id: SendChecklist
+    description: "The agreed 'before you send' checklist, with the sources to check for each item"
+    attributes:
+      - { name: version,    type: Int }
+      - { name: errorTypes, type: Set<String> }      # error types the checklist covers
+  - id: DraftEvaluation
+    description: >-
+      A learner's individual evaluation of a fresh draft: verdict, corrections, sources
+      checked and what remains uncertain.
+    attributes:
+      - { name: verdict,           type: String }    # ACCEPT / CORRECT / REJECT
+      - { name: uncertaintyStated, type: Bool }
+
+state:
+  learner:
+    - { name: department,         type: String,                 provided: true }   # CUSTOMER_SERVICE / PROPERTY
+    - { name: teamLeader,         type: Bool,                   provided: true, default: false }
+    - { name: dataProtectionLead, type: Bool,                   provided: true, default: false }
+    - { name: ownCase,            type: StaffCase | null }         # the case the learner brought
+    - { name: evaluation,         type: DraftEvaluation | null }   # on the fresh draft
+  group:                                                           # mixed case-review groups
+    - { name: protocol,     type: ReviewProtocol | null }
+    - { name: verdictScore, type: Real,            default: 0 }    # facilitator's score, 0..1
+  course:
+    - { name: groups,        type: Set<Group>,           default: [] }
+    - { name: ownCases,      type: Set<StaffCase>,       default: [] }      # cases submitted by staff
+    - { name: caseSet,       type: CaseSet | null }
+    - { name: errorTypes,    type: Set<String>,          default: [] }      # recurring error types named by the groups
+    - { name: dataCheck,     type: DataCheck | null }
+    - { name: sendChecklist, type: SendChecklist | null }                   # the agreed checklist (latest version)
+    - { name: evaluations,   type: Set<DraftEvaluation>, default: [] }      # individual checks, for the follow-up
+
+resources:
+  - { id: ai-assistant, name: "Piloted AI assistant for drafting replies", type: TOOL,
+      uri: "https://example.org/scn02/ai-assistant",
+      goals: [G-evaluate],
+      description: "The company's AI assistant used to draft replies to tenants' and landlords'
+        enquiries. It is the object of evaluation, not a process agent." }
+  - { id: current-regulations, name: "Current letting regulations (deposits, notice periods, fees)",
+      type: DOCUMENT, uri: "https://example.org/scn02/current-regulations.pdf",
+      goals: [G-evaluate, G-uncertainty],
+      description: "Must be the version in force on the day; rules change over time." }
+  - { id: company-policy, name: "Company policy and approved forms list",
+      type: DOCUMENT, uri: "https://example.org/scn02/company-policy.pdf",
+      goals: [G-evaluate] }
+  - { id: reflection-protocol, name: "Case reflection protocol (what was wrong, how it was detected, what is still uncertain)",
+      type: DOCUMENT, uri: "https://example.org/scn02/reflection-protocol.pdf",
+      goals: [G-errors, G-uncertainty], modality: IN_PERSON }
+  - { id: checklist-template, name: "'Before you send' checklist template",
+      type: DOCUMENT, uri: "https://example.org/scn02/checklist-template.docx",
+      goals: [G-errors, G-evaluate] }
+  - { id: fresh-drafts, name: "Pool of fresh enquiries for the individual check",
+      type: DATASET, uri: "https://example.org/scn02/fresh-enquiries",
+      goals: [G-evaluate, G-uncertainty],
+      description: "Anonymised tenant and landlord enquiries not used in the session." }
+
+
+processes:
+  - process: checking-ai-drafted-replies
+    name: "Would you have sent it? Reflective case review and individual check"
+    roles:
+      TRAINER: 1                         # operations manager
+      LEARNER: 3..30                     # customer-service and property staff
+    goals: [G-errors, G-evaluate, G-uncertainty]
+    strategies: [reflective-practice, reflective-discussion, output-evaluation]
+    sequence:
+      # (draft 2 had a register-role step here: team leader, data protection lead and
+      #  department are provided attributes, known from HR records.)
+
+      # 1. Before the session: each staff member submits a case of their own.
+      #    (Not a `parallel` block with the facilitator's fine drafts: the facilitator mixes the
+      #    fine drafts with the submitted cases, so that work needs the submissions, step 2.)
+      - activity: submit-own-case
+        type: EXERCISE
+        description: >-
+          Each staff member submits an anonymised AI draft they corrected or nearly sent,
+          with the prompt that produced it and the correction they made.
+        modality: ONLINE_ASYNC
+        forEach: people(LEARNER)
+        completion: { timeout: 5d }          # staff who did not submit still join the session
+        performers: { LEARNER: learner }
+        duration: 20min
+        resources: [ai-assistant]
+        outputs: [ { name: anonymisedCase, type: StaffCase } ]
+        effects:
+          - learner.ownCase = $output.anonymisedCase
+          - course.ownCases += $output.anonymisedCase
+
+      # 2. The facilitator builds the case set, adding drafts that are fine.
+      - activity: build-case-set
+        type: STUDY
+        description: >-
+          The operations manager reviews the submitted cases, removes any remaining personal
+          details from what is shown, and adds some AI drafts that are fine, so that groups must
+          decide rather than assume every draft is wrong. Keeps an answer key per case.
+        modality: ONLINE_ASYNC
+        performers: [TRAINER]
+        duration: 1h
+        resources: [ai-assistant, current-regulations, company-policy]
+        uses: course.ownCases
+        outputs: [ { name: caseSet, type: CaseSet } ]
+        effects:
+          - course.caseSet = $output.caseSet
+
+      # 3. Mixed groups: customer-service and property staff, exactly one team leader each.
+      - activity: form-mixed-groups
+        type: GROUP_FORMATION
+        description: >-
+          The facilitator forms mixed groups of customer-service and property staff
+          (learner.department), putting exactly one team leader (learner.teamLeader) in each
+          group, and as many groups as there are team leaders. The team leader moderates the
+          group's case review (step 4, first branch).
+        modality: IN_PERSON
+        performers: [TRAINER, LEARNER]
+        duration: 5min
+        outputs:
+          - name: groups
+            type: Set<Group>
+            ensure: all(g in $output.groups where count(m in g.members where m.teamLeader) == 1)
+        effects:
+          - course.groups = $output.groups
+        onError:                             # the ensure failed: a group without a team leader, or with two
+          jumpTo: form-mixed-groups          # form the groups again
+          maxAttempts: 2                     # if the cohort has no team leader, the session cannot run as designed
+
+      # 4. While the groups review the cases, the data protection colleague checks the prompts.
+      - parallel:
+          # the groups review the cases, then the facilitator checks their verdicts
+          groups review the cases:
+            # Reflective discussion of the cases, checked against current sources, moderated by
+            # the group's team leader.
+            # GAP: the protocol is per case ("groups describe each case"), but `forEach`
+            # ranges only over people or groups (§7.4), so one instance covers every case of the
+            # group. Needed: one turn per case, or `forEach` over a Set<ArtifactType>.
+            # Workaround: one ReviewProtocol per group, listing a verdict per case in its content.
+            - activity: review-cases
+              type: DISCUSSION
+              description: >-
+                For each case, the group describes the enquiry and the draft, checks it against the
+                current regulations and company policy, decides accept / correct / reject, and records,
+                following the protocol, how the error was detected (or why it was missed) and what
+                remains uncertain. The team leader moderates and keeps the protocol.
+              modality: IN_PERSON
+              forEach: course.groups         # one instance per group
+              performers:
+                MODERATOR: filter(m in group.members where m.teamLeader)       # exactly one, by the ensure at step 3
+                LEARNER:   filter(m in group.members where not m.teamLeader)
+              duration: 50min
+              timeout: 60min                 # unfinished groups go to the check with the protocol handed in so far
+              resources: [current-regulations, company-policy, reflection-protocol]
+              uses: course.caseSet
+              goals: [G-errors, G-evaluate, G-uncertainty]
+              outputs:
+                - { name: protocol,   type: ReviewProtocol }
+                - { name: errorTypes, type: Set<String> }
+              effects:
+                - group.protocol = $output.protocol
+                - course.errorTypes += $output.errorTypes   # groups' error types, merged
+
+            # Facilitator compares each group's verdicts with the answer key: first measure.
+            - activity: check-group-verdicts
+              type: FEEDBACK
+              description: >-
+                The facilitator goes through the group's verdicts against the answer key, including
+                fine drafts wrongly rejected, and scores how well the group identified the errors and
+                how they were detected (0..1).
+              modality: IN_PERSON
+              forEach: filter(g in course.groups where g.protocol != null)
+              concurrency: SEQUENTIAL        # one facilitator: one group at a time
+              performers: { TRAINER: people(TRAINER), LEARNER: group.members }
+              duration: 10min
+              uses: group.protocol
+              outputs: [ { name: verdictScore, type: Real } ]
+              effects:                       # the group's result
+                - group.verdictScore = $output.verdictScore
+
+            # Update step: each member of a checked group gets the group's score.
+            - update: share-verdict-score
+              forEach: filter(l in people(LEARNER) where any(g in l.groups where g.protocol != null))
+              effects:
+                - learner.mastery[@D05.errors] = max(learner.mastery[@D05.errors], avg(g.verdictScore for g in filter(t in learner.groups where t.protocol != null)))
+
+          # data protection review of the prompts behind the cases
+          # GAP: the data protection lead is also a member of a group (the scenario's mixed
+          # groups include them), so during this branch they are performer of review-cases and
+          # of prompt-data-check at once. The notation does not forbid one person in two concurrent
+          # activities (§5.2), but cannot say how their time is split (e.g. "join your group after
+          # the check"). Needed: a way to say a person leaves or joins an activity part-way, or to
+          # exclude a person from a binding while they are busy elsewhere. Workaround: none in the
+          # model; the 15-minute check is short against the 50-minute review, and the lead joins
+          # their group afterwards (description only).
+          # GAP (minor): no activity type fits one person checking material on their own for
+          # others (not studying, not assessing a learner). Workaround: STUDY.
+          data protection check of the prompts:
+            - if: any(l in people(LEARNER) where l.dataProtectionLead)
+              then:
+                - activity: prompt-data-check
+                  type: STUDY
+                  description: >-
+                    The colleague responsible for data protection goes through the original
+                    prompts behind the cases and records which personal details (names,
+                    addresses, deposit amounts, bank details) went into them and which should
+                    not have. Only the findings, not the prompts, are shared in the plenary.
+                  modality: IN_PERSON
+                  performers:
+                    DATA_PROTECTION_LEAD: filter(l in people(LEARNER) where l.dataProtectionLead)
+                  duration: 15min
+                  resources: [company-policy]
+                  uses: course.ownCases      # the original prompts, before the facilitator's cleaning
+                  outputs: [ { name: dataCheck, type: DataCheck } ]
+                  effects:
+                    - course.dataCheck = $output.dataCheck
+              else:                          # no data protection lead present (kept from draft 3)
+                # The facilitator is free during review-cases (the team leaders moderate) and
+                # is needed only afterwards, in check-group-verdicts; nothing in the model
+                # enforces that the 15-minute check ends first.
+                - activity: facilitator-data-check
+                  type: STUDY
+                  description: >-
+                    The facilitator goes through the original prompts and records which personal
+                    details went into them, for the plenary.
+                  modality: IN_PERSON
+                  performers: [TRAINER]
+                  duration: 15min
+                  resources: [company-policy]
+                  uses: course.ownCases
+                  outputs: [ { name: dataCheck, type: DataCheck } ]
+                  effects:
+                    - course.dataCheck = $output.dataCheck
+
+      # 5. Plenary: name recurring error types and agree the checklist.
+      - activity: agree-checklist
+        type: DISCUSSION
+        description: >-
+          Groups report back, and the data protection lead (or the facilitator) reports the
+          findings of the prompt check. Everyone names the recurring error types (e.g. outdated
+          legal rule, invented form or procedure, wrong customer type, personal data in the
+          prompt) and agrees a 'before you send' checklist with the sources to check for each item.
+        modality: IN_PERSON
+        performers: [TRAINER, LEARNER]
+        duration: 30min
+        resources: [checklist-template, reflection-protocol]
+        uses: [collect(g.protocol for g in course.groups), course.dataCheck]   # every protocol, and the data check
+        goals: [G-errors, G-evaluate]
+        outputs: [ { name: checklist, type: SendChecklist } ]
+        effects:
+          - course.sendChecklist = $output.checklist
+
+      # 6. Two weeks of normal work with the agreed checklist.
+      - wait: two-weeks-later
+        after: 14d
+
+      # 7. Each person applies the checklist alone to a fresh draft.
+      #    The walk-through runs only for learners below the threshold: a condition per learner,
+      #    which an `if` here cannot express (no `learner` outside a `forEach` block, §7.1), so it
+      #    stays a prerequisite with a remediation handler. That is also its real meaning: help,
+      #    then try again.
+      - activity: apply-checklist-alone
+        type: EXERCISE
+        description: >-
+          Each staff member takes a fresh enquiry, has the AI assistant draft a reply (without
+          personal data in the prompt), applies the checklist alone and records: accept, correct
+          or reject; the corrections made; the sources checked; and what remains uncertain.
+        modality: ONLINE_ASYNC
+        forEach: people(LEARNER)
+        completion: { timeout: 3d }          # unfinished checks are cancelled and not assessed
+        performers: { LEARNER: learner }
+        duration: 30min
+        resources: [ai-assistant, fresh-drafts, current-regulations, company-policy]
+        uses: course.sendChecklist
+        goals: [G-evaluate, G-uncertainty]
+        requires:
+          - if: learner.mastery[@D05.errors] >= 0.5
+            goal: G-errors
+        onUnmet:
+          do:                                # one-to-one walk-through before working alone
+            activity: checklist-walkthrough
+            type: FEEDBACK
+            description: >-
+              The facilitator walks the learner through the checklist on one case from the
+              session, asking the learner to say at each item what to check and where.
+            modality: ONLINE_SYNC
+            performers: { TRAINER: people(TRAINER), LEARNER: learner }
+            duration: 15min
+            resources: [checklist-template]
+            uses: course.sendChecklist
+            outputs: [ { name: walkthroughScore, type: Real } ]
+            effects:
+              - learner.mastery[@D05.errors] = max(learner.mastery[@D05.errors], $output.walkthroughScore)
+          jumpTo: apply-checklist-alone      # retry: the prerequisite is checked again
+          maxAttempts: 2
+          exhausted: PROCEED                 # each person applies the checklist alone: still try
+        outputs: [ { name: evaluation, type: DraftEvaluation } ]
+        effects:
+          - learner.evaluation = $output.evaluation
+          - course.evaluations += $output.evaluation
+
+      # 8. The facilitator assesses each individual evaluation.
+      - activity: assess-evaluation
+        type: ASSESSMENT
+        description: >-
+          The facilitator checks the learner's verdict on the fresh draft against current sources
+          and the checklist, and scores the decision and the explanation of what remains uncertain.
+        modality: ONLINE_SYNC
+        forEach: filter(l in people(LEARNER) where l.evaluation != null)   # only who completed the check
+        concurrency: SEQUENTIAL              # one facilitator: one call at a time
+        performers: { TRAINER: people(TRAINER), LEARNER: learner }
+        duration: 10min
+        resources: [current-regulations, company-policy, checklist-template]
+        uses: learner.evaluation
+        outputs:
+          - { name: evaluationScore,  type: Real }
+          - { name: uncertaintyScore, type: Real }
+        effects:
+          - learner.mastery[@D05.evaluate] = max(learner.mastery[@D05.evaluate], $output.evaluationScore)
+          - learner.mastery[@D05.uncertainty] = max(learner.mastery[@D05.uncertainty], $output.uncertaintyScore)
+
+      # 9. Short follow-up: revise the checklist with what the individual checks showed.
+      #    (Kept from draft 3. The scenario's "rules change over time" would suggest revising the
+      #    checklist again whenever a rule changes; it does not describe that, so no repetition is
+      #    modelled.)
+      - activity: revise-checklist
+        type: DISCUSSION
+        description: >-
+          Online follow-up: staff share what the checklist caught or missed on their fresh
+          drafts, and the group updates the checklist (including any rule that has changed).
+          The revision is a new checklist artifact; the first version is kept by the engine.
+        modality: ONLINE_SYNC
+        performers: [TRAINER, LEARNER]
+        duration: 20min
+        resources: [checklist-template, current-regulations]
+        uses: course.evaluations
+        outputs: [ { name: revisedChecklist, type: SendChecklist } ]
+        effects:
+          - course.sendChecklist = $output.revisedChecklist

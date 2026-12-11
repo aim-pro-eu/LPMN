@@ -1,0 +1,73 @@
+# LPMN draft 5
+
+LPMN (Learning Process Modeling Notation) models learning processes (courses, workshops, exercises, assessments), in person, online or blended, with Coloured Petri Nets as the basis for execution and simulation.
+
+Draft 5 makes draft 4.5 simpler to read and write, with one way to say each thing, and splits the specification by level. Models express the same things and execute the same way, except for the one change to time limits noted below.
+
+## Documents
+
+| Document | What it defines | Read it if you |
+| --- | --- | --- |
+| [lpmn-metamodel.md](lpmn-metamodel.md) | the concepts, the classes of the abstract syntax, the types and the validation rules | want to know what the language means, or build tools |
+| [lpmn-notation.md](lpmn-notation.md) | the YAML notation, the shorthands and what they stand for, a modeling guide and a quick reference | write models |
+| [lpmn-expressions.md](lpmn-expressions.md) | the expression language: grammar, types, roots and variables, functions and binders, null rules, state paths and effect lines | write conditions, bindings and effects, or build a parser or type checker |
+| [lpmn-runtime.md](lpmn-runtime.md) | the runtime model, the execution semantics of every construct, the mapping to Coloured Petri Nets | build engines, simulators or verifiers |
+| [simplification-plan.md](simplification-plan.md) | the analysis of draft 4 and the decisions behind draft 5 | want to know why |
+| [examples/](examples/) | the six Rennes scenarios (SCN01–SCN06) in the v5 notation | want complete models |
+| [tools/check_v5.py](tools/check_v5.py) | a structural checker: `python3 tools/check_v5.py examples/*.yaml` | write models |
+
+**First read for authors:** notation §2 (an example), §10 (which construct to use), §11 (quick reference); then the expression language §1 (at a glance).
+
+## Changes from draft 4
+
+| # | Change | v4 | v5 |
+| --- | --- | --- | --- |
+| 1 | **One repetition concept.** Only `ForEachBlock` has `forEach`, `concurrency`, `orderBy`, `completion`; on an activity they are notation shorthand | both `Activity` and `ForEachBlock`; a warning for single-activity blocks | `forEach` on an activity or update step = a block around it |
+| 2 | **Unquoted expressions.** Binders without `:`; optional types without `?` | `"count(l in S : p)"`, `"Real?"` | `count(l in S where p)`, `avg(e for l in S)`, `Real \| null` |
+| 3 | **Effects as assignments** | `{ target: p, value: "e" }`, `{ target: p, append: "e" }` | `p = e`, `p += e` |
+| 4 | **Role-list performers** | `{ TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }` | `[TRAINER, LEARNER]` |
+| 5 | **Time limits always stop.** `timeout` stops the instance, which completes with what was handed in; `onTimeout` only adds `do` / `jumpTo`. *Behavioural change* for v4 models with `duration.max` and no `onTimeout` (none of the six scenarios) | `duration: { expected, max }`, `onTimeout: {}` | `duration`, `timeout` |
+| 6 | **Explicit update steps** | an activity with no performers and no agents | `update: <id>` |
+| 7 | **`if` blocks** | `decision: [ { if, then }, { else } ]` | `if:`, `then:`, `else:`; many-way = `if` in `else` |
+| 8 | **Labelled branches** | `parallel: [[...], [...]]`; `exclusive: [ { option, then } ]` | `parallel:` / `choice:` map from label to sequence |
+| 9 | **One word per concept**: `goals`, `until`, `timeout`, `processes` | `contributes`, `covers`, `adaptive.goals`; `exitCondition`; `duration.max`, `after`, `deadline`; `process:` or `processes:` | see the rename table |
+| 10 | **Flatter metamodel** | `ProcessInterface`, `DecisionBranch`, `ExclusiveBranch`, `Predicate`/`ValueExpr`/`BindingExpr`, `ProcessDefinition.origin` | folded into `Process`, `IfBlock`, `Branch`, `Expression`; `origin` is runtime |
+| 11 | **Four documents** | spec (guide, expressions, rules, metamodel) + execution semantics | metamodel, notation, expression language, runtime |
+
+## Migrating a draft-4 model
+
+The rewrite is mechanical. Apply in order:
+
+| v4 | v5 |
+| --- | --- |
+| `process: x` + body at top level, or `processes:` | always `processes: [ { process: x, ... } ]` |
+| `interface: { people, goals, strategies, inputs, outputs }` | the same keys directly under the process; `people` becomes `roles` |
+| `{ min: 1, max: 1 }`, `{ min: 2 }`, `{ min: 0, max: 2 }` | `1`, `2..*`, `0..2` |
+| `stateSchema: { learnerAttributes, groupAttributes, contextAttributes }` | `state: { learner, group, course }` |
+| `context.x` in expressions and paths | `course.x` |
+| `documentation:` | `description:` |
+| `type: "T?"` | `type: T \| null` (an optional attribute without `default` defaults to `null`) |
+| `tools:` (model and agent profiles) | `services:` |
+| `input:` on an activity | `with:` |
+| `performers: { R1: "people(R1)", ... }` where every role is `people(R)` | `performers: [R1, ...]` |
+| `duration: { expected: a, max: b }` | `duration: a`, `timeout: b` |
+| `onTimeout: {}` | remove it (the timeout stops the instance) |
+| `prerequisites: [ { condition: c, goal: g } ]` | `requires: [ { if: c, goal: g } ]`; without a goal: `requires: [ c ]` |
+| `onPrerequisiteFailed`, `$missing` | `onUnmet`, `$unmet` |
+| handler `then: x` | `jumpTo: x` |
+| `contributes: [...]` | `goals: [...]` |
+| resource `covers`, `estimatedDuration` | `goals`, `duration` |
+| `adaptive: { goals: g, exitCondition: c, ... }` | `goals: g` on the activity; `adaptive: { until: c, ... }` |
+| constraints `taskTypes`, `requiredTaskTypes`, `lastTaskType` | `types`, `requiredTypes`, `lastType` |
+| output `set: { ... }` | `given: { ... }` |
+| `effects: [ { target: p, value: e } ]` / `append: e` | `effects: [ p = e ]` / `p += e` |
+| binders `all/any/count/filter(x in S : p)` | `all/any/count/filter(x in S where p)` |
+| binders `collect/avg(x in S : e)` | `collect/avg(e for x in S)` |
+| an activity with no performers, agents, `calls`, `adaptive` or `invokes` | `update: <id>` with its `effects` (and `forEach`) |
+| `timer: x` | `wait: x` |
+| `decision: [ { if: c, then: A }, { else: B } ]` | `if: c`, `then: A`, `else: B`; more `if` branches nest in `else` |
+| `parallel: [ A, B ]` | `parallel: { <label A>: A, <label B>: B }` |
+| `exclusive: [ { option: o, then: A } ]`, `after`, `default` | `choice: { o: A }`, `timeout`, `default` |
+| `completion: { deadline: d }` | `completion: { timeout: d }` |
+| `repeat: { until: c, maxIterations: n }` + `sequence: A` | `repeat: A`, `until: c`, `maxIterations: n` |
+| quoted expressions | unquoted, except inside `{ }` / `[ ]` when they contain `,` `[` `]` `{` `}` |
