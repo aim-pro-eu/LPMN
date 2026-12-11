@@ -1,5 +1,5 @@
 # SCN02 — Would you have sent it? Checking AI-drafted replies
-# LPMN model (spec draft 4.3). Source scenario: SCN02.yaml
+# LPMN model (spec draft 4.5). Source scenario: SCN02.yaml
 #
 # Setting: SME. A letting and property-management company (about 30 employees), two weeks
 # into piloting an AI assistant. Learners: customer-service and property staff in mixed
@@ -42,6 +42,9 @@
 #   - GAP comments: the draft-3 model had none; the ones below are new. Draft 4.3: the GAP on
 #     running out of walk-through attempts is closed by `exhausted: PROCEED` on
 #     apply-checklist-alone.
+#
+# Draft 4.5: the per-member score step reads `l.groups` and `learner.groups` instead of
+#   filtering every group.
 
 
 model: scn02-checking-ai-drafted-replies
@@ -296,11 +299,11 @@ sequence:
 
         # Update step: each member of a checked group gets the group's score.
         - activity: share-verdict-score
-          forEach: "filter(l in people(LEARNER) : any(g in context.groups : l in g.members and g.protocol != null))"
+          forEach: "filter(l in people(LEARNER) : any(g in l.groups : g.protocol != null))"
           effects:
             - { target: "learner.mastery[@D05.errors]",
                 value: "max(learner.mastery[@D05.errors],
-                            avg(g in filter(t in context.groups : learner in t.members and t.protocol != null) :
+                            avg(g in filter(t in learner.groups : t.protocol != null) :
                                 g.verdictScore))" }
 
       - # branch 4b: data protection review of the prompts behind the cases

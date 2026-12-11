@@ -1,5 +1,5 @@
 # SCN04 — AI or not? Choosing a tool for student feedback
-# LPMN model (spec draft 4.3). Source scenario: SCN04.yaml
+# LPMN model (spec draft 4.5). Source scenario: SCN04.yaml
 #
 # Setting: HE. Lecturers from four disciplines on a postgraduate certificate; each has tried
 # at least one AI tool. Trainer (facilitator): academic developer. Task: choosing support (an
@@ -48,6 +48,10 @@
 # team's defence are each a straight run of activities, so the order written is the order run.
 # Notation note: a YAML file cannot repeat the `process:` key, so the processes are written
 # as a `processes:` list (Model.processes in Appendix A).
+#
+# Draft 4.5: the deadline GAP on post-tool-card is closed (instances stop as on a timeout
+#   at a `deadline`); share-team-score reads `l.groups` and `learner.groups`; the note on a
+#   revision round now points to `repeat`.
 
 model: scn04-choosing-a-feedback-tool
 name: "AI or not? Choosing a tool for student feedback"
@@ -185,11 +189,9 @@ processes:
         modality: ONLINE_ASYNC
         forEach: "people(LEARNER)"
         completion: { deadline: "7d" }   # missing cards are written at the workshop
-        # GAP: needed: at the deadline, a card a lecturer has started but not handed in should
-        # still reach the board. Draft 4 cancels instances stopped by `completion` with
-        # nothing kept (§3.4, open decision 17), unlike a timeout. Workaround: none in the
-        # model; the lecturer rewrites the card at the workshop (gallery-walk's remediation).
-        # The same holds for write-rationale's deadline.
+        # At the deadline, a card started but not handed in stops as on a timeout and reaches
+        # the board as it is (draft 4.5, §3.4); only a lecturer with no card at all writes one
+        # at the workshop. The same holds for write-rationale's deadline.
         performers: { LEARNER: "learner" }
         duration: { expected: 30min }
         resources: [tool-card-template, tool-card-board]
@@ -354,9 +356,8 @@ processes:
       #    LEARNERs and the academic developer the OBSERVER.
       #    The scenario has no revision round after the defence (the change of mind goes into
       #    each lecturer's rationale), so none is modelled. If one were wanted ("revise and
-      #    defend again while the choice is not kept"), draft 4 could not say it: the defence
-      #    does not fail when `choiceKept` is false, so no handler fires, and there is no loop
-      #    block (open decision 18).
+      #    defend again while the choice is not kept"), it would be a `repeat` block with
+      #    `until: "group.choiceKept"` around a revision and the defence (draft 4.5, §3.6).
       - activity: defend-choice
         calls: team-defence
         modality: IN_PERSON
@@ -392,11 +393,11 @@ processes:
 
       # 7. Update step: each member gets the team's score.
       - activity: share-team-score
-        forEach: "filter(l in people(LEARNER) : any(g in context.groups : l in g.members))"
+        forEach: "filter(l in people(LEARNER) : size(l.groups) > 0)"
         effects:
           - { target: "learner.mastery[@D09.criteria]",
               value: "max(learner.mastery[@D09.criteria],
-                          avg(g in filter(t in context.groups : learner in t.members) : g.criteriaScore))" }
+                          avg(g in learner.groups : g.criteriaScore))" }
 
   # =======================================================================================
   # One team's defence. Its people come from defend-choice's performers:

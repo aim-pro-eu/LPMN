@@ -2,7 +2,7 @@
 
 Companion to the [LPMN Specification, draft 4](learning-process-language-spec-v4.md) ("spec" below). It describes how models execute: the runtime model of executing instances and the translation of every construct to Coloured Petri Nets. It is meant for engine and tool builders. Model authors do not need it.
 
-**Status:** fourth working draft (4.1: `forEach` blocks; 4.2: `forEach` on an activity is a one-activity block; 4.3: clarifications and `exhausted`; 4.4: `exclusive` blocks), Dec 2026. Draft 3 is [lpmn-execution-semantics.md](../v3/lpmn-execution-semantics.md). What changed is listed in [§3](#3-changes-from-draft-3).
+**Status:** fourth working draft (4.1: `forEach` blocks; 4.2: `forEach` on an activity is a one-activity block; 4.3: clarifications and `exhausted`; 4.4: `exclusive` blocks; 4.5: open decisions settled, `repeat` blocks), Dec 2026. Draft 3 is [lpmn-execution-semantics.md](../v3/lpmn-execution-semantics.md). What changed is listed in [§3](#3-changes-from-draft-3).
 
 ---
 
@@ -113,9 +113,9 @@ So an activity with `forEach` has one activity instance per child run, and the a
 
 A child run is `COMPLETED` when it reaches the end of its sequence, however its activity instances ended: normally, on timeout, or through a handler without `then` (spec §3.4, "what counts as completed"). `atLeast` and `fraction` count `COMPLETED` child runs; cancelled and skipped runs never count.
 
-The aggregate run completes when every child run has completed, or when its `CompletionCondition` holds (`atLeast`, `fraction`, or `deadline` time since the aggregate started). Child runs still running at that moment are cancelled, with every activity instance and called process inside them. A `forEach` that evaluates to the empty set completes the aggregate at once, unless `atLeast` is greater than zero.
+The aggregate run completes when every child run has completed, or when its `CompletionCondition` holds (`atLeast`, `fraction`, or `deadline` time since the aggregate started). What happens to the child runs still running depends on the condition. With `atLeast` or `fraction` they are `CANCELLED`, with every activity instance and called process inside them. With `deadline` they are stopped: each activity instance running in them completes as on a timeout (§1.6: outputs handed in so far, effects that read no missing output, artifacts produced; the activity's `onTimeout` does not run, and a called process is cancelled after its outputs are read), and the run ends as `COMPLETED` without running the rest of its sequence. A `forEach` that evaluates to the empty set completes the aggregate at once, unless `atLeast` is greater than zero.
 
-**Sequential runs** (`concurrency: SEQUENTIAL`) are all created at once but start one at a time. The aggregate holds the turn: the engine gives it to one waiting run (by default the one with the lowest element id), and takes it back when that run ends, whether it completes, is cancelled, or ends through a handler (a handler's `do` runs within the turn). A run's activities check their prerequisites, resolve their performers and reserve their resources only once its turn has started. When the aggregate completes, the runs still waiting are set to `SKIPPED`. Runs are logged with `RUN_STARTED` and `RUN_ENDED`, which also give the order of the turns.
+**Sequential runs** (`concurrency: SEQUENTIAL`) are all created at once but start one at a time. The aggregate holds the turn: the engine gives it to one waiting run, in the order of `orderBy` (evaluated once per element when the aggregate is created, ascending, ties by element id), or by element id without it, and takes it back when that run ends, whether it completes, is cancelled, or ends through a handler (a handler's `do` runs within the turn). A run's activities check their prerequisites, resolve their performers and reserve their resources only once its turn has started. When the aggregate completes, the runs still waiting are set to `SKIPPED`. Runs are logged with `RUN_STARTED` and `RUN_ENDED`, which also give the order of the turns.
 
 An activity outside any run has a single instance with no `run`, `subject` or `group`. A handler's `do` activity instance belongs to the run of the instance it handles, and gets its `subject` or `group`.
 
@@ -139,7 +139,9 @@ class ChoiceInstance {
 }
 ```
 
-The first person in `choosers` to choose sets `option` and `chosenBy`; the choice is `MADE`, it is logged with `CHOICE_MADE`, and the chosen branch starts. Later attempts to choose are refused. A choice still `OPEN` when its scope is cancelled (a jump, `completion`, a timeout of the called process) becomes `WITHDRAWN`. If `choosers` is empty, the process instance fails. A jump to the block creates a new `ChoiceInstance`; a jump into one of its branches creates none.
+The first person in `choosers` to choose sets `option` and `chosenBy`; the choice is `MADE`, it is logged with `CHOICE_MADE`, and the chosen branch starts. Later attempts to choose are refused. A choice still `OPEN` when its scope is cancelled (a jump, `completion`, a timeout of the called process) becomes `WITHDRAWN`. If `choosers` is empty, the process instance fails. A jump to the block creates a new `ChoiceInstance`; a jump into one of its branches creates none. If the block has `after`, a choice still `OPEN` that long after `offeredAt` is `MADE` by the engine with the `default` option: `chosenBy` is `null`, and `CHOICE_MADE` is logged with no actor.
+
+**Iterations.** A `repeat` block keeps an iteration count in the control token, starting at 1. At the end of each iteration the engine evaluates `until` (with the run's `subject` or `group`, if any). If it holds, or the count has reached `maxIterations`, the flow goes on after the block; otherwise the count is incremented, the sequence starts again, and `ITERATION_STARTED` is logged. Each iteration's activities are new `ActivityInstance`s, and the attempt counters of the iteration's handlers start again from zero. A jump that names the block restarts it at iteration 1.
 
 **Update steps** (an activity with only effects) complete as soon as they start: the engine applies their effects and creates no assignments.
 
@@ -256,10 +258,11 @@ class Artifact {
   producedIn: Ref<ActivityInstance>
   content: URI?                           // the engine-held content (text, file, card)
   createdAt: Timestamp
+  previous: Ref<Artifact>?                // the artifact it revises: the output's set.previous; null otherwise
 }
 ```
 
-An artifact is created when an activity instance completes with an output whose type is an artifact type (or a set of one): one `Artifact` per produced value, before the instance's effects are applied, so that effects can store its reference. The attributes in the output's `set` are evaluated in the instance's scope, on the state before completion, and override what the performers entered. Artifacts are **immutable**: neither their attributes nor their content change after creation. Expressions see the built-in attributes `authors`, `activity` (from `producedIn.activity`) and `createdAt`, and the declared attributes. They never see `content`.
+An artifact is created when an activity instance completes with an output whose type is an artifact type (or a set of one): one `Artifact` per produced value, before the instance's effects are applied, so that effects can store its reference. The attributes in the output's `set` are evaluated in the instance's scope, on the state before completion, and override what the performers entered. Artifacts are **immutable**: neither their attributes nor their content change after creation. Expressions see the built-in attributes `authors`, `activity` (from `producedIn.activity`), `createdAt` and `previous`, and the declared attributes. They never see `content`.
 
 Artifacts are kept for the whole life of the root process instance, whether or not some state still refers to them, so the log and the evidence can always point to them.
 
@@ -364,7 +367,8 @@ enum ELogAction {
   PREREQUISITE_FAILED, REMEDIATION_STARTED, REENTRY, HANDLER_EXHAUSTED,
   FRAGMENT_GENERATED, FRAGMENT_BOUND,
   TOOL_CALLED, DECISION_TAKEN,               // DECISION_TAKEN: details = { branch: index, or ELSE, or NONE }
-  CHOICE_OFFERED, CHOICE_MADE, CHOICE_WITHDRAWN // details = { choice: ChoiceInstance id, option: index }; actor of CHOICE_MADE = chosenBy
+  CHOICE_OFFERED, CHOICE_MADE, CHOICE_WITHDRAWN, // details = { choice: ChoiceInstance id, option: index }; actor of CHOICE_MADE = chosenBy (null = default)
+  ITERATION_STARTED, ITERATION_ENDED       // details = { block, iteration, until: true/false }
 }
 
 class LogEntry {
@@ -438,6 +442,8 @@ Transitions that only read state use **test arcs** (input and output arc on the 
 | `Activity` with `invokes` | transition whose action calls the tool, stores its outputs and applies the activity's effects |
 | `Activity` with `calls` | **substitution transition** + port/socket places (native CPN hierarchy); inputs passed through the entry port, outputs returned through the exit port (§2.9) |
 | `Activity` with `adaptive` | substitution transition whose subpage is **bound at runtime** (§2.10) |
+| `repeat` block | `t_enter` from `p_entry` to the sequence's entry place (iteration 1); at the sequence's exit, `t_again` (guard: `not until and n < maxIterations`) back to its entry with `n + 1`, and `t_done` (guard: `until or n == maxIterations`) to `p_exit` (§2.4) |
+| `exclusive` with `after` | also a timed transition `t_default` from `p_open`, enabled `after` the token arrived, to the default option's branch |
 | `forEach` block | fork evaluating `forEach` and producing one token per element, counting join evaluating the `CompletionCondition`, around the net of the block's sequence (§2.4, §2.5) |
 | Activity with `forEach` | the `forEach` block it stands for, with the activity as its sequence (§2.5) |
 | Activity without `forEach` | single token; the instance carries the set of its performers |
@@ -482,6 +488,10 @@ decision:   p_entry ──► t_1    ──► [branch 1] ──┐
                    ├──► t_2    ──► [branch 2] ──┼──► p_exit
                    └──► t_else ──► [else]     ──┘
 
+repeat:     p_entry ──► t_enter ──► [sequence] ──► p_end ──► t_done ──► p_exit
+                              ▲                        │
+                              └─────── t_again ◄───────┘   (n + 1)
+
 exclusive:  p_entry ──► t_offer ──► p_open ──► t_choose_1 ──► [option 1] ──┐
                                         └────► t_choose_2 ──► [option 2] ──┴──► p_exit
                                   Choices ──┘ (one token, consumed by the t_choose_k it matches)
@@ -498,7 +508,9 @@ The guards are mutually exclusive and together exhaustive by construction, so ex
 
 **Exclusive blocks.** This is the *deferred choice* of workflow patterns: the branches compete for the token in `p_open`, and the environment, not a guard on the state, decides which transition fires. `t_offer` creates the `ChoiceInstance` and puts in `p_open` a control token carrying its `choiceId` and the set of `choosers`. When a person chooses, the engine produces `(choiceId, k, personId)` in `Choices`. Only `t_choose_k` can consume it, with the guard `personId ∈ choosers` and the epoch guard (§2.7); its firing consumes the token in `p_open`, so the other options are disabled at once and a second choice finds nothing to match. The firing is logged with `CHOICE_MADE`. Tokens in `Choices` that match no open choice are discarded by the engine.
 
-For **verification**, leave out the `Choices` place: every `t_choose_k` is then enabled as soon as `p_open` is marked, so the state space contains every option. An exclusive block is sound like a decision, provided someone eventually chooses: a choice nobody makes is a marking that waits forever in `p_open` (spec open decision 20), like an activity whose performers never finish.
+For **verification**, leave out the `Choices` place: every `t_choose_k` is then enabled as soon as `p_open` is marked, so the state space contains every option. An exclusive block is sound like a decision, provided someone eventually chooses: a choice nobody makes is a marking that waits forever in `p_open`, like an activity whose performers never finish. With `after`, `t_default` removes that marking, so the block always ends.
+
+**Repeat blocks.** `t_again` and `t_done` have complementary guards on `until` and the count `n`, like a decision's guards, so exactly one fires at the end of each iteration. Because `n` is bounded by `maxIterations`, the loop adds at most `maxIterations` copies of the sequence's markings to the state space, and the block always ends if its sequence does. `t_again` increments the epoch of the block's scope (§2.7), so nothing left over from one iteration (e.g. a stale handler token) acts in the next.
 
 **Priorities (alternative).** CPN Tools supports transition priorities: a lower-priority `t_else` fires only if no higher-priority transition is enabled. This is convenient when negating a condition is awkward, but priorities change the semantics and weaken some classical analyses. Complementary guards are preferred when formal verification matters.
 
@@ -516,7 +528,7 @@ p_in ──► t_fork ──► p_run (one token per element) ──► [sequenc
 
 - `t_fork` reads the state its `forEach` needs (test arcs on `Scopes`, `LearnerModel`, `Groups`, `Context`), evaluates it, and produces one control token per element, with `subject` or `group` set, plus one aggregate token holding the set of elements and a completed count.
 - The sequence net is the net of the block's sequence (§2.4). For an activity with `forEach`, that is the ordinary activity net (prerequisite check, `t_start`, `running`, `t_complete`). Every transition inside it, decision guards included, uses `subject` or `group` from the token to select the right `LearnerModel` or `Groups` token: `learner` and `group` are bindings of the arc variables, not separate places. The runs of one block share the net and are told apart by their tokens' colour.
-- `t_join` fires when every run is done, or when the aggregate's `CompletionCondition` holds. For `deadline`, it is a timed transition. When it fires, the runs still going are cancelled by incrementing the aggregate's scope epoch, as in §2.7.
+- `t_join` fires when every run is done, or when the aggregate's `CompletionCondition` holds. For `atLeast` and `fraction`, when it fires, the runs still going are cancelled by incrementing the aggregate's scope epoch, as in §2.7. For `deadline`, a timed transition `t_deadline` fires first: for every run with a token in a `running` place it fires that activity's timeout completion (the `t_timeout` of §2.3, without the handler's subnet), and then `t_join` cancels what is left by the epoch.
 
 **Sequential runs.** `t_fork` also produces one token in a place `p_turn`, private to the aggregate. The first transition of the sequence net consumes it (for a single activity, its prerequisite check). The run's final transitions put it back: the end of the sequence, its cancellation, or the end of a handler. Only one run holds the turn at a time. The net does not fix the order, so verification covers every order of the turns; the engine picks one at runtime. `t_join` also removes the turn token, and the runs still waiting are dropped by the aggregate's scope epoch.
 
@@ -534,7 +546,7 @@ All effects of an instance are applied by its `t_complete`, in one firing (§1.6
 
 A handler's jump to its `then` node must not leave stale tokens in the branches it leaves, and must not disturb the branches it does not leave. Blocks give every jump a well-defined **scope**, and the **epoch technique** cancels exactly that scope.
 
-**Scopes.** The scopes of a process definition are its body (the `sequence`), every branch of every `parallel` block, and every `forEach` block (including the one an activity with `forEach` stands for), as one scope for the aggregate and one per run. A run's epochs are keyed by the run, so a jump inside one run (validation keeps it inside its block, spec §5) cancels only that run's tokens. They nest like the blocks. Each scope has an epoch, kept in the process instance's `Scopes` token (`epochs`); every control token carries the epochs of the scopes that enclose its place, read when the token was produced.
+**Scopes.** The scopes of a process definition are its body (the `sequence`), every branch of every `parallel` block, and every `forEach` block (including the one an activity with `forEach` stands for), as one scope for the aggregate and one per run, and every `repeat` block. A run's epochs are keyed by the run, so a jump inside one run (validation keeps it inside its block, spec §5) cancels only that run's tokens. They nest like the blocks. Each scope has an epoch, kept in the process instance's `Scopes` token (`epochs`); every control token carries the epochs of the scopes that enclose its place, read when the token was produced.
 
 **The scope of a jump** from activity `a` to node `t` is the innermost scope that contains both `a` and `t`: the innermost `parallel` branch containing both, or else the process body. The validation rules (spec §5) guarantee that it contains every `parallel` block the jump leaves: `t` is never inside a branch that does not also contain `a`.
 
@@ -599,4 +611,5 @@ The changes from draft 2 to draft 3 are in [draft 3, §3](../v3/lpmn-execution-s
 | `forEach` on an activity is a one-activity block (step 7, draft 4.2) | one mechanism, runs: the aggregate and child `ActivityInstance`s and `ActivityInstance.parent` are gone; an activity with `forEach` has one aggregate run and one activity instance per child run (§1.2); one fork and join construction (§2.3, §2.5) and one kind of scope (§2.7) |
 | Clarifications and `exhausted` (step 8, draft 4.3) | runs count as completed when they reach their end (§1.2); handled instances' states, attempts per run, `HANDLER_EXHAUSTED`, required outputs (§1.2, §1.9); guards for attempts and `exhausted`, empty handlers, the required-output guard on `t_complete` (§2.3) |
 | `exclusive` blocks (step 9, draft 4.4) | `ChoiceInstance`, `CHOICE_OFFERED`/`CHOICE_MADE`/`CHOICE_WITHDRAWN` (§1.2, §1.9); the `Choices` place and the deferred-choice net (§2.2, §2.3, §2.4); withdrawal on a jump (§2.7) |
+| Open decisions settled (step 10, draft 4.5) | `Artifact.previous` (§1.5); `orderBy` gives the order of sequential turns (§1.2); at a `deadline`, running runs stop as on a timeout instead of being cancelled (§1.2, §2.5); `repeat` blocks: iteration count in the control token, `ITERATION_STARTED`/`ITERATION_ENDED`, `t_again`/`t_done`, one scope per block (§1.2, §1.9, §2.3, §2.4, §2.7); the choice timeout `t_default` (§1.2, §2.3, §2.4) |
 | Other | `GATEWAY_DECIDED` renamed `DECISION_TAKEN`, with the branch taken (§1.9) |

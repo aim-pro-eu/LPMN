@@ -1,5 +1,5 @@
 # SCN06 — Help, check or hands off? Guiding apprentices' use of AI at work
-# LPMN model (spec draft 4.3). Source scenario: SCN06.yaml
+# LPMN model (spec draft 4.5). Source scenario: SCN06.yaml
 #
 # Setting: VET (dual training). Company mentors (deep trade expertise, little AI experience)
 # and VET teachers (occasional AI use) in a dual maintenance programme. Trainer (facilitator):
@@ -49,6 +49,9 @@
 # GAP (G9, still open): the mentors' work with apprentices (workplace-month) involves people
 # who are not enrolled in the process. Needed: a way to name them as non-assessed participants
 # of an activity. Workaround: they appear only in documentation, not bound to a role.
+#
+# Draft 4.5: share-team-score reads `l.groups` and `learner.groups` instead of filtering
+#   every group.
 
 model: scn06-help-check-or-hands-off
 name: "Help, check or hands off? Guiding apprentices' use of AI at work"
@@ -359,11 +362,11 @@ processes:
           - { target: group.sortingScore, value: "$output.sortingScore" }
 
       - activity: share-sorting-score    # update step: no performers, no agents
-        forEach: "filter(l in people(LEARNER) : any(g in context.groups : l in g.members))"
+        forEach: "filter(l in people(LEARNER) : size(l.groups) > 0)"
         effects:
           - { target: "learner.mastery[@D10.divide]",
               value: "max(learner.mastery[@D10.divide],
-                          avg(g in filter(t in context.groups : learner in t.members) : g.sortingScore))" }
+                          avg(g in learner.groups : g.sortingScore))" }
 
       - activity: agree-categories
         type: DISCUSSION

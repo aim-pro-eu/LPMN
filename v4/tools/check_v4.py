@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structural check of LPMN draft-4.4 models (spec §5, the rules that need no type checker).
+"""Structural check of LPMN draft-4.5 models (spec §5, the rules that need no type checker).
 
 Usage: python3 check_v4.py FILE.yaml [FILE.yaml ...]
 Exit status 1 if any file has an error. Warnings do not fail.
@@ -7,7 +7,7 @@ Exit status 1 if any file has an error. Warnings do not fail.
 import sys
 import yaml
 
-NODE_KINDS = ("activity", "timer", "parallel", "decision", "exclusive")
+NODE_KINDS = ("activity", "timer", "parallel", "decision", "exclusive", "repeat")
 
 
 def node_kind(node):
@@ -21,6 +21,8 @@ def node_kind(node):
 def element_kind(expr):
     """Heuristic: does a forEach expression range over groups or people?"""
     e = str(expr)
+    if "people(" in e:
+        return "people"
     return "groups" if "group" in e and "members" not in e else "people"
 PREDEFINED_ROLES = {"TRAINER", "LEARNER"}
 HANDLERS = ("onPrerequisiteFailed", "onTimeout", "onError")
@@ -55,8 +57,23 @@ class Checker:
                 continue
             kind = kinds[0]
             out.append((node, kind, path, fes))
+            if kind == "repeat":
+                rp = node["repeat"]
+                if not isinstance(rp, dict) or set(rp) != {"until", "maxIterations"}:
+                    self.err(w, "`repeat` has exactly `until` and `maxIterations`")
+                elif not isinstance(rp["maxIterations"], int) or rp["maxIterations"] < 1:
+                    self.err(w, "`maxIterations` is an integer of at least 1")
+                if set(node) - {"repeat", "sequence", "id"}:
+                    self.err(w, f"a repeat block has unknown keys {sorted(set(node) - {'repeat', 'sequence', 'id'})}")
+                body = node.get("sequence")
+                if not isinstance(body, list) or not body:
+                    self.err(w, "a repeat block has a non-empty sequence")
+                    continue
+                self.walk(body, f"{w}.sequence", path + (("R", id(node)),), out, fes)
+                continue
             if kind == "foreach":
                 ek = element_kind(node["forEach"])
+                self.check_order(node, w, True)
                 if any(k == ek for k, _ in fes):
                     self.err(w, f"nested forEach over {ek} inside a forEach block over {ek}")
                 body = node.get("sequence")
@@ -109,8 +126,11 @@ class Checker:
                     self.walk(body, f"{w}.decision[{j}]", path + (("D", id(node), j),), out, fes)
             elif kind == "exclusive":
                 br = node["exclusive"]
-                if set(node) - {"exclusive", "by", "id"}:
-                    self.err(w, f"an exclusive block has unknown keys {sorted(set(node) - {'exclusive', 'by', 'id'})}")
+                keys = {"exclusive", "by", "id", "after", "default"}
+                if set(node) - keys:
+                    self.err(w, f"an exclusive block has unknown keys {sorted(set(node) - keys)}")
+                if ("after" in node) != ("default" in node):
+                    self.err(w, "an exclusive block has `after` if and only if it has `default`")
                 by = node.get("by")
                 if not by:
                     self.err(w, "an exclusive block needs `by`: who chooses")
@@ -131,9 +151,17 @@ class Checker:
                     self.walk(b["then"] or [], bw, path + (("X", id(node), j),), out, fes)
                 if len(set(map(str, labels))) != len(labels):
                     self.err(w, "the options of an exclusive block are distinct")
+                if "default" in node and node["default"] not in labels:
+                    self.err(w, f"`default` {node['default']!r} is not one of the options")
+            elif kind == "activity":
+                self.check_order(node, w, bool(node.get("forEach")))
             elif kind == "timer":
                 if ("after" in node) == ("at" in node):
                     self.err(w, "a timer has exactly one of `after` and `at`")
+
+    def check_order(self, node, w, has_foreach):
+        if "orderBy" in node and (not has_foreach or node.get("concurrency") != "SEQUENTIAL"):
+            self.err(w, "`orderBy` only with forEach and concurrency: SEQUENTIAL")
 
     # ---------------------------------------------------------------- model
     def run(self):
@@ -171,7 +199,7 @@ class Checker:
         self.walk(seq, f"{where}.sequence", (), nodes)
         ids = {}
         for node, kind, path, fes in nodes:
-            nid = node.get("id") if kind in ("parallel", "decision", "exclusive", "foreach") else node.get(kind)
+            nid = node.get("id") if kind in ("parallel", "decision", "exclusive", "foreach", "repeat") else node.get(kind)
             if kind in ("activity", "timer") and not nid:
                 self.err(where, f"a {kind} has no id")
             if nid:
@@ -273,6 +301,10 @@ class Checker:
                 for step in tpath:
                     if step[0] == "P" and step not in path:
                         self.err(where, f"{h}.then {t} enters a parallel branch")
+                        break
+                for step in tpath:
+                    if step[0] == "R" and step not in path:
+                        self.err(where, f"{h}.then {t} enters a repeat block from outside")
                         break
                 for step in tpath:
                     if step[0] == "F" and step not in path:

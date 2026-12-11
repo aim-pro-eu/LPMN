@@ -1,5 +1,5 @@
 # SCN01 — Watching the prompts: writing a first business prompt
-# LPMN model (spec draft 4.3). Source scenario: SCN01.yaml
+# LPMN model (spec draft 4.5). Source scenario: SCN01.yaml
 #
 # Setting: SME. One evening, in-person workshop for owners and office managers of six
 # micro-businesses with little or no AI experience. Trainer: a small-business digital
@@ -27,6 +27,9 @@
 #   - GAP comments: the plenary-card GAP is removed; G4 (check-annotations) is kept; new
 #     GAP on ending the card branch with the modelling branch. Draft 4.3: the GAP on running
 #     out of recap attempts is closed by `exhausted: PROCEED` on write-own-prompt.
+#
+# Draft 4.5: share-team-score reads `l.groups` and `learner.groups` instead of filtering
+#   every group.
 
 model: scn01-first-business-prompt
 name: "Watching the prompts: writing a first business prompt"
@@ -237,11 +240,11 @@ sequence:
 
   # 5b. Update step: each member of a pair gets the pair's score.
   - activity: share-annotation-score
-    forEach: "filter(l in people(LEARNER) : any(g in context.groups : l in g.members))"
+    forEach: "filter(l in people(LEARNER) : size(l.groups) > 0)"
     effects:
       - { target: "learner.mastery[@D04.choices]",
           value: "max(learner.mastery[@D04.choices],
-                      avg(g in filter(t in context.groups : learner in t.members) : g.annotationScore))" }
+                      avg(g in learner.groups : g.annotationScore))" }
 
   # 6. Doing: each learner writes a prompt for a task from their own business.
   # After the second recap, a learner who still fails the prerequisite writes a prompt anyway

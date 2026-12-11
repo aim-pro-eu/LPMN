@@ -1,5 +1,5 @@
 # SCN05 — Borrow and adapt: reusing colleagues' ways of creating with AI
-# LPMN model (spec draft 4.1). Source scenario: rennes-demo-scenarios/SCN05.yaml
+# LPMN model (spec draft 4.5). Source scenario: rennes-demo-scenarios/SCN05.yaml
 # Migrated from the draft-3 model v3/examples/SCN05-lpmn.yaml.
 #
 # Setting: VET. Teachers from hospitality, care and construction programmes at a vocational
@@ -47,6 +47,9 @@
 # Assumptions: the two half-day sessions are one week apart; teams of three, one teacher from
 # each programme; within a team each teacher borrows a technique from a teammate (another
 # programme). The coordinator is TRAINER of the course and OBSERVER of the team reviews.
+#
+# Draft 4.5: revise-materials links each revision to the version it revises with the built-
+#   in `previous`.
 
 model: scn05-borrow-and-adapt
 name: "Borrow and adapt: reusing colleagues' ways of creating with AI"
@@ -389,9 +392,11 @@ processes:
                     uses: "[learner.ownMaterial, learner.borrowedMaterial, learner.reviewNotes]"
                     contributes: [G-adapt]
                     outputs:
-                      - { name: revisedOwn,      type: LearningMaterial }
-                      - { name: revisedBorrowed, type: LearningMaterial }
-                    effects:             # artifacts are immutable: revisions replace the old ones
+                      - { name: revisedOwn,      type: LearningMaterial,
+                          set: { previous: "learner.ownMaterial" } }        # linked to the version it revises
+                      - { name: revisedBorrowed, type: LearningMaterial,
+                          set: { previous: "learner.borrowedMaterial" } }
+                    effects:             # artifacts are immutable: the state points to the latest version
                       - { target: learner.ownMaterial,      value: "$output.revisedOwn" }
                       - { target: learner.borrowedMaterial, value: "$output.revisedBorrowed" }
 

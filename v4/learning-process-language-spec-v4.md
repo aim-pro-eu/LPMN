@@ -2,7 +2,7 @@
 
 A BPMN-like language for modeling learning processes (courses, workshops, exercises, assessments), in person, online or blended. Coloured Petri Nets (CPN) are the backbone for execution and simulation.
 
-**Status:** fourth working draft (4.1: `forEach` blocks; 4.2: `forEach` on an activity is a one-activity block; 4.3: clarifications and `exhausted`; 4.4: `exclusive` blocks), Dec 2026. Draft 3 is [learning-process-language-spec-v3.md](../v3/learning-process-language-spec-v3.md). What changed is listed in [Appendix B](#appendix-b-changes-from-draft-3).
+**Status:** fourth working draft (4.1: `forEach` blocks; 4.2: `forEach` on an activity is a one-activity block; 4.3: clarifications and `exhausted`; 4.4: `exclusive` blocks; 4.5: open decisions settled, `repeat` blocks), Dec 2026. Draft 3 is [learning-process-language-spec-v3.md](../v3/learning-process-language-spec-v3.md). What changed is listed in [Appendix B](#appendix-b-changes-from-draft-3).
 
 **Audience.** This document is for people who write models: course designers, trainers, and generators of adaptive fragments. Read §2 for a first example and §3 for each concept. The class listings are in [Appendix A](#appendix-a-metamodel), for tool builders. How models execute (runtime model, CPN mapping) is in [LPMN Execution Semantics](lpmn-execution-semantics.md).
 
@@ -34,7 +34,7 @@ A BPMN-like language for modeling learning processes (courses, workshops, exerci
 
 ### 1.2 Three levels
 
-1. **Notation** (concrete syntax): a YAML-based text format, used throughout this document. A graphical notation may follow (open decision 4).
+1. **Notation** (concrete syntax): a YAML-based text format, used throughout this document. It is the normative syntax; a graphical notation is a view generated from it (open decision 4).
 2. **Metamodel** (abstract syntax): the concepts and their relations, listed in [Appendix A](#appendix-a-metamodel). YAML keys are the metamodel's attribute names.
 3. **Semantics**: every construct translates to CPN. The runtime model and the CPN mapping are in [LPMN Execution Semantics](lpmn-execution-semantics.md). Authors do not need it to write models.
 
@@ -42,21 +42,22 @@ A BPMN-like language for modeling learning processes (courses, workshops, exerci
 
 - **Every construct has a CPN translation.** Constructs that cannot be compiled ahead of time (adaptive activities) have a fixed CPN interface whose content is bound at runtime.
 - **One contract for authors and generators.** Fragments generated at runtime are written in the same language and go through the same compiler and validator as hand-written diagrams.
-- **Structured control flow.** A process is a sequence of nodes, and `parallel`, `decision`, `exclusive` and `forEach` blocks nest inside it. Every block has one entry and one exit by construction, so there are no flows to connect and no gateways to pair. Only handlers jump (§3.9).
+- **Structured control flow.** A process is a sequence of nodes, and `parallel`, `decision`, `exclusive`, `forEach` and `repeat` blocks nest inside it. Every block has one entry and one exit by construction, so there are no flows to connect and no gateways to pair. Only handlers jump (§3.9).
 - **Pure expressions.** Conditions, prerequisites and bindings never change state. State changes only through an activity's `effects`.
 - **Small marking.** Only what is needed to decide *what can happen next* becomes a CPN token. History, details and the content of artifacts are engine-side records.
-- **One way to say each thing.** No construct duplicates another: one name per variable, one way to repeat an activity (`forEach`), one way to hand work over (artifacts).
+- **One way to say each thing.** No construct duplicates another: one name per variable, one way to repeat a step for each person or group (`forEach`), one way to repeat it over time (`repeat`), one way to hand work over (artifacts).
 
 ### 1.4 Terminology
 
 - **Role**: a responsibility in a given activity (`TRAINER`, `LEARNER` or a role the model declares). **Participant**: who someone is, a person or a software agent. A role is never an attribute of a participant.
 - **Instance**: one execution of an activity. An activity with `forEach` has one instance per element; otherwise it has one.
 - **Run**: one execution of the sequence of a `forEach` block, for one element.
+- **Iteration**: one execution of the sequence of a `repeat` block.
 - **Per-learner / per-group activity**: an activity whose `forEach` ranges over people / over groups, or any activity inside a `forEach` block that does.
 - **Artifact**: something a learner, a trainer or an agent produces during an activity (a draft, a tool card, a decision log). It is recorded with its producer and can be referenced from state.
 - **Remediation**: the recovery path taken when prerequisites fail.
 - **Fragment**: a process generated at runtime by an adaptive activity.
-- **Block**: a `parallel`, `decision`, `exclusive` or `forEach` node, which contains one or more sequences of nodes.
+- **Block**: a `parallel`, `decision`, `exclusive`, `forEach` or `repeat` node, which contains one or more sequences of nodes.
 - **Choice**: the option a person picks in an `exclusive` block while the process runs (§3.6).
 
 ---
@@ -183,11 +184,11 @@ sequence:                                  # the nodes run in the order written
     uses: "context.gallery"
 ```
 
-**Notation conventions.** The text format is illustrative until open decision 4 is settled.
+**Notation conventions.** The text format is the normative concrete syntax (open decision 4). A graphical notation, if any, is generated from it: lanes and layout are derived from the model, not written in it.
 
 - Keys are the attribute names of the metamodel (Appendix A). Optional attributes can be left out.
 - A process's body is its `sequence`: a list of nodes, run in the order written.
-- An activity or a timer starts with its kind and id: `activity: pratica`, `timer: one-week-later`. A block starts with its kind, whose value is its branches: `parallel: [[...], [...]]`, `decision: [{ if: ..., then: [...] }, { else: [...] }]`, `exclusive: [{ option: ..., then: [...] }, ...]` with `by` next to it. A `forEach` block gives its expression and its `sequence`: `{ forEach: "people(LEARNER)", sequence: [...] }` (§3.6). Every branch and every `sequence` is again a list of nodes, so blocks nest.
+- An activity or a timer starts with its kind and id: `activity: pratica`, `timer: one-week-later`. A block starts with its kind, whose value is its branches: `parallel: [[...], [...]]`, `decision: [{ if: ..., then: [...] }, { else: [...] }]`, `exclusive: [{ option: ..., then: [...] }, ...]` with `by` next to it. A `forEach` block gives its expression and its `sequence`: `{ forEach: "people(LEARNER)", sequence: [...] }`, and a `repeat` block its condition and its `sequence`: `{ repeat: { until: ..., maxIterations: n }, sequence: [...] }` (§3.6). Every branch and every `sequence` is again a list of nodes, so blocks nest.
 - A reference to another element of the model is written as its plain id where the key expects a reference: `calls: teaching-segment`, `goals: [G1, G2]`, `then: pratica`. Inside expressions, references are marked with `@` (`learner.mastery[@sql.select]`, §4.2).
 - Expressions (§4) are quoted strings.
 - Every model is valid YAML. Types that end in `?` are quoted (`type: "Real?"`), because a `?` inside a flow mapping `{ ... }` is YAML syntax. Long text inside a flow mapping is a quoted string, not a `>-` block.
@@ -391,9 +392,18 @@ An activity without `forEach` has no `learner` or `group`, except a handler's `d
 | `PARALLEL` (default) | all start together and run independently | everyone does the same exercise |
 | `SEQUENTIAL` | one at a time: an instance starts only when the previous one has ended | trainees teach their segment in turn while the others act as pupils; teams defend their choice one after the other |
 
+```yaml
+- activity: present-prompt
+  type: DISCUSSION
+  forEach: "people(LEARNER)"
+  concurrency: SEQUENTIAL
+  orderBy: "learner.lastScore"        # weakest first, so they get the most feedback time
+  performers: { LEARNER: "learner", TRAINER: "people(TRAINER)" }
+```
+
 In a `SEQUENTIAL` activity:
 
-- the engine chooses the order of the turns (by default, the order of the elements' ids) and logs it;
+- the turns follow `orderBy`, if given: an expression evaluated for each element when the activity starts (with `learner` or `group` bound to it), in ascending order, ties broken by id. Without `orderBy`, the order of the elements' ids. The order is logged;
 - each instance checks its prerequisites when its turn starts, so it sees the effects of the instances before it;
 - a turn lasts until its instance ends, including any remediation run by its handlers; `duration.max` bounds each turn;
 - instances never overlap, so their effects never conflict.
@@ -406,7 +416,12 @@ In a `SEQUENTIAL` activity:
 | `{ fraction: x }` | the fraction `x` of instances has completed |
 | `{ deadline: d }` | `d` time has passed since the activity started |
 
-When the activity completes, instances still running are cancelled, and in a `SEQUENTIAL` activity the instances whose turn has not come are skipped. `completion` bounds the activity as a whole; `duration.max` bounds each instance (§3.9).
+When the activity completes, what happens to the instances still running depends on why:
+
+- **`deadline`**: they are stopped as on a timeout. Each completes with the outputs handed in so far, and its effects are applied, except those that read a missing output (§3.9). The activity's own `onTimeout` does not run: the deadline is the activity's limit, not the instance's. A deadline is a time limit for everyone, so the work done before it counts.
+- **`atLeast`, `fraction`**: they are cancelled, with nothing kept. The activity has what it needs; the rest is not.
+
+In a `SEQUENTIAL` activity the instances whose turn has not come are skipped in both cases. `completion` bounds the activity as a whole; `duration.max` bounds each instance (§3.9).
 
 **What counts as completed.** An instance counts as completed, for `completion` and for the default "every instance", when it has ended and the flow has gone on: normally, on timeout, or through a handler whose `then` is left out (including an exhausted handler with `exhausted: SKIP`, §3.9). In a `forEach` block, what counts is the run reaching the end of its sequence. So `atLeast` and `fraction` count instances that are done, not instances with results: an instance ended through `onPrerequisiteFailed` or `onError` counts, although it has no outputs. An instance that is cancelled, skipped, or still retrying does not count.
 
@@ -442,7 +457,7 @@ Good practice:
 
 ### 3.6 Flow: sequences, blocks and timers
 
-Control flow is **structured**: a process is a sequence of nodes, and four kinds of block nest inside it. There are no flows to draw and no gateways to pair: where a block ends is where the flow continues.
+Control flow is **structured**: a process is a sequence of nodes, and five kinds of block nest inside it. There are no flows to draw and no gateways to pair: where a block ends is where the flow continues.
 
 | Construct | Written | Runs |
 | --- | --- | --- |
@@ -450,7 +465,8 @@ Control flow is **structured**: a process is a sequence of nodes, and four kinds
 | `parallel` | a list of branches, each a list of nodes: `parallel: [[...], [...]]` | every branch at once; the block ends when every branch has ended |
 | `decision` | a list of conditioned branches, optionally followed by an `else`: `decision: [{ if: ..., then: [...] }, { else: [...] }]` | the first branch whose `if` is true, checked in the order written; if none is true, the `else` branch, or nothing if there is no `else`. The block ends when that branch has ended |
 | `exclusive` | a list of options, each a label and a list of nodes, and who chooses: `{ exclusive: [{ option: "...", then: [...] }, ...], by: "people(TRAINER)" }` | the one branch that a person in `by` picks when the flow reaches the block. The block ends when that branch has ended |
-| `forEach` | an expression and a list of nodes: `{ forEach: "people(LEARNER)", sequence: [...] }`, with optional `concurrency` and `completion` | the sequence once per element (a **run**), in parallel or in turn; the block ends when the runs have ended, or when `completion` holds |
+| `forEach` | an expression and a list of nodes: `{ forEach: "people(LEARNER)", sequence: [...] }`, with optional `concurrency`, `orderBy` and `completion` | the sequence once per element (a **run**), in parallel or in turn; the block ends when the runs have ended, or when `completion` holds |
+| `repeat` | a condition, a bound and a list of nodes: `{ repeat: { until: "...", maxIterations: n }, sequence: [...] }` | the sequence once (an **iteration**), then again while `until` is false, at most `maxIterations` times; the block ends when `until` holds or the bound is reached |
 
 A branch may contain any node, blocks included, so blocks nest to any depth:
 
@@ -533,7 +549,19 @@ A decision outside a `forEach` block has no `learner` or `group`: it is taken on
 - `by` is a binding (§4.6), like a performer's: `"people(TRAINER)"`, `"learner"` inside a `forEach` block over people (each learner chooses for their own run), `"group.members"` inside one over groups (any member chooses for the team). Inside a `forEach` block the choice is made once per run.
 - If `by` is empty when the block is reached, nobody can choose, and the process instance fails, as with an error that has no handler.
 - An option's `then` may be empty: choosing it runs nothing, and the flow goes on after the block.
-- The block waits for as long as it takes: there is no time limit and no default option (open decision 20).
+- Without `after`, the block waits for as long as it takes. With `after` (a duration) and `default` (the label of one option), the default option is taken if nobody has chosen by then; the choice is logged as made by the engine. `after` and `default` go together:
+
+```yaml
+- exclusive:
+    - option: "Study a worked example first"
+      then: [ ... ]
+    - option: "Go straight to the exercise"
+      then: []
+  by: "learner"
+  after: 5min
+  default: "Go straight to the exercise"
+```
+
 - A choice changes no state. It is logged with who made it (execution semantics §1.9). Nodes that depend on it go in its branch.
 - Only people choose. When choosing is itself work (weighing evidence, writing a justification), or an agent makes the choice, write an activity with an output and a `decision` on that output, as with `decision-point` in §3.2. An `exclusive` block is for a choice that is only a choice: no output, no effects, no duration.
 
@@ -559,7 +587,7 @@ A decision outside a `forEach` block has no `learner` or `group`: it is taken on
 ```
 
 - `forEach` is evaluated once, when the block is reached; the runs are fixed from then on.
-- `concurrency` and `completion` work as on an activity (§3.4), with runs in place of instances: `SEQUENTIAL` runs go one at a time, and a turn lasts until the run's whole sequence has ended; when `completion` holds, runs still going are cancelled and runs still waiting are skipped. The block ends when its runs have ended, or when `completion` holds.
+- `concurrency`, `orderBy` and `completion` work as on an activity (§3.4), with runs in place of instances: `SEQUENTIAL` runs go one at a time, and a turn lasts until the run's whole sequence has ended; when `completion` holds, runs still going are stopped (`deadline`: the activity instance running in the run completes as on a timeout, and the rest of the run's sequence does not run) or cancelled (`atLeast`, `fraction`), and runs still waiting are skipped. The block ends when its runs have ended, or when `completion` holds.
 - Every activity inside the block is a per-learner (or per-group) activity: it runs once per run, its effects may write `learner.*` (or `group.*`), and it may not have a `forEach` over the same kind. A per-group block may contain a `forEach` over people, e.g. `forEach: "group.members"`; then both `learner` and `group` are bound.
 - `learner` and `group` do not cross into a process called from inside the block (§4.4): pass what it needs as inputs.
 - Handlers of an activity inside the block act within its run: their `then` is a node of the same block, and leaving it out continues the run (§3.9).
@@ -577,7 +605,30 @@ An activity with `forEach` is shorthand for a `forEach` block whose sequence is 
 
 Activities and timers always have an id; blocks need one only as a jump target. A jump to an `exclusive` block offers the choice again. A `forEach` block's id is written the same way, next to `forEach`.
 
-**Repetition.** There is no loop block. A step is repeated by a handler whose `then` names the activity itself or an earlier node (§3.9), and an adaptive activity generates new fragments until its exit condition holds (§3.10). See open decision 18.
+**`repeat` blocks.** A part that is done again until it succeeds, without anything failing, is a `repeat` block. Its sequence runs once (an **iteration**); then `until` is evaluated on the state at that moment. If it holds, or if `maxIterations` iterations have run, the block ends and the flow goes on; otherwise the sequence runs again.
+
+```yaml
+- forEach: "context.groups"                     # each team, in turn
+  concurrency: SEQUENTIAL
+  sequence:
+    - repeat: { until: "group.choiceKept", maxIterations: 2 }
+      sequence:
+        - activity: defend-choice
+          type: DISCUSSION
+          performers: { LEARNER: "group.members" }
+          outputs: [ { name: kept, type: Bool } ]
+          effects: [ { target: group.choiceKept, value: "$output.kept" } ]
+        - decision:
+            - if: "not group.choiceKept"
+              then: [ { activity: revise-matrix, type: EXERCISE, performers: { LEARNER: "group.members" } } ]
+```
+
+- `until` is a predicate, checked after each iteration, never before the first: the sequence runs at least once. It reads what the iteration has written, and `learner` or `group` inside a `forEach` block.
+- `maxIterations` is required, so every loop is bounded (and so is the net that verifies it). Reaching it is not a failure: the flow goes on after the block. If what follows depends on success, follow the block with a `decision` on the same condition.
+- Each iteration starts the sequence afresh: its activities are new instances, and their attempts are counted anew (§3.9).
+- A handler inside the block jumps within the current iteration, may leave the block (which ends it), and may name the block itself to start again from the first iteration. A jump from outside never enters the block (§3.9).
+
+The other ways to do something again remain: a handler whose `then` names the activity itself or an earlier node repeats it after a failure (§3.9), and an adaptive activity generates new fragments until its exit condition holds (§3.10).
 
 **Timers.** Besides activities and blocks, the only node is the **timer**, which waits: `after` a duration, or until a time `at`.
 
@@ -675,11 +726,10 @@ Effects are applied when the activity instance completes, all in one step: every
 
 ```yaml
 - activity: share-team-score                     # update step: no performers, no agents
-  forEach: "filter(l in people(LEARNER) : any(g in context.groups : l in g.members))"
+  forEach: "filter(l in people(LEARNER) : size(l.groups) > 0)"   # who is in a team
   effects:
     - { target: "learner.mastery[@D09.criteria]",
-        value: "max(learner.mastery[@D09.criteria],
-                    avg(g in filter(t in context.groups : learner in t.members) : g.score))" }
+        value: "max(learner.mastery[@D09.criteria], avg(g in learner.groups : g.score))" }
 ```
 
 **Prerequisites** are conditions that must hold for an activity to start, each optionally linked to the `goal` that satisfies it (§3.9).
@@ -710,6 +760,7 @@ artifactTypes:
 | `authors` | `Set<Human>` | the output's `authors` binding if it has one, otherwise all the performers of the instance that produced it |
 | `activity` | `Activity` | the activity that produced it |
 | `createdAt` | `Timestamp` | when it was produced |
+| `previous` | the same artifact type, optional | the artifact this one revises, if the output says so (below); `null` otherwise |
 
 The agents of that instance are recorded too, for traceability (§3.5). An artifact produced by an `invokes` activity or an agent-only activity has no authors.
 
@@ -727,6 +778,17 @@ outputs:
   - { name: point, type: DecisionPoint, authors: "people(TRAINER)",
       set: { trainee: "learner", session: "context.session" } }      # the tutor fills in the rest
 ```
+
+**Revisions.** Artifacts never change. A revised draft is a new artifact, linked to the one it revises by `previous`, which the output sets like any attribute the model knows:
+
+```yaml
+outputs:
+  - { name: revised, type: Material, set: { previous: "learner.material" } }
+effects:
+  - { target: learner.material, value: "$output.revised" }     # the state points to the latest version
+```
+
+Following `previous` gives the history of a piece of work: `learner.material.previous.previous` is two revisions back.
 
 **Storing and sharing artifacts.** Effects store references to artifacts in state, typed with the artifact type: a learner's own artifact (`learner.toolCard: ToolCard?`), a team's (`group.matrix: Matrix?`), or a shared collection (`context.board: Set<ToolCard>`) to which instances `append`.
 
@@ -803,7 +865,7 @@ Because blocks are nested, a jump is checked against them:
 - **No entering a `parallel` branch.** The target may be inside a branch of a `parallel` block only if the activity is in that same branch. The target may be the `parallel` block itself, which then starts all its branches again.
 - **Decision and exclusive branches may be entered.** A jump may target a node inside a branch of a `decision` or an `exclusive` block; the flow runs the rest of that branch and goes on after the block, without evaluating its conditions or asking for a choice.
 
-A handler acts within the run of its activity, not on the whole flow. Inside a `forEach` block, `then` is a node of the same block (at any depth), and the jump affects only that run; leaving `then` out continues the run. A jump never leaves a `forEach` block, and never enters one from outside. An activity with `forEach` is the only node of its own block (§3.4), so its `then` is the activity itself or left out: the instance starts again, or it ends and counts as completed.
+A handler acts within the run of its activity, not on the whole flow. Inside a `forEach` block, `then` is a node of the same block (at any depth), and the jump affects only that run; leaving `then` out continues the run. A jump never leaves a `forEach` block, and never enters one from outside. A jump never enters a `repeat` block from outside either; from inside, it stays in the current iteration, leaves the block, or names the block to start it again from the first iteration (§3.6). An activity with `forEach` is the only node of its own block (§3.4), so its `then` is the activity itself or left out: the instance starts again, or it ends and counts as completed.
 
 A handler may have neither `do` nor `then`. `onTimeout: {}` is the usual way to stop an instance at `duration.max` and go on with what was handed in; without `onTimeout`, `duration.max` stops nothing.
 
@@ -1051,7 +1113,7 @@ Implicit promotions: `Int → Real`, `T → Set<T>` where a set is expected (a s
 
 | Root | Type | Available in |
 | --- | --- | --- |
-| `learner` | `Human` | per-learner instances, their prerequisites, effects and handlers, and every node inside a `forEach` block over people (decisions, the `by` of `exclusive` blocks and timers included): the element of `forEach`, whatever role it plays. It does not cross into a process called by the instance; a per-learner activity inside that process has its own `learner` |
+| `learner` | `Human` | per-learner instances, their prerequisites, effects and handlers, and every node inside a `forEach` block over people (decisions, the `by` of `exclusive` blocks, the `until` of `repeat` blocks and timers included): the element of `forEach`, whatever role it plays. It does not cross into a process called by the instance; a per-learner activity inside that process has its own `learner` |
 | `group` | `Group` | per-group instances, their prerequisites, effects and handlers, and every node inside a `forEach` block over groups: the element of `forEach`. Like `learner`, it does not cross into a called process |
 | `context` | the context attributes | everywhere |
 | `process` | the inputs (read-only) and outputs of the current process (§3.2) | everywhere inside a process with inputs or outputs, decision conditions and `by` included |
@@ -1060,9 +1122,9 @@ Implicit promotions: `Int → Real`, `T → Set<T>` where a set is expected (a s
 
 | On | Gives |
 | --- | --- |
-| a `Human` `h` | its learner model: `h.attempts`, `h.mastery[@sql.select]` (`Real`, 0.0 if never assessed), `h.completed` |
+| a `Human` `h` | its learner model: `h.attempts`, `h.mastery[@sql.select]` (`Real`, 0.0 if never assessed), `h.completed`; and `h.groups` (`Set<Group>`): the groups of `context.groups` that `h` is a member of |
 | a `Group` `g` | `g.members` (`Set<Human>`) and its group attributes: `g.choice`, `g.challenger` |
-| an artifact `a` | `a.authors` (`Set<Human>`), `a.activity` (`Activity`), `a.createdAt` (`Timestamp`), and the attributes of its type: `a.approved` |
+| an artifact `a` | `a.authors` (`Set<Human>`), `a.activity` (`Activity`), `a.createdAt` (`Timestamp`), `a.previous` (same type, optional), and the attributes of its type: `a.approved` |
 
 Navigating from `null` gives `null` (§4.6).
 
@@ -1143,7 +1205,7 @@ A `StatePath` names a location in the state: a root (`learner`, `group`, `contex
 "learner"                                            // the person of this instance
 "group.challenger.members"                           // the members of the challenging team
 "group.members"                                      // in an exclusive block's `by`: any member chooses for the team
-"filter(m in people(LEARNER) : m != learner and any(g in context.groups : learner in g.members and m in g.members))"
+"filter(m in people(LEARNER) : m != learner and any(g in learner.groups : m in g.members))"
                                                      // the learner's teammates
 
 # forEach
@@ -1179,6 +1241,8 @@ Checked by the validator on hand-written models and on generated fragments. Rule
 - Every `Activity` and `TimerEvent` has an id; a block may have one. Node ids are unique within their process.
 - A `ParallelBlock` has at least two branches, and every branch at least one node.
 - A `DecisionBlock` has at least one branch with `if`. At most one branch has no `if` (the `else`), and it is the last.
+- A `RepeatBlock` has an `until`, a `maxIterations` of at least 1, and a `sequence` of at least one node.
+- An `ExclusiveBlock` has `after` if and only if it has `default`, and `default` is the `option` of one of its branches.
 - An `ExclusiveBlock` has at least two branches and a `by`. Every branch has an `option` and a `then` (which may be empty); the options are distinct within the block. `by` has type `Set<Human>` or `Human`.
 - A `TimerEvent` has exactly one of `after` and `at`.
 - No cycles in `Activity.calls` → `ProcessDefinition` references (no recursion).
@@ -1193,7 +1257,7 @@ Checked by the validator on hand-written models and on generated fragments. Rule
 - A process used as an adaptive `fallback`, and a generated fragment, have no required inputs.
 - In a `ProcessInterface`, input and output names are distinct.
 - `forEach` has type `Set<Human>` or `Set<Group>`.
-- Only activities with `forEach` and `forEach` blocks have `concurrency` and `completion`. A `CompletionCondition` sets at most one of `atLeast`, `fraction` and `deadline`.
+- Only activities with `forEach` and `forEach` blocks have `concurrency`, `orderBy` and `completion`, and `orderBy` only with `concurrency: SEQUENTIAL`. `orderBy` has a type with an order (`Int`, `Real`, `Duration`, `Timestamp`, `String`). A `CompletionCondition` sets at most one of `atLeast`, `fraction` and `deadline`.
 - The `do` activity of a `Handler` has no `forEach`.
 - A `ForEachBlock`'s `forEach` has type `Set<Human>` or `Set<Group>`, and its `sequence` has at least one node.
 - Inside a `forEach` block over people, no activity or block has a `forEach` over people; inside one over groups, none has a `forEach` over groups. So `learner` and `group` are each bound at most once.
@@ -1209,10 +1273,10 @@ Checked by the validator on hand-written models and on generated fragments. Rule
 
 **State and effects**
 
-- Attribute names are unique within their scope. A group attribute is not named `members`. An artifact type attribute is not named `authors`, `activity` or `createdAt`.
+- Attribute names are unique within their scope. A group attribute is not named `members`. An artifact type attribute is not named `authors`, `activity`, `createdAt` or `previous`. No learner attribute is named `groups`.
 - Every artifact type id is in PascalCase and does not clash with a built-in type name.
 - No attribute or output type is a set of sets (`Set<Set<T>>`).
-- Only an output whose type is an artifact type, or a set of one, has `authors` and `set`. The keys of `set` are declared attributes of that type (not `authors`, `activity` or `createdAt`), and each value has the attribute's type.
+- Only an output whose type is an artifact type, or a set of one, has `authors` and `set`. The keys of `set` are declared attributes of that type, or `previous` (not `authors`, `activity` or `createdAt`), and each value has the attribute's type (for `previous`, the output's artifact type).
 - An expression in `set` does not read the output it belongs to. `ensure` is a `Predicate` and may read every output of the activity.
 - An `Effect` has exactly one of `value` and `append`. With `append`, the target has a `Set` type.
 - No `Effect` targets a provided attribute, and no agent profile lists one in `writes`.
@@ -1229,6 +1293,7 @@ Checked by the validator on hand-written models and on generated fragments. Rule
 - A `Handler` may have neither `do` nor `then` (e.g. `onTimeout: {}`: stop and go on). `exhausted` is `FAIL`, `SKIP` or `PROCEED`; `PROCEED` only on `onPrerequisiteFailed`.
 - A `Handler`'s `then`, if present, is a node of the same `ProcessDefinition` as its activity, at any depth: an activity, a timer or a block with an id. It is not inside a handler's `do`.
 - A `Handler`'s `then` is not inside a branch of a `ParallelBlock` unless its activity is in that same branch (a jump may leave a parallel block, or restart it by naming the block, but not enter one of its branches).
+- A `Handler`'s `then` is not inside a `RepeatBlock` unless its activity is in that same block.
 - A `Handler`'s `then` stays within the run of its activity: it is a node inside the innermost `forEach` block that contains the activity. For an activity with `forEach`, that block is the one the activity stands for, so `then` is the activity itself (the instance starts again) or is left out (the instance ends and counts as completed). A `then` outside a `forEach` block never names a node inside one.
 - If an `onPrerequisiteFailed` handler's `do` is an adaptive `Activity` whose goals use `$missing`, then **every** prerequisite of the attached activity has `goal` set, so `goals($missing)` is never empty.
 
@@ -1246,28 +1311,30 @@ Checked by the validator on hand-written models and on generated fragments. Rule
 
 ## 6. Open decisions
 
+As of draft 4.5 every decision below is closed; the table is kept as a record of what was decided and why. New questions get new numbers.
+
 | # | Question | Current position |
 | --- | --- | --- |
-| 1 | Who generates adaptive fragments (rules, LLM, hybrid), and how much freedom do they have? | The generator is an agent profile (`adaptive.generator`); how it works is up to the agent. Validation is mandatory regardless |
-| 2 | Granularity of the learner model | Mastery per competence + schema attributes. Finer means more adaptivity but more states |
+| 1 | Who generates adaptive fragments (rules, LLM, hybrid), and how much freedom do they have? | Closed in draft 4.5: the language fixes the generator's contract (the `AdaptationSpec` constraints, mandatory validation, retry, then `fallback`, §3.10); how the generator works is up to its agent profile (`adaptive.generator`) |
+| 2 | Granularity of the learner model | Closed in draft 4.5: mastery per competence plus the schema's attributes. Finer detail comes from the competence hierarchy (`parent`), not from a new mechanism |
 | 3 | Cancellation semantics on jumps | Decided: a jump that leaves a `parallel` block cancels all its branches (no `SUSPEND`); a jump within one branch cancels nothing outside it (§3.9) |
-| 4 | Primary concrete syntax (textual, graphical, both) | Textual (valid YAML, §2) used in examples. Textual is easier to generate and version. Lanes and other layout belong to the graphical notation |
+| 4 | Primary concrete syntax (textual, graphical, both) | Closed in draft 4.5: the YAML text is normative (§2). A graphical notation is a view generated from it; lanes and layout are derived from the model (e.g. lanes from performer roles) |
 | 5 | Deterministic rule for `peer()` | Closed in draft 3: `peer()` removed; pairs are groups |
 | 6 | Effects on `learner.*` inside per-group activities | Closed in draft 3: not allowed; team results go in `group.*`, and an update step copies them to members |
-| 7 | Mixed prerequisites (with and without `goal`) before an adaptive remediation | Forbidden statically (§5). Alternative: runtime fallback |
-| 8 | Engine | Dedicated engine with CPN semantics + late binding. CPN Tools for simulation/verification of static parts |
-| 9 | Custom roles with built-in meaning | A role has none. Alternative: a role may `extend` `TRAINER` or `LEARNER`, so that a `FACILITATOR` counts among `people(TRAINER)` |
+| 7 | Mixed prerequisites (with and without `goal`) before an adaptive remediation | Closed in draft 4.5: forbidden statically (§5), since the validator can catch what a runtime fallback would hide |
+| 8 | Engine | Closed in draft 4.5 as a language question: an architecture choice, described in the execution semantics (a dedicated engine with CPN semantics and late binding; CPN Tools for simulation and verification) |
+| 9 | Custom roles with built-in meaning | Closed in draft 4.5: a role has none. To include several roles, use a set literal: `[people(TRAINER), people(FACILITATOR)]` |
 | 10 | Authors of an artifact | Closed in draft 3: all performers of the producing instance, unless the output names its `authors` with a binding (§3.8) |
-| 11 | Revisions of an artifact | A revision is a new, unlinked artifact. Alternative: a built-in `previous` link, set by the output that revises it |
-| 12 | Removing from a set | Only `append` exists. A `remove` effect (e.g. take a card off the board) may be added if scenarios need it |
-| 13 | Provided attributes that change during the course | Read once, when the person joins. Alternative: the runtime may update them, as an external event |
-| 14 | A learner's group | Without `groupOf()`, a learner's teammates and team need `any`/`filter` over `context.groups` (§3.7, §4.8). Alternative: a built-in `h.groups` navigation |
+| 11 | Revisions of an artifact | Closed in draft 4.5: a revision is a new artifact whose built-in `previous` names the one it revises, set by the output with `set: { previous: ... }` (§3.8) |
+| 12 | Removing from a set | Closed in draft 4.5: only `append`. To take an item away, mark it with an attribute (e.g. `withdrawn: true`) and leave it out with `filter`; sets only grow, and the history stays visible |
+| 13 | Provided attributes that change during the course | Closed in draft 4.5: read once, when the person joins. An attribute that changes is not provided: it is state that an activity updates |
+| 14 | A learner's group | Closed in draft 4.5: built-in navigation `h.groups`, the groups of `context.groups` that `h` is a member of, read-only (§4.4) |
 | 15 | `learner` inside a process called per learner | Closed in draft 3: `learner` and `group` do not cross into a called process; the caller passes what is needed as process inputs, e.g. `input: { trainee: "learner" }` (§3.2) |
-| 16 | Order of the turns in a `SEQUENTIAL` activity | Chosen by the engine (by default, by id). Alternative: an `orderBy` expression (e.g. by score, or volunteers first) |
-| 17 | Instances stopped by `completion` | Cancelled, with nothing kept (§3.4). Alternative: like a timeout, they complete with the outputs handed in so far (e.g. at a `deadline`) |
-| 18 | Repetition without a failure | No loop block: a step is repeated only through a handler's `then` (retry after a failed prerequisite, an error or a timeout) or an adaptive activity's `maxIterations`. Draft 3 could loop with a decision flow pointing back; draft 4 cannot. Alternative: a `repeat: { until: <Predicate>, maxIterations: n, sequence: [...] }` block, structured like the others, if scenarios need to repeat a part while a condition holds |
-| 19 | Block ids | A block takes an optional `id` only to be a jump target (§3.6). Alternative: no ids on blocks, so jumps target only activities and timers |
-| 20 | Choices nobody makes | An `exclusive` block waits until someone in `by` chooses (§3.6). Alternatives: a `default` option taken after a time limit (like `onTimeout`); options offered only when a condition holds (an `if` per option); letting `TRAINER`s of the process choose for an absent learner |
+| 16 | Order of the turns in a `SEQUENTIAL` activity | Closed in draft 4.5: optional `orderBy`, ascending, ties broken by id; without it, by id (§3.4) |
+| 17 | Instances stopped by `completion` | Closed in draft 4.5: at a `deadline` they are stopped as on a timeout and keep what was handed in; with `atLeast` or `fraction` they are cancelled (§3.4) |
+| 18 | Repetition without a failure | Closed in draft 4.5: a `repeat` block, `{ repeat: { until, maxIterations }, sequence }`, checked after each iteration and always bounded; reaching the bound is not a failure (§3.6) |
+| 19 | Block ids | Closed in draft 4.5: a block takes an optional `id`, needed only as a jump target, e.g. to take a decision or a choice again (§3.6) |
+| 20 | Choices nobody makes | Closed in draft 4.5: an `exclusive` block may have `after` and `default`: the default option is taken if nobody has chosen by then (§3.6). Not adopted: an `if` per option (wrap the block in a `decision` instead), and letting `TRAINER`s choose for others |
 
 ---
 
@@ -1422,6 +1489,7 @@ class Activity extends FlowNode {
   // forEach, concurrency, completion: shorthand for a ForEachBlock whose sequence is this activity alone (§3.4)
   forEach: ValueExpr?                     // Set<Human> or Set<Group>: one instance (run) per element; none = one instance
   concurrency: EConcurrency?              // only with forEach; default PARALLEL
+  orderBy: ValueExpr?                     // only with SEQUENTIAL: the order of the turns, ascending; none = by id
   completion: CompletionCondition?        // only with forEach; none = all instances
   modality: EModality?
   duration: DurationSpec?
@@ -1485,6 +1553,8 @@ class DecisionBranch {
 class ExclusiveBlock extends Block {      // YAML: { exclusive: [{ option: "...", then: [...] }, ...], by: "..." }
   branches: ExclusiveBranch[]             // ≥ 2; offered in the order written; exactly one runs
   by: BindingExpr                         // Set<Human> or Human: who may choose; the first choice counts
+  after: Duration?                        // with default: how long to wait for a choice; none = no limit
+  default: String?                        // with after: the option taken when nobody has chosen
 }
 
 class ExclusiveBranch {
@@ -1495,12 +1565,19 @@ class ExclusiveBranch {
 class ForEachBlock extends Block {        // YAML: { forEach: "...", sequence: [...] }
   forEach: ValueExpr                      // Set<Human> or Set<Group>: one run of the sequence per element
   concurrency: EConcurrency?              // default PARALLEL
+  orderBy: ValueExpr?                     // only with SEQUENTIAL: the order of the turns, ascending; none = by id
   completion: CompletionCondition?        // none = all runs
   sequence: Sequence                      // run once per element, with learner or group bound
 }
+
+class RepeatBlock extends Block {         // YAML: { repeat: { until: "...", maxIterations: n }, sequence: [...] }
+  until: Predicate                        // checked after each iteration; true = the block ends
+  maxIterations: Int                      // ≥ 1; reached = the block ends (not a failure)
+  sequence: Sequence                      // ≥ 1 node; run once per iteration
+}
 ```
 
-In the YAML notation a `parallel`, `decision` or `exclusive` block is written with its kind as key and its branches as value (`parallel: <branches>`, `decision: <branches>`, `exclusive: <branches>`), and its optional `id` (and, for `exclusive`, its `by`) as a sibling key. A `ForEachBlock` is written with its attributes as keys (`forEach`, `concurrency`, `completion`, `sequence`, `id`); a node with `forEach` and no `activity` key is a `forEach` block. The `DecisionBranch` without `if` is written `{ else: [...] }` rather than `{ then: [...] }`. A `DecisionBlock` with no `else` behaves as if it had `{ else: [] }`.
+In the YAML notation a `parallel`, `decision` or `exclusive` block is written with its kind as key and its branches as value (`parallel: <branches>`, `decision: <branches>`, `exclusive: <branches>`), and its optional `id` (and, for `exclusive`, its `by`) as a sibling key. A `ForEachBlock` is written with its attributes as keys (`forEach`, `concurrency`, `orderBy`, `completion`, `sequence`, `id`); a node with `forEach` and no `activity` key is a `forEach` block. A `RepeatBlock` is written `repeat: { until, maxIterations }` next to its `sequence` (and `id`). An `ExclusiveBlock`'s `by`, `after` and `default` are sibling keys of `exclusive`. The `DecisionBranch` without `if` is written `{ else: [...] }` rather than `{ then: [...] }`. A `DecisionBlock` with no `else` behaves as if it had `{ else: [] }`.
 
 ### A.7 Knowledge
 
@@ -1563,7 +1640,7 @@ class AgentProfile extends Element {
 class CompletionCondition {               // at most one field; none = all instances
   atLeast: ValueExpr?                     // → Int
   fraction: ValueExpr?                    // → Real in [0, 1]
-  deadline: ValueExpr?                    // → Duration since the activity or forEach block started
+  deadline: ValueExpr?                    // → Duration since the activity or forEach block started; running instances stop as on a timeout
 }
 ```
 
@@ -1575,7 +1652,7 @@ class ArtifactType extends Element {      // id in PascalCase, used as a type na
 }
 ```
 
-Built-in attributes of every artifact (`authors`, `activity`, `createdAt`) are listed in §3.8. Artifacts themselves are runtime records (see [Execution Semantics](lpmn-execution-semantics.md) §1.5).
+Built-in attributes of every artifact (`authors`, `activity`, `createdAt`, `previous`) are listed in §3.8. Artifacts themselves are runtime records (see [Execution Semantics](lpmn-execution-semantics.md) §1.5).
 
 ### A.10 Resources & Tools
 
@@ -1649,5 +1726,6 @@ Draft 4 replaces flows with structured blocks. The changes from draft 2 to draft
 | 7 | **`forEach` on an activity is a one-activity block** (draft 4.2). An activity's `forEach`, `concurrency` and `completion` are shorthand for a `ForEachBlock` whose sequence is that activity alone. The short form stays, and the validator keeps warning about a block with a single activity, so each case is written one way. Handler rules for `forEach` activities follow from the rule for runs (§3.4, §3.6, §3.9, §5, A.6) | the separate semantics of activities with `forEach` (aggregate and child activity instances, their own fork and join, their own handler rule) | With `forEach` blocks, the language had two mechanisms for the same repetition. In the six scenarios, 39 of 96 activities have their own `forEach` against 4 blocks, so the short form is kept as notation |
 | 8 | **Clarifications and `exhausted`** (draft 4.3), from the [draft-4 evaluation](draft4-evaluation.md): what counts as completed for `completion` (A1, §3.4); attempts are counted per run, and `$attempt` with them (A2, §3.9, §4.4); a handler may be empty, and `onTimeout: {}` is the way to stop and go on (A3, §3.3, §3.9, §5); an instance completes normally only with its required outputs (A4, §3.9); a decision reads `context` and `process` (A5, §3.6, §4.4); recommended style for long branches (A6, §3.6); one person in activities that overlap (A7, §3.4). New `Handler.exhausted` says what happens when `maxAttempts` is used up: `FAIL` (default), `SKIP` the instance, or `PROCEED` with it despite a failed prerequisite (H2, §3.9, A.6) | | Three scenarios (SCN01, SCN02, SCN06) failed the whole course when one learner or one team ran out of attempts; the other points were unclear to two or more of the six migrations |
 | 9 | **`exclusive` blocks** (draft 4.4). An `ExclusiveBlock` lists options (`{ option, then }`), and a person in its `by` picks one while the process runs; only that branch runs. Its branches may be entered by a jump, like a decision's; a jump to the block offers the choice again. Open decision 20 (choices nobody makes) (§1.3, §1.4, §3.6, §3.9, §4.4, §5, §6, A.6) | | A `decision` chooses by a condition on the state. A choice left to a trainer or a learner at runtime needed an activity with an output, an effect on `process.*` or `learner.*`, and a decision on it: three nodes and a variable for one click |
+| 10 | **Open decisions settled** (draft 4.5). Closed as they stood: 1, 2, 4 (the text is normative), 7, 8, 9 (no role inheritance), 12 (no `remove`), 13, 19. Closed with a change: built-in `previous` on artifacts (11, §3.8); navigation `h.groups` (14, §4.4); `orderBy` for `SEQUENTIAL` turns (16, §3.4); at a `deadline`, running instances and runs stop as on a timeout instead of being cancelled (17, §3.4, §3.6); a `repeat` block, `{ repeat: { until, maxIterations }, sequence }` (18, §1.3, §1.4, §3.6, §3.9, §4.4, §5, A.6); `after` and `default` on `exclusive` blocks (20, §3.6) (§5, §6, A.6) | cancelling running instances at a `deadline` | SCN04 needed to defend again while a choice was not kept, and to keep the cards started before a deadline; SCN05 revises materials; teammates and a learner's team took an `any`/`filter` over every group |
 
-**Migrating a draft-3 model.** A process without `flows` (every draft-3 scenario) renames `nodes` to `sequence` and drops each handler `then` that named the next node. A process with `flows` rewrites each split and join pair of gateways as a block; a decision flow that pointed back becomes a handler jump or, if it was a loop, needs open decision 18.
+**Migrating a draft-3 model.** A process without `flows` (every draft-3 scenario) renames `nodes` to `sequence` and drops each handler `then` that named the next node. A process with `flows` rewrites each split and join pair of gateways as a block; a decision flow that pointed back becomes a handler jump or, if it was a loop, a `repeat` block.
