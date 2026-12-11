@@ -289,7 +289,7 @@ An output that is never written keeps its default, so every output has a `defaul
 
 ### 3.3 Activities
 
-An activity is a step that people, agents or a tool carry out. Its `type` says what is done: `LECTURE`, `STUDY`, `EXERCISE`, `ASSESSMENT`, `DISCUSSION`, `FEEDBACK`, `APPROVAL` or `GROUP_FORMATION`. At most one of three keys says how its content is defined:
+An activity is a learning step that people, agents or a tool carry out. Its `type` says what is done: `LECTURE`, `STUDY`, `EXERCISE`, `ASSESSMENT`, `DISCUSSION`, `FEEDBACK`, `APPROVAL`, `GROUP_FORMATION`. At most one of three keys says how its content is defined:
 
 | Key | Meaning | `$output` comes from | Example |
 | --- | --- | --- | --- |
@@ -301,6 +301,8 @@ An activity is a step that people, agents or a tool carry out. Its `type` says w
 With `calls` and `invokes`, `input` gives the values of the process's or the tool's inputs: `input: { trainee: "learner" }`.
 
 `type` can be left out with `calls` or `adaptive`, since the called or generated process may contain several kinds of activity.
+
+Activities can be used to model **learning process structure** (modules in a course, sessions in a workshop to be detailed with **calls** or **adaptive**) or **learning steps** (a lecture, an exercise, a discussion). The language does not distinguish them: the modeler chooses the right level of detail.
 
 **Update steps.** A plain activity with no performers and no agents is done by the engine: it completes as soon as it starts and only applies its `effects`. It has no `type` and no `outputs`. It is used to copy or compute state, e.g. to give each member a team's result (§3.7).
 
