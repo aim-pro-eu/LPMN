@@ -1,0 +1,483 @@
+# SCN05 — Borrow and adapt: reusing colleagues' ways of creating with AI
+# LPMN model (spec draft 3). Source scenario: SCN05.yaml
+#
+# Setting: VET. Teachers from hospitality, care and construction programmes at a vocational
+# school; some use AI regularly, others rarely. Trainer (facilitator): the school's digital
+# learning coordinator. Two half-day sessions. Risks: technical and safety accuracy, materials
+# must suit learners' reading levels, no identifiable learner information.
+#
+# Activity hierarchy (`calls`, §3.3):
+#
+#   ai-content-cocreation-course                 root: the whole course
+#   ├── session-1          → creation-session    create own worksheet, making-of record, share
+#   ├── between-sessions (timer)
+#   ├── session-2          → borrowing-session   borrow a technique, create, review, justify
+#   │   └── review-teams   → team-review         per team (teams in parallel)
+#   │       └── review-materials → material-review   per author, in turn: teammates review
+#   └── assess-transfer
+#
+# Every process is a sequence (no `flows`), so start and end events stay implicit.
+# Notation note: a YAML file cannot repeat the `process:` key, so the processes are written
+# as a `processes:` list (Model.processes in Appendix A).
+# Assumptions: the two half-day sessions are one week apart; teams of three, one teacher from
+# each programme; within a team each teacher borrows a technique from a teammate (another
+# programme). The coordinator is TRAINER of the course and OBSERVER of the team reviews.
+
+model: scn05-borrow-and-adapt
+name: "Borrow and adapt: reusing colleagues' ways of creating with AI"
+documentation: >-
+  Teachers use AI to make learning materials, but the results are often inaccurate or pitched
+  at the wrong level, and nobody learns from each other. Each teacher creates a worksheet with
+  AI and shares a 'making-of' record (prompts, first draft, edits, reasons), then borrows a
+  colleague's technique to create material for a different topic and notes whether it worked.
+  Teams review all materials for accuracy, safety, level and transparency about AI use.
+
+roles:
+  - { id: OBSERVER, name: "Observer",
+      documentation: "Watches an activity and may comment; is not assessed in it" }
+
+competences:
+  - { id: D11,         name: "Digital Content Co-creation" }
+  - { id: D11.adapt,   name: "Adapt a colleague's way of working with AI to a new learning material",
+      parent: D11 }
+  - { id: D11.justify, name: "Justify the AI contribution, the human revisions and the limits of the transfer",
+      parent: D11 }
+
+goals:                                   # Intermediate level of the catalogue
+  - { id: G-adapt,   name: "Adapt a colleague's way of working with AI to a new learning material",
+      competence: D11.adapt,   targetLevel: 0.7, bloomLevel: APPLY }
+  - { id: G-justify, name: "Justify the AI contribution, the human revisions and the limits of the transfer",
+      competence: D11.justify, targetLevel: 0.7, bloomLevel: EVALUATE }
+
+strategies:
+  - id: collaborative-design
+    name: "Collaborative design (S3)"
+    documentation: >-
+      Teachers from different programmes design materials together and review each other's work.
+  - id: ai-resource-sharing
+    name: "AI resource & strategy sharing (SC13)"
+    documentation: >-
+      Sharing the process rather than finished worksheets makes choices visible and reusable;
+      reporting where a borrowed technique failed counts.
+  - id: co-creation-with-ai
+    name: "Co-creation with AI (SC15)"
+    documentation: >-
+      Materials must have an identifiable AI contribution and substantive human edits.
+
+artifactTypes:
+  - id: LearningMaterial
+    documentation: "A worksheet, case description or work instruction made with AI and revised by the teacher"
+    attributes:
+      - { name: kind,      type: String }   # WORKSHEET / CASE_DESCRIPTION / WORK_INSTRUCTION
+      - { name: programme, type: String }   # the course it is for: HOSPITALITY / CARE / CONSTRUCTION
+      - { name: topic,     type: String }
+  - id: MakingOfRecord
+    documentation: "How a material was made: prompts, first AI draft, edits made and the reason for each"
+    attributes:
+      - { name: material,  type: LearningMaterial }   # the material it documents
+      - { name: technique, type: String }   # the technique behind the edits, e.g. 'reading-level prompt'
+  - id: TransferNote
+    documentation: "Whether and where a borrowed technique worked on the new material"
+    attributes:
+      - { name: borrowedFrom, type: MakingOfRecord }  # the colleague's record the technique comes from
+      - { name: worked,       type: Bool }            # a well-reported failure counts too
+  - id: ReviewNotes
+    documentation: "What the team asks the author to revise before the materials are used with learners"
+    attributes:
+      - { name: revisionsNeeded, type: Bool }
+  - id: Justification
+    documentation: "The AI contribution, the human revisions and the limits of the transfer"
+  - id: LibraryUpdate
+    documentation: "Which techniques transferred across programmes, which did not, and why"
+
+stateSchema:
+  learnerAttributes:
+    - { name: programme,        type: String, provided: true }   # HOSPITALITY / CARE / CONSTRUCTION, from enrolment
+    - { name: ownMaterial,      type: "LearningMaterial?", default: null }   # worksheet for the teacher's own course
+    - { name: makingOf,         type: "MakingOfRecord?",   default: null }   # making-of record of that worksheet
+    - { name: borrowedMaterial, type: "LearningMaterial?", default: null }   # material made with a borrowed technique
+    - { name: transferNote,     type: "TransferNote?",     default: null }   # whether the borrowed technique worked
+    - { name: reviewNotes,      type: "ReviewNotes?",      default: null }   # returned by material-review
+    - { name: justification,    type: "Justification?",    default: null }   # AI contribution, human revisions, limits
+  contextAttributes:
+    - { name: groups,           type: Set<Group>,        default: [] }     # mixed-programme teams
+    # GAP: the school's library holds making-of records, transfer notes and the plenary's
+    # updates. There are no union types, so it is typed Set<Artifact>: expressions over it see
+    # only the built-in attributes (authors, activity, createdAt), not e.g. MakingOfRecord.technique.
+    - { name: techniqueLibrary, type: Set<Artifact>,     default: [] }
+
+resources:
+  - id: genai-assistant                  # used by the teachers (v2: a tool)
+    name: "Generative AI assistant"
+    type: TOOL
+    uri: "https://example.org/scn05/genai-assistant"
+    documentation: >-
+      Used by the teachers to create materials. It is the object of co-creation, not a process
+      agent. No identifiable learner information may go into prompts.
+  - { id: making-of-template, name: "Making-of record template (prompts, first draft, edits, reasons)",
+      type: DOCUMENT, uri: "https://example.org/scn05/making-of-template.docx",
+      covers: [G-adapt, G-justify] }
+  - { id: course-manuals, name: "Course manuals and current regulations (hygiene, care, construction safety)",
+      type: DOCUMENT, uri: "https://example.org/scn05/course-manuals",
+      covers: [G-adapt] }
+  - { id: reading-level-guide, name: "Guide to learners' reading levels",
+      type: DOCUMENT, uri: "https://example.org/scn05/reading-level-guide.pdf",
+      covers: [G-adapt] }
+  - { id: review-checklist, name: "Review checklist (accuracy, safety, level, transparency about AI use, no identifiable learner information)",
+      type: DOCUMENT, uri: "https://example.org/scn05/review-checklist.pdf",
+      covers: [G-adapt, G-justify] }
+  - { id: technique-library, name: "School's shared library of making-of records and techniques (platform)",
+      type: INTERACTIVE, uri: "https://example.org/scn05/technique-library",
+      covers: [G-adapt, G-justify],
+      documentation: "The platform; its content in the process is context.techniqueLibrary." }
+
+processes:
+  # =======================================================================================
+  # Root: the whole course, two half-day sessions.
+  # =======================================================================================
+  - process: ai-content-cocreation-course
+    name: "Borrow and adapt: two half-day sessions"
+    interface:
+      people:
+        TRAINER: { min: 1, max: 1 }      # digital learning coordinator
+        LEARNER: { min: 6, max: 18 }     # VET teachers from three programmes
+      goals: [G-adapt, G-justify]
+      strategies: [collaborative-design, ai-resource-sharing, co-creation-with-ai]
+    nodes:
+      - activity: session-1
+        calls: creation-session
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+        duration: { expected: 4h }       # half day
+
+      - timer: between-sessions
+        after: 7d
+
+      - activity: session-2
+        calls: borrowing-session
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+        duration: { expected: 4h }       # half day
+
+      - activity: assess-transfer
+        type: ASSESSMENT
+        documentation: >-
+          The coordinator assesses each teacher's borrowed-technique material and
+          justification: the adaptation (accuracy, safety, level, an identifiable AI
+          contribution with substantive human edits) and the justification (AI contribution,
+          human revisions, limits of the transfer). A well-reported failure of the borrowed
+          technique counts.
+        modality: ONLINE_ASYNC
+        forEach: "people(LEARNER)"
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "learner" }
+        duration: { expected: 15min }
+        resources: [review-checklist, course-manuals, reading-level-guide]
+        uses: "[learner.borrowedMaterial, learner.transferNote, learner.justification]"
+        outputs:
+          - { name: adaptScore,   type: Real }
+          - { name: justifyScore, type: Real }
+        effects:
+          - { target: "learner.mastery[@D11.adapt]",
+              value: "max(learner.mastery[@D11.adapt], $output.adaptScore)" }
+          - { target: "learner.mastery[@D11.justify]",
+              value: "max(learner.mastery[@D11.justify], $output.justifyScore)" }
+
+  # =======================================================================================
+  # Session 1 (half day): create own worksheet, record the making-of, share it.
+  # =======================================================================================
+  - process: creation-session
+    name: "Session 1: create and record"
+    interface:
+      people:
+        TRAINER: { min: 1, max: 1 }
+        LEARNER: { min: 6, max: 18 }
+      goals: [G-adapt, G-justify]
+      strategies: [co-creation-with-ai, ai-resource-sharing]
+    nodes:
+      - activity: introduce-making-of
+        type: LECTURE
+        documentation: >-
+          The coordinator introduces the making-of record, the review checklist and the rule
+          that no identifiable learner information goes into prompts, with one example record
+          (e.g. correcting an outdated hygiene rule in an AI draft).
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+        duration: { expected: 20min }
+        resources: [making-of-template, review-checklist]
+
+      - activity: create-own-worksheet
+        type: EXERCISE
+        documentation: >-
+          Each teacher creates a worksheet with AI for their own course and revises it
+          (e.g. correcting an outdated rule, removing an invented safety step, simplifying
+          the language).
+        modality: IN_PERSON
+        forEach: "people(LEARNER)"
+        performers: { LEARNER: "learner" }
+        duration: { expected: 75min, max: 90min }
+        resources: [genai-assistant, course-manuals, reading-level-guide]
+        contributes: [G-adapt]
+        outputs:
+          - { name: worksheet, type: LearningMaterial }
+        effects:
+          - { target: learner.ownMaterial, value: "$output.worksheet" }
+        onTimeout:                       # stop; the worksheet as it is becomes ownMaterial
+          then: write-making-of
+
+      - activity: write-making-of
+        type: EXERCISE
+        documentation: >-
+          The teacher writes the making-of record: prompts, first AI draft, edits made and
+          the reason for each edit, and names the technique behind the edits. After the team
+          discussion, the record is posted to the school's shared library.
+        modality: IN_PERSON
+        forEach: "people(LEARNER)"
+        performers: { LEARNER: "learner" }
+        duration: { expected: 20min }
+        resources: [making-of-template, technique-library]
+        uses: "learner.ownMaterial"
+        contributes: [G-justify]
+        outputs: [ { name: record, type: MakingOfRecord } ]
+        effects:
+          - { target: learner.makingOf,         value:  "$output.record" }
+
+      - activity: form-teams
+        type: GROUP_FORMATION
+        documentation: >-
+          The coordinator forms teams of three, one teacher from each programme
+          (learner.programme), kept for session 2.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+        duration: { expected: 5min }
+        outputs: [ { name: teams, type: Set<Group> } ]
+        effects:
+          - { target: context.groups, value: "$output.teams" }
+
+      - activity: share-making-of
+        type: DISCUSSION
+        documentation: >-
+          In the team, each teacher walks through their making-of record; the team names the
+          techniques behind the edits (e.g. a 'reading level' prompt, a check against the
+          course manual).
+        modality: IN_PERSON
+        forEach: "context.groups"
+        performers: { LEARNER: "group.members" }
+        duration: { expected: 40min }
+        resources: [technique-library, making-of-template]
+        uses: "collect(m in group.members : m.makingOf)"
+        contributes: [G-adapt]
+
+      - activity: post-making-of           # update step: the records go to the school's library
+        forEach: "people(LEARNER)"
+        effects:
+          - { target: context.techniqueLibrary, append: "learner.makingOf" }
+
+  # =======================================================================================
+  # Session 2 (half day): borrow a technique, create, review, justify.
+  # =======================================================================================
+  - process: borrowing-session
+    name: "Session 2: borrow, create and review"
+    interface:
+      people:
+        TRAINER: { min: 1, max: 1 }
+        LEARNER: { min: 6, max: 18 }
+      goals: [G-adapt, G-justify]
+      strategies: [ai-resource-sharing, co-creation-with-ai, collaborative-design]
+    nodes:
+      # 1. Within the team, teammates from other programmes hand over their techniques.
+      # GAP: v2 used peer($self) to give each teacher exactly one lender. Draft 3 has no way to
+      # pick one teammate per learner (no peer(), no rotation, no "one of"); a per-learner
+      # handover with all teammates as TRAINER would put each teacher in two parallel
+      # instances at once. So the handover is per team, and each teacher records the borrowed
+      # record in TransferNote.borrowedFrom.
+      - activity: technique-handover
+        type: FEEDBACK
+        documentation: >-
+          In the team, each teacher explains their technique from their making-of record:
+          what it is, why it worked for them and what to watch out for. Each teacher then
+          picks a teammate's technique to borrow.
+        modality: IN_PERSON
+        forEach: "context.groups"
+        performers: { LEARNER: "group.members" }
+        duration: { expected: 15min }
+        resources: [technique-library]
+        uses: "filter(r in context.techniqueLibrary : r.activity == @write-making-of and any(a in r.authors : a in group.members))"
+        prerequisites:                   # every member has a teammate with a record to borrow from
+          - { condition: "all(m in group.members : any(o in group.members : o != m and o.makingOf != null))" }
+        onPrerequisiteFailed:
+          do:                            # no record to borrow from: pick from the library
+            activity: choose-from-library
+            type: FEEDBACK
+            documentation: >-
+              The coordinator helps the team's teachers choose techniques from other
+              programmes' records in the shared library.
+            modality: IN_PERSON
+            performers: { TRAINER: "people(TRAINER)", LEARNER: "group.members" }
+            duration: { expected: 10min }
+            resources: [technique-library]
+            uses: "filter(r in context.techniqueLibrary : r.activity == @write-making-of and all(a in r.authors : not (a in group.members)))"
+          then: create-with-borrowed-technique
+
+      # 2. Create material for a different topic with the borrowed technique.
+      - activity: create-with-borrowed-technique
+        type: EXERCISE
+        documentation: >-
+          The teacher uses the borrowed technique to create a new material (worksheet, case
+          description or work instruction) for a different topic, revises it, and notes
+          whether and where the technique worked. The note is posted to the library.
+        modality: IN_PERSON
+        forEach: "people(LEARNER)"
+        performers: { LEARNER: "learner" }
+        duration: { expected: 60min, max: 75min }
+        resources: [genai-assistant, course-manuals, reading-level-guide, making-of-template]
+        uses: "filter(r in context.techniqueLibrary : r.activity == @write-making-of and not (learner in r.authors))"
+        contributes: [G-adapt]
+        outputs:
+          - { name: material, type: LearningMaterial }
+          - { name: note,     type: TransferNote }
+        effects:
+          - { target: learner.borrowedMaterial, value:  "$output.material" }
+          - { target: learner.transferNote,     value:  "$output.note" }
+          - { target: context.techniqueLibrary, append: "$output.note" }
+        onTimeout:                       # stop; the team reviews what is there
+          then: review-teams
+
+      # 3. Teams review their members' materials, teams in parallel (detailed in team-review).
+      - activity: review-teams
+        calls: team-review
+        documentation: >-
+          Each team reviews the materials of its members, one author after the other. The
+          coordinator moves between teams as an observer.
+        modality: IN_PERSON
+        forEach: "context.groups"
+        performers: { LEARNER: "group.members", OBSERVER: "people(TRAINER)" }
+        duration: { expected: 60min }
+        contributes: [G-adapt, G-justify]
+
+      # 4. Revise and justify.
+      - activity: revise-and-justify
+        type: EXERCISE
+        documentation: >-
+          The teacher revises both materials after the review and writes a justification: the
+          AI contribution, the human revisions and the limits of the transfer (including where
+          the borrowed technique failed).
+        modality: IN_PERSON
+        forEach: "people(LEARNER)"
+        performers: { LEARNER: "learner" }
+        duration: { expected: 25min }
+        resources: [genai-assistant, review-checklist, making-of-template]
+        uses: "[learner.ownMaterial, learner.borrowedMaterial, learner.reviewNotes, learner.transferNote]"
+        contributes: [G-justify]
+        outputs:
+          - { name: revisedOwn,      type: LearningMaterial }
+          - { name: revisedBorrowed, type: LearningMaterial }
+          - { name: justification,   type: Justification }
+        effects:                         # artifacts are immutable: revisions replace the old ones
+          - { target: learner.ownMaterial,      value: "$output.revisedOwn" }
+          - { target: learner.borrowedMaterial, value: "$output.revisedBorrowed" }
+          - { target: learner.justification,    value: "$output.justification" }
+
+      # 5. What transfers: update the school's library.
+      - activity: update-technique-library
+        type: DISCUSSION
+        documentation: >-
+          Plenary: teams report which techniques transferred across programmes and which did
+          not, and why. The coordinator adds the techniques and their limits to the shared
+          library.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+        duration: { expected: 20min }
+        resources: [technique-library]
+        uses: "filter(r in context.techniqueLibrary : r.activity == @create-with-borrowed-technique)"
+        outputs: [ { name: update, type: LibraryUpdate } ]
+        effects:
+          - { target: context.techniqueLibrary, append: "$output.update" }
+
+  # =======================================================================================
+  # Review within one team. Its people come from review-teams' performers:
+  # people(LEARNER) = the team, people(OBSERVER) = the coordinator.
+  # =======================================================================================
+  - process: team-review
+    name: "Team review of its members' materials"
+    interface:
+      people:
+        LEARNER:  { min: 2, max: 4 }     # the team
+        OBSERVER: { min: 0, max: 1 }     # the coordinator, moving between teams
+      goals: [G-adapt, G-justify]
+      strategies: [collaborative-design]
+    nodes:
+      - activity: review-materials
+        calls: material-review
+        documentation: >-
+          One author at a time: the teammates review the author's materials.
+        modality: IN_PERSON
+        forEach: "people(LEARNER)"
+        concurrency: SEQUENTIAL          # reviews within one team run one after the other
+        performers:
+          LEARNER:  "learner"                                          # the author
+          TRAINER:  "filter(p in people(LEARNER) : p != learner)"      # the teammates review
+          OBSERVER: "people(OBSERVER)"
+        input: { author: "learner" }
+        duration: { expected: 20min }
+        contributes: [G-adapt, G-justify]
+        effects:
+          - { target: learner.reviewNotes, value: "$output.revisions" }
+
+  # =======================================================================================
+  # Review of one author's materials. Its people come from review-materials' performers:
+  # people(TRAINER) = the teammates (reviewers), people(LEARNER) = the author,
+  # people(OBSERVER) = the coordinator.
+  # =======================================================================================
+  - process: material-review
+    name: "Team review of one teacher's materials"
+    interface:
+      people:
+        TRAINER:  { min: 1, max: 3 }     # the reviewing teammates
+        LEARNER:  { min: 1, max: 1 }     # the author
+        OBSERVER: { min: 0, max: 1 }     # the coordinator
+      goals: [G-adapt, G-justify]
+      strategies: [collaborative-design]
+      inputs:
+        - { name: author, type: Human }  # the same person as people(LEARNER)
+      outputs:
+        - { name: revisions, type: "ReviewNotes?", default: null }
+    nodes:
+      - activity: present-materials
+        type: DISCUSSION
+        documentation: >-
+          The author shows both materials (own worksheet and borrowed-technique material) with
+          their making-of record and the transfer note.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)",
+                      OBSERVER: "people(OBSERVER)" }
+        duration: { expected: 5min }
+        resources: [making-of-template]
+        uses: "[process.author.ownMaterial, process.author.borrowedMaterial, process.author.makingOf, process.author.transferNote]"
+
+      - activity: check-materials
+        type: FEEDBACK
+        documentation: >-
+          The reviewers check the materials against the checklist: technical and safety
+          accuracy (against the course manual), reading level, an identifiable AI contribution
+          and substantive human edits, transparency about AI use, and no identifiable learner
+          information.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)",
+                      OBSERVER: "people(OBSERVER)" }
+        duration: { expected: 10min }
+        resources: [review-checklist, course-manuals, reading-level-guide]
+        uses: "[process.author.ownMaterial, process.author.borrowedMaterial]"
+
+      - activity: agree-revisions
+        type: FEEDBACK
+        documentation: >-
+          Reviewers and author agree what must be revised before the materials are used with
+          learners. The notes are returned to review-materials.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)",
+                      OBSERVER: "people(OBSERVER)" }
+        duration: { expected: 5min }
+        resources: [review-checklist]
+        outputs: [ { name: notes, type: ReviewNotes, authors: "people(TRAINER)" } ]   # not the observer
+        effects:
+          - { target: process.revisions, value: "$output.notes" }
