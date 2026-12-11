@@ -1,0 +1,571 @@
+# SCN03 — What the AI can't see: combining AI suggestions with classroom evidence
+# LPMN model (spec draft 4.1). Source scenario: SCN03.yaml. Migrated from the draft-3 model
+# (v3/examples/SCN03-lpmn.yaml).
+#
+# Setting: HE (teacher education). Postgraduate trainee teachers, many career-changers, with
+# varied AI experience. Trainer: a teacher educator acting as microteaching tutor; peers act
+# as pupils. Three workshop sessions. Risks: in real classes decisions affect pupils (so a
+# safe rehearsal setting is used), and live AI tools can misbehave.
+#
+# Activity hierarchy (`calls`, §3.3):
+#
+#   ai-microteaching-course                      root: the whole course
+#   ├── session-1          → first-session       intro, first plan, microteaching cycle
+#   ├── session-2          → reteach-session     refine segment, microteaching cycle
+#   ├── session-3          → reteach-session     refine segment, microteaching cycle
+#   └── closing-reflection                       end of session 3
+#
+#   first-session / reteach-session
+#   └── microteaching      → microteaching-cycle decision points, turns, reconsideration
+#       └── teach-segment  → teaching-segment    one trainee's turn: segment, decision log,
+#           │                                    peer and tutor feedback; returns the decision,
+#           │                                    the log and the tutor's score (process outputs)
+#           └── run-segment → live-segment       the live segment, capped at 15 minutes;
+#                                                one `decision` block (backup suggestion card)
+#
+# Changes from the draft-3 model:
+# - `nodes:` is now `sequence:` in every process (§3.6).
+# - Handler `then`s that only named the next node are gone (in draft 4, no `then` = continue
+#   after the activity, §3.9): run-segment's onTimeout (was `then: write-decision-log`) and
+#   decision-point's onTimeout (was `then: finish-segment`).
+# - Draft 4.1: planning is a SEQUENTIAL `forEach` block over the trainees. In each trainee's
+#   run a `decision` sends a trainee with no plan to plan-with-tutor, then the tutor prepares
+#   the decision point. This replaces draft 3's prerequisite, remediation and retry on
+#   prepare-decision-points (the model's only real jump), and closes the draft-4.0 GAP (H1):
+#   a missing plan is a branch, not a failure.
+# - live-segment: the backup suggestion card is no longer a handler's `do` that only a
+#   timeout can reach. It is a step of its own inside a `decision` block that runs only if no
+#   decision was taken with the live tool (`process.decision == null`): the condition is now
+#   written in the model instead of being implied by the timeout. decision-point keeps its
+#   `duration.max` with an empty `onTimeout`, so a stalled tool still leads to the card.
+# - No `parallel` block: the scenario never has different people doing different things at
+#   the same time outside one activity. During the segment the trainee teaches, the peers
+#   play pupils and the tutor observes, but that is one activity with three roles; the log,
+#   the peer feedback and the tutor feedback "follow" the segment and each reads the log, so
+#   they stay in order. The tutor's decision points need the trainees' plans first.
+# - The three sessions stay written out (session-1..3): the scenario fixes their number, so
+#   no loop is needed (open decision 18 does not arise).
+#
+# Every process is a sequence of nodes (§3.6); blocks are used only where the scenario has a
+# condition. Notation note: a YAML file cannot repeat the `process:` key, so the processes
+# are written as a `processes:` list (§2 notation conventions).
+
+model: scn03-ai-suggestions-and-classroom-evidence
+name: "What the AI can't see: combining AI suggestions with classroom evidence"
+documentation: >-
+  Trainee teachers get AI suggestions for grouping pupils or adapting questions, but struggle
+  to combine them with what they see in the classroom. In three microteaching sessions they
+  teach 10-minute segments with an AI tool live, meet a planned decision point where the AI
+  suggestion is sometimes sound and sometimes conflicts with what they can see, accept, adapt
+  or reject it and explain why, get peer and tutor feedback, reconsider, and re-teach with a
+  new decision point.
+
+roles:
+  - { id: OBSERVER, name: "Observer",
+      documentation: "Watches a segment without taking part in it (the microteaching tutor)" }
+
+competences:
+  - { id: D07,            name: "AI-Augmented Decision Making" }
+  - { id: D07.justify,    name: "Justify an instructional decision that combines an AI suggestion with contextual evidence",
+      parent: D07 }
+  - { id: D07.reconsider, name: "Reconsider an instructional decision after feedback", parent: D07 }
+
+goals:                                   # Intermediate level of the catalogue
+  - { id: G-justify,    name: "Justify an instructional decision that combines an AI suggestion with contextual evidence",
+      competence: D07.justify,    targetLevel: 0.7, bloomLevel: EVALUATE }
+  - { id: G-reconsider, name: "Reconsider the decision after feedback",
+      competence: D07.reconsider, targetLevel: 0.7, bloomLevel: EVALUATE }
+
+strategies:
+  - id: authentic-experience-cycle
+    name: "A cycle of authentic experiences (S4)"
+    documentation: >-
+      Repeated realistic episodes with feedback turn a one-off judgement into a developing skill.
+  - id: ai-assisted-microteaching
+    name: "AI-assisted microteaching (SC18)"
+    documentation: >-
+      Trainees teach short segments to peers acting as pupils, using an AI tool live. At a
+      planned decision point the AI suggestion must be weighed against what the trainee can
+      see, and the reasoning is made explicit. Some suggestions are sound, so overriding the AI
+      is not the expected answer.
+  - id: ai-lesson-refinement
+    name: "AI-integrated lesson refinement (SC21)"
+    documentation: >-
+      After feedback, trainees refine the lesson segment with the AI tool before re-teaching it
+      with a new decision point.
+
+artifactTypes:
+  - id: SegmentPlan
+    documentation: >-
+      A trainee's plan of a 10-minute segment: topic, pupils' level, where regrouping or
+      differentiated questions might be needed.
+  - id: DecisionPoint
+    documentation: >-
+      The tutor's plan of the decision point in one trainee's segment, with the pupil role
+      cards that create the classroom evidence.
+    attributes:
+      - { name: trainee,         type: Human }  # set by the output, not typed in (plan-decision-points)
+      - { name: session,         type: Int }
+      - { name: suggestionSound, type: Bool }   # sound, or in conflict with the visible evidence
+  - id: DecisionLog
+    documentation: >-
+      The AI suggestion, the classroom evidence seen, the decision and why; a revised log
+      after feedback says whether the decision was kept or changed, and why.
+    attributes:
+      - { name: decision, type: String }        # ACCEPT / ADAPT / REJECT
+      - { name: session,  type: Int }
+      - { name: revised,  type: Bool }          # written after feedback
+
+stateSchema:
+  learnerAttributes:
+    - { name: careerChanger, type: Bool,    provided: true, default: false }  # from enrolment
+    - { name: aiExperience,  type: "String?", provided: true }                  # NONE / SOME / REGULAR
+    - { name: segmentPlan,   type: "SegmentPlan?", default: null }   # current plan of the 10-minute segment
+    - { name: lastDecision,  type: "String?",      default: null }   # ACCEPT / ADAPT / REJECT at the last decision point
+    - { name: decisionLog,   type: "DecisionLog?", default: null }   # current decision log (revised after feedback)
+  contextAttributes:
+    - { name: session,        type: Int,                default: 0 }    # workshop session number (1..3)
+    - { name: decisionPoints, type: Set<DecisionPoint>, default: [] }   # the tutor's plans, all sessions
+    - { name: decisionLogs,   type: Set<DecisionLog>,   default: [] }   # every log and revision, all sessions
+
+resources:
+  - id: ai-classroom-assistant
+    name: "AI classroom assistant (grouping pupils, questions at different levels)"
+    type: TOOL
+    uri: "https://example.org/scn03/ai-classroom-assistant"
+    covers: [G-justify]
+    documentation: >-
+      Used live by the trainee during the segment. It is the object of the decision, not a
+      process agent.
+  - { id: decision-log-template, name: "Decision log template (suggestion, evidence seen, accept/adapt/reject, why)",
+      type: DOCUMENT, uri: "https://example.org/scn03/decision-log-template.pdf",
+      covers: [G-justify, G-reconsider] }
+  - { id: pupil-role-cards, name: "Pupil role cards for peers (behaviour that creates classroom evidence)",
+      type: DOCUMENT, uri: "https://example.org/scn03/pupil-role-cards.pdf",
+      covers: [G-justify], modality: IN_PERSON }
+  - { id: suggestion-cards, name: "Pre-generated AI suggestion cards (backup if the live tool fails)",
+      type: DOCUMENT, uri: "https://example.org/scn03/suggestion-cards.pdf",
+      covers: [G-justify], modality: IN_PERSON }
+  - { id: feedback-guide, name: "Peer and tutor feedback guide",
+      type: DOCUMENT, uri: "https://example.org/scn03/feedback-guide.pdf",
+      covers: [G-justify, G-reconsider] }
+
+processes:
+  # =======================================================================================
+  # Root: the whole course, three sessions one week apart.
+  # =======================================================================================
+  - process: ai-microteaching-course
+    name: "AI-assisted microteaching course (three sessions)"
+    interface:
+      people:
+        TRAINER: { min: 1, max: 1 }      # teacher educator / microteaching tutor
+        LEARNER: { min: 3, max: 8 }      # one microteaching group of trainee teachers
+      goals: [G-justify, G-reconsider]
+      strategies: [authentic-experience-cycle, ai-assisted-microteaching, ai-lesson-refinement]
+    sequence:
+      - activity: session-1
+        calls: first-session
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+
+      - timer: week-1
+        after: 7d
+
+      - activity: session-2
+        calls: reteach-session
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+
+      - timer: week-2
+        after: 7d
+
+      - activity: session-3
+        calls: reteach-session
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+
+      - activity: closing-reflection     # at the end of session 3
+        type: DISCUSSION
+        documentation: >-
+          Trainees compare their decision logs across the three sessions: when they accepted,
+          adapted or rejected the AI, which evidence made the difference, and how they changed
+          their minds after feedback. The group discusses what this means for real classes,
+          where decisions affect pupils.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+        duration: { expected: 30min }
+        uses: "context.decisionLogs"     # every log and revision of the three sessions
+        resources: [decision-log-template]
+        contributes: [G-reconsider]
+
+  # =======================================================================================
+  # Session 1: introduce the decision point, plan a first segment, first microteaching cycle.
+  # =======================================================================================
+  - process: first-session
+    name: "Session 1: first microteaching cycle"
+    interface:
+      people:
+        TRAINER: { min: 1, max: 1 }
+        LEARNER: { min: 3, max: 8 }
+      goals: [G-justify, G-reconsider]
+      strategies: [ai-assisted-microteaching]
+    sequence:
+      - activity: introduce-decision-points
+        type: LECTURE
+        documentation: >-
+          The tutor introduces the decision point, the accept / adapt / reject options and the
+          decision log, with one sound and one conflicting AI suggestion as examples, and
+          explains that overriding the AI is not the expected answer.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+        duration: { expected: 20min }
+        resources: [ai-classroom-assistant, decision-log-template]
+        contributes: [G-justify]
+
+      - activity: plan-first-segment
+        type: EXERCISE
+        documentation: >-
+          Each trainee plans a 10-minute segment (topic, pupils' level, where regrouping or
+          differentiated questions might be needed) and tries the AI tool on it.
+        modality: IN_PERSON
+        forEach: "people(LEARNER)"
+        performers: { LEARNER: "learner" }
+        duration: { expected: 30min }
+        resources: [ai-classroom-assistant]
+        outputs: [ { name: plan, type: SegmentPlan } ]
+        effects:
+          - { target: learner.segmentPlan, value: "$output.plan" }
+
+      - activity: microteaching-1
+        calls: microteaching-cycle
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+
+  # =======================================================================================
+  # Sessions 2 and 3: refine the segment, then re-teach with a new decision point.
+  # =======================================================================================
+  - process: reteach-session
+    name: "Sessions 2 and 3: refine and re-teach"
+    interface:
+      people:
+        TRAINER: { min: 1, max: 1 }
+        LEARNER: { min: 3, max: 8 }
+      goals: [G-justify, G-reconsider]
+      strategies: [ai-lesson-refinement, ai-assisted-microteaching]
+    sequence:
+      - activity: refine-segment
+        type: EXERCISE
+        documentation: >-
+          Starting from the reconsidered decision log of the previous session, each trainee
+          refines the segment with the AI tool for a new decision point.
+        modality: IN_PERSON
+        forEach: "people(LEARNER)"
+        performers: { LEARNER: "learner" }
+        duration: { expected: 25min }
+        uses: "learner.decisionLog"
+        resources: [ai-classroom-assistant, decision-log-template]
+        contributes: [G-reconsider]
+        outputs: [ { name: revisedPlan, type: SegmentPlan } ]
+        effects:
+          - { target: learner.segmentPlan, value: "$output.revisedPlan" }
+
+      - activity: microteaching-n
+        calls: microteaching-cycle
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+
+  # =======================================================================================
+  # One microteaching cycle: the tutor plans the decision points, every trainee takes a turn
+  # (segment, log, feedback), then everyone reconsiders their decision.
+  # =======================================================================================
+  - process: microteaching-cycle
+    name: "Microteaching cycle with a planned AI decision point"
+    interface:
+      people:
+        TRAINER: { min: 1, max: 1 }
+        LEARNER: { min: 3, max: 8 }
+      goals: [G-justify, G-reconsider]
+      strategies: [ai-assisted-microteaching]
+    sequence:
+      # 0. Update step: count the sessions.
+      - activity: next-session
+        effects:
+          - { target: context.session, value: "context.session + 1" }
+
+      # 1. The tutor plans a decision point for each trainee's segment, one trainee after the
+      #    other (forEach block, §3.6). A trainee with no plan yet first plans the segment with
+      #    the tutor. The draft-2 model checked the plan in teach-segment; the decision point
+      #    needs it first.
+      - forEach: "people(LEARNER)"       # learner = the trainee planned for
+        concurrency: SEQUENTIAL          # one tutor: trainees in turn, planning included
+        sequence:
+          - decision:
+              - if: "learner.segmentPlan == null"
+                then:
+                  - activity: plan-with-tutor
+                    type: FEEDBACK
+                    modality: IN_PERSON
+                    performers: { TRAINER: "people(TRAINER)", LEARNER: "learner" }
+                    duration: { expected: 10min }
+                    resources: [ai-classroom-assistant]
+                    outputs: [ { name: plan, type: SegmentPlan } ]
+                    effects:
+                      - { target: learner.segmentPlan, value: "$output.plan" }
+
+          - activity: prepare-decision-points
+            type: STUDY
+            documentation: >-
+              For each trainee's segment the tutor plans a decision point and whether the AI
+              suggestion there will be sound or will conflict with what the trainee can see, and
+              hands out pupil role cards that create that evidence. The tutor takes the trainee's
+              AI experience and background (aiExperience, careerChanger) into account. Each
+              session uses new decision points, and every trainee meets sound suggestions over
+              the three sessions.
+            modality: IN_PERSON
+            performers: { TRAINER: "people(TRAINER)" }   # learner is not a performer here
+            duration: { expected: 2min }
+            uses: "learner.segmentPlan"
+            resources: [ai-classroom-assistant, pupil-role-cards]
+            outputs:
+              - { name: point, type: DecisionPoint,
+                  set: { trainee: "learner", session: "context.session" } }   # the tutor fills in the rest
+            effects:
+              - { target: context.decisionPoints, append: "$output.point" }
+
+      # 2. Each trainee takes a turn: detailed in `teaching-segment`, where the trainee is the
+      #    TRAINER, the other trainees are the LEARNERs (pupils) and the tutor is the OBSERVER.
+      - activity: teach-segment
+        calls: teaching-segment
+        documentation: >-
+          One turn per trainee: the 10-minute segment with the decision point, the decision log,
+          peer and tutor feedback. The decision, the log and the tutor's score come back as the
+          outputs of teaching-segment.
+        modality: IN_PERSON
+        forEach: "people(LEARNER)"       # learner = the trainee, who plays TRAINER
+        concurrency: SEQUENTIAL          # trainees teach in turn; the others are pupils
+        performers:
+          TRAINER:  "learner"                                      # the trainee teaches
+          LEARNER:  "filter(p in people(LEARNER) : p != learner)"  # the peers act as pupils
+          OBSERVER: "people(TRAINER)"                              # the tutor observes
+        input: { plan: "learner.segmentPlan" }                     # the trainee's plan
+        duration: { expected: 30min }
+        contributes: [G-justify]
+        effects:
+          - { target: learner.lastDecision, value:  "$output.decision" }
+          - { target: learner.decisionLog,  value:  "$output.log" }
+          - { target: context.decisionLogs, append: "$output.log" }
+          - { target: "learner.mastery[@D07.justify]",
+              value: "max(learner.mastery[@D07.justify], $output.justificationScore)" }
+
+      # 3. Reconsider the decision after feedback.
+      - activity: reconsider-decision
+        type: EXERCISE
+        documentation: >-
+          The trainee revisits the decision in the light of the peer and tutor feedback: keep
+          or change it, and why, written into a revised decision log.
+        modality: IN_PERSON
+        forEach: "people(LEARNER)"
+        performers: { LEARNER: "learner" }
+        duration: { expected: 10min }
+        # The feedback given in the turn is oral, so only the log is listed. Written feedback
+        # notes would be added with a set literal: "[learner.decisionLog, learner.feedbackNotes]".
+        uses: "learner.decisionLog"
+        resources: [decision-log-template]
+        contributes: [G-reconsider]
+        outputs: [ { name: revisedLog, type: DecisionLog, set: { session: "context.session" } } ]
+        effects:
+          - { target: learner.decisionLog,  value:  "$output.revisedLog" }
+          - { target: context.decisionLogs, append: "$output.revisedLog" }
+
+      # 4. The tutor measures the reconsideration.
+      - activity: review-reconsideration
+        type: FEEDBACK
+        documentation: >-
+          The tutor reads the revised log and scores the reconsideration (0..1): whether the
+          feedback was taken into account and the change, or the decision to keep the original
+          choice, is justified.
+        modality: IN_PERSON
+        forEach: "people(LEARNER)"
+        concurrency: SEQUENTIAL          # one tutor, one trainee at a time
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "learner" }
+        duration: { expected: 5min }
+        uses: "learner.decisionLog"
+        resources: [decision-log-template, feedback-guide]
+        outputs: [ { name: reconsiderScore, type: Real } ]
+        effects:
+          - { target: "learner.mastery[@D07.reconsider]",
+              value: "max(learner.mastery[@D07.reconsider], $output.reconsiderScore)" }
+
+  # =======================================================================================
+  # One trainee's turn. Its people come from teach-segment's performers:
+  # people(TRAINER) = the trainee who teaches, people(LEARNER) = the peers as pupils,
+  # people(OBSERVER) = the tutor. `learner` is not available here (§4.4, open decision 15).
+  # =======================================================================================
+  - process: teaching-segment
+    name: "10-minute segment with an AI decision point, decision log and feedback"
+    interface:
+      people:
+        TRAINER:  { min: 1, max: 1 }     # the trainee teaching
+        LEARNER:  { min: 2, max: 7 }     # the other trainees, acting as pupils
+        OBSERVER: { min: 1, max: 1 }     # the microteaching tutor
+      goals: [G-justify]
+      strategies: [ai-assisted-microteaching]
+      inputs:
+        - { name: plan,               type: "SegmentPlan?", default: null }   # the teaching trainee's plan
+      outputs:
+        - { name: decision,           type: "String?",      default: null }   # ACCEPT / ADAPT / REJECT
+        - { name: log,                type: "DecisionLog?", default: null }
+        - { name: justificationScore, type: Real,         default: 0.0 }    # 0 leaves mastery unchanged
+    sequence:
+      # The live segment is capped at 15 minutes as a whole (§3.9: `duration.max` on a
+      # `calls` activity bounds the whole call).
+      - activity: run-segment
+        calls: live-segment
+        documentation: >-
+          The segment itself: opening, the AI decision point, and carrying out the decision.
+          The tutor stops it after 15 minutes.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)", OBSERVER: "people(OBSERVER)" }
+        input: { plan: "process.plan" }
+        duration: { expected: 10min, max: 15min }
+        effects:
+          - { target: process.decision, value: "$output.decision" }
+        # The tutor stops the segment: live-segment is cancelled wherever it is, its outputs
+        # (the decision taken so far, or null) are returned and stored, and the flow goes on
+        # with write-decision-log. Draft 3 needed `then: write-decision-log` for this.
+        onTimeout: {}
+
+      # Making the reasoning explicit: the trainee (TRAINER of this process) is the learner.
+      - activity: write-decision-log
+        type: EXERCISE
+        documentation: >-
+          The trainee records the AI suggestion, the classroom evidence they saw, their
+          decision (accept / adapt / reject) and why.
+        modality: IN_PERSON
+        performers: { LEARNER: "people(TRAINER)" }
+        duration: { expected: 10min }
+        resources: [decision-log-template]
+        contributes: [G-justify]
+        outputs: [ { name: log, type: DecisionLog, set: { session: "context.session" } } ]
+        effects:
+          - { target: process.log, value: "$output.log" }
+
+      # Peer feedback: the peers who acted as pupils say what they showed and noticed.
+      - activity: peer-feedback
+        type: FEEDBACK
+        documentation: >-
+          The peers who acted as pupils say what evidence was visible at the decision point and
+          whether the decision log takes it into account.
+        modality: IN_PERSON
+        performers:
+          TRAINER:  "people(LEARNER)"    # the peers give the feedback
+          LEARNER:  "people(TRAINER)"    # the trainee receives it
+          OBSERVER: "people(OBSERVER)"   # the tutor listens
+        duration: { expected: 5min }
+        uses: "process.log"
+        resources: [feedback-guide, decision-log-template]
+        contributes: [G-reconsider]
+
+      # Tutor feedback: measures the justification.
+      - activity: tutor-feedback
+        type: FEEDBACK
+        documentation: >-
+          The tutor discusses the decision and scores the justification (0..1): how the AI
+          suggestion and the classroom evidence were weighed, not which option was chosen (the
+          tutor knows whether the suggestion was sound).
+        modality: IN_PERSON
+        performers: { TRAINER: "people(OBSERVER)", LEARNER: "people(TRAINER)" }
+        duration: { expected: 5min }
+        uses: "filter(d in context.decisionPoints : d.trainee in people(TRAINER) and d.session == context.session)"
+        resources: [feedback-guide, decision-log-template]
+        outputs: [ { name: justificationScore, type: Real } ]
+        effects:
+          - { target: process.justificationScore, value: "$output.justificationScore" }
+
+  # =======================================================================================
+  # The live part of a trainee's segment, capped as a whole by run-segment. Same people as
+  # teaching-segment.
+  # =======================================================================================
+  - process: live-segment
+    name: "The segment: open, decide with AI, carry out the decision"
+    interface:
+      people:
+        TRAINER:  { min: 1, max: 1 }     # the trainee teaching
+        LEARNER:  { min: 2, max: 7 }     # the other trainees, acting as pupils
+        OBSERVER: { min: 1, max: 1 }     # the microteaching tutor
+      goals: [G-justify]
+      strategies: [ai-assisted-microteaching]
+      inputs:
+        - { name: plan,     type: "SegmentPlan?", default: null }
+      outputs:
+        - { name: decision, type: "String?",      default: null }   # ACCEPT / ADAPT / REJECT
+    sequence:
+      - activity: open-segment
+        type: LECTURE
+        documentation: >-
+          The trainee starts the segment. The pupils follow their role cards, which create the
+          classroom evidence (e.g. a group finishing early, a pupil stuck on the basics).
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)", OBSERVER: "people(OBSERVER)" }
+        duration: { expected: 4min }
+        uses: "process.plan"
+        resources: [pupil-role-cards]
+
+      - activity: decision-point
+        type: EXERCISE
+        documentation: >-
+          The trainee asks the AI tool (how to regroup pupils, or a question at a different
+          level), compares the suggestion with what they see in the room, and accepts, adapts
+          or rejects it. The pupils keep playing their roles; the tutor watches.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)", OBSERVER: "people(OBSERVER)" }
+        # GAP (G6, still open): the live tool misbehaving cannot raise `onError`: §3.9 fires it
+        # only for tool calls (agents, `invokes`), expression errors and failed `ensure`s, and
+        # a TOOL resource used by people is none of these. Needed: a way for performers to end
+        # an instance as failed (e.g. error code REPORTED, running onError). Workaround: a
+        # short `duration.max` with an empty `onTimeout`; a timed-out instance hands in no
+        # decision, the effect reading it is skipped (§3.9), `process.decision` stays null,
+        # and the `decision` block below switches to the backup card. The trainee may also
+        # end the decision point without a decision when the tool fails, but §3.9 does not say
+        # whether an instance can complete normally with a required output not handed in.
+        duration: { expected: 2min, max: 3min }
+        resources: [ai-classroom-assistant, pupil-role-cards]
+        outputs: [ { name: decision, type: String } ]   # ACCEPT / ADAPT / REJECT
+        effects:
+          - { target: process.decision, value: "$output.decision" }
+        onTimeout: {}                    # no `then`: continue with the decision block below
+
+      # Only if no decision was taken with the live tool (it misbehaved or stalled). In draft 3
+      # this activity was onTimeout's `do`, reachable only through the timeout, and
+      # it ran even when a decision had already been handed in before time ran out.
+      # A decision block needs no `learner` here: live-segment runs for one trainee.
+      # GAP (notation): `then` means two things in this process: a handler's `then` names one
+      # node to jump to, a decision branch's `then` is a list of nodes to run (§3.9 notes it).
+      # A one-node branch and a handler jump look almost alike. Workaround: none needed, the
+      # value's shape (id vs list) tells them apart. Proposal: rename the branch key (e.g.
+      # `do:` or `run:`), or the handler key (e.g. `resume:`).
+      - decision:
+          - if: "process.decision == null"
+            then:
+              - activity: decide-with-suggestion-card
+                type: EXERCISE
+                documentation: >-
+                  The trainee takes the pre-generated suggestion card for this decision point
+                  instead of the live tool, and accepts, adapts or rejects it.
+                modality: IN_PERSON
+                performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)", OBSERVER: "people(OBSERVER)" }
+                duration: { expected: 2min }
+                resources: [suggestion-cards, pupil-role-cards]
+                outputs: [ { name: decision, type: String } ]
+                effects:
+                  - { target: process.decision, value: "$output.decision" }
+
+      - activity: finish-segment
+        type: LECTURE
+        documentation: >-
+          The trainee carries out the decision (regroups pupils, asks the adapted question or
+          keeps the original plan) and closes the segment.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)", OBSERVER: "people(OBSERVER)" }
+        duration: { expected: 4min }
+        resources: [pupil-role-cards]

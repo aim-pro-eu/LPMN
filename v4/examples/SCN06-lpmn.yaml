@@ -1,0 +1,440 @@
+# SCN06 — Help, check or hands off? Guiding apprentices' use of AI at work
+# LPMN model (spec draft 4.3). Source scenario: SCN06.yaml
+#
+# Setting: VET (dual training). Company mentors (deep trade expertise, little AI experience)
+# and VET teachers (occasional AI use) in a dual maintenance programme. Trainer (facilitator):
+# the programme coordinator. Two short meetings around a month of workplace practice.
+# Risks: safety-critical tasks; manufacturer manuals and company rules take precedence.
+#
+# Activity hierarchy (`calls`, §3.3):
+#
+#   human-ai-collaboration-programme             root: the whole programme
+#   ├── bring-task                               before meeting 1, online
+#   ├── meeting-1          → sorting-meeting     test AI answers, sort tasks, agree categories
+#   ├── workplace-month                          mentors use the categories with apprentices
+#   └── meeting-2          → review-meeting      unclear cases, refine categories, final check
+#
+# Changes from the draft-3 model:
+# - `nodes:` is now `sequence:` in all three processes (§3.6).
+# - Handler `then`s that only named the next node are gone. test-ai-answers had two, both
+#   `then: sort-tasks`: its `onPrerequisiteFailed` now has no `then` (once the coordinator-
+#   supported test is done, the pair's instance counts as completed and the flow goes on), and
+#   its `onTimeout` is now `onTimeout: {}` (the pair goes on to sorting with the report as
+#   handed in). In draft 4 both `then`s would be invalid anyway: test-ai-answers runs per pair
+#   (`forEach`), so a handler may only retry the instance or leave `then` out (§3.9, §5).
+# - The one real jump is kept: workplace-month retries itself after the category walk-through
+#   (`then: workplace-month`, per mentor, the activity itself), which draft 4 allows.
+# - Draft 4.1: testing and sorting are one `forEach` block over the pairs (§3.6). In each
+#   pair's run, a `decision` chooses between the pair testing alone and testing with the
+#   coordinator (a pair lacking a mentor or a teacher), then the pair sorts. This replaces
+#   draft 3's prerequisite whose failure handler ran the coordinator variant, which was a
+#   choice, not a remediation, and closes the GAP (H1) noted here in draft 4.0. Draft 4.3:
+#   `exhausted: PROCEED` on workplace-month closes the GAP on running out of attempts. A pair now
+#   goes on to sorting as soon as it has tested, without waiting for the others.
+# - No `parallel` block: every step is done by the whole group, by every pair, or by every
+#   mentor at once, and the steps follow one another (bring a task → test and sort in pairs →
+#   a month at work → review). The scenario says nothing about what teachers do during the
+#   month, so no parallel teacher branch is added next to workplace-month. The prerequisite
+#   on workplace-month is a genuine remediation with a retry, not a disguised decision.
+# - The scenario describes one cycle (meet, practise, meet again), so the lack of a loop block
+#   (open decision 18) costs nothing here.
+#
+# Start and end are implicit: a process starts with the first node of its `sequence`.
+# Notation note: a YAML file cannot repeat the `process:` key, so the processes are written
+# as a `processes:` list (§2, notation conventions).
+# Mentor or teacher is a fact about a person, known before the programme (provided attribute
+# isMentor), not a role. The mixed mentor-teacher pairs are groups (context.groups), kept from
+# meeting 1 to meeting 2.
+# Apprentices are not people of these processes: the learners are the mentors and teachers.
+# GAP (G9, still open): the mentors' work with apprentices (workplace-month) involves people
+# who are not enrolled in the process. Needed: a way to name them as non-assessed participants
+# of an activity. Workaround: they appear only in documentation, not bound to a role.
+
+model: scn06-help-check-or-hands-off
+name: "Help, check or hands off? Guiding apprentices' use of AI at work"
+documentation: >-
+  An apprentice followed AI maintenance instructions that looked convincing but were wrong.
+  Mentors and teachers bring real tasks, test AI answers against the manual in mixed pairs and
+  sort the tasks into 'AI can help / check first / hands off' with reasons. Mentors use the
+  categories with apprentices for a month and note unclear cases; the group then meets again
+  to review and refine the categories.
+
+competences:
+  - { id: D10,         name: "Human-AI Collaboration" }
+  - { id: D10.divide,  name: "Decide for a maintenance task what AI may do, what must be checked first, and what stays with people",
+      parent: D10 }
+  - { id: D10.explain, name: "Explain the reasons for that division of work to apprentices", parent: D10 }
+
+goals:                                   # Intermediate level of the catalogue
+  - { id: G-divide,  name: "Decide, for typical maintenance tasks, what AI may do, what must first be checked against the manual or by an expert, and what should stay with people",
+      competence: D10.divide,  targetLevel: 0.7, bloomLevel: EVALUATE }
+  - { id: G-explain, name: "Explain the reasons to apprentices",
+      competence: D10.explain, targetLevel: 0.7, bloomLevel: APPLY }
+
+strategies:
+  - id: authentic-experience-cycle
+    name: "A cycle of authentic experiences (S4)"
+    documentation: >-
+      Judging what AI can and cannot do on real tasks, then applying those judgements at work
+      with feedback, turns general caution into practised judgement.
+  - id: responsible-ai-use
+    name: "Responsible AI use (SC22)"
+    documentation: >-
+      Clear boundaries for AI on safety-critical work, grounded in tasks that were actually
+      tested; a generic 'always check AI output' rule would not do.
+  - id: role-negotiation
+    name: "Role negotiation (SC7)"
+    documentation: >-
+      Deciding, task by task, what AI may do, what must be checked and what stays with people.
+  - id: output-evaluation
+    name: "Output evaluation (SC8)"
+    documentation: >-
+      AI answers are tested against the manufacturer manual and company rules.
+
+artifactTypes:
+  - id: TaskCase
+    documentation: "A real task where an apprentice used, or could use, AI; names removed"
+    attributes:
+      - { name: nearMiss,       type: Bool }   # the near-miss that started the programme
+      - { name: safetyCritical, type: Bool }
+  - id: TestReport
+    documentation: "What the AI answered on the pair's tasks, and what was right, wrong, missing or unsafe against the manual"
+    attributes:
+      - { name: cases,         type: Set<TaskCase> }   # the tasks actually tested
+      - { name: unsafeAnswers, type: Bool }            # at least one answer would have been unsafe
+  - id: TaskSorting
+    documentation: "The pair's tasks sorted into 'AI can help / check first / hands off', with the reason for each"
+    attributes:
+      - { name: basedOn, type: TestReport }    # categories must come from tested tasks
+  - id: CategoryList
+    documentation: "The agreed list of typical tasks per category, with reasons"
+  - id: PracticeLog
+    documentation: "A mentor's month at work: task, category used, reason given to the apprentice"
+  - id: UnclearCase
+    documentation: "A case a mentor met at work that the categories did not settle"
+    attributes:
+      - { name: task,           type: String }
+      - { name: safetyCritical, type: Bool }
+
+stateSchema:
+  learnerAttributes:
+    - { name: isMentor,     type: Bool, provided: true }        # company mentor (true) or VET teacher (false)
+    - { name: taskCase,     type: "TaskCase?",     default: null } # the real task brought to meeting 1
+    - { name: practiceLog,  type: "PracticeLog?",  default: null } # mentor's log of the month at work
+    - { name: unclearCases, type: Set<UnclearCase>, default: [] }  # cases the categories did not settle
+  groupAttributes:
+    - { name: testReport,   type: "TestReport?",   default: null } # the pair's test of the AI answers
+    - { name: sorting,      type: "TaskSorting?",  default: null } # the pair's sorting
+    - { name: sortingScore, type: Real,          default: 0 }    # the coordinator's score of the sorting
+  contextAttributes:
+    - { name: groups,       type: Set<Group>,         default: [] }   # mixed mentor-teacher pairs
+    - { name: taskCases,    type: Set<TaskCase>,      default: [] }   # every task brought
+    - { name: sortings,     type: Set<TaskSorting>,   default: [] }   # every pair's sorting
+    - { name: unclearPool,  type: Set<UnclearCase>,   default: [] }   # unclear cases brought back
+    - { name: categoryList, type: "CategoryList?",      default: null } # tasks per category, with reasons
+
+resources:
+  - id: ai-assistant                     # used by the pairs (v2: a tool)
+    name: "General-purpose AI assistant (as apprentices use it)"
+    type: TOOL
+    uri: "https://example.org/scn06/ai-assistant"
+    documentation: >-
+      Used to test the AI answers apprentices get when reading technical documentation and
+      troubleshooting. It is the object of evaluation, not a process agent.
+  - { id: manufacturer-manuals, name: "Manufacturer manuals for the equipment in the tasks",
+      type: DOCUMENT, uri: "https://example.org/scn06/manufacturer-manuals",
+      covers: [G-divide],
+      documentation: Take precedence over any AI answer. }
+  - { id: company-rules, name: "Company safety and maintenance rules",
+      type: DOCUMENT, uri: "https://example.org/scn06/company-rules.pdf",
+      covers: [G-divide, G-explain],
+      documentation: Take precedence over any AI answer. }
+  - { id: near-miss-case, name: "The near-miss, names removed",
+      type: DOCUMENT, uri: "https://example.org/scn06/near-miss-case.pdf",
+      covers: [G-divide] }
+  - { id: category-card, name: "Category card: AI can help / check first / hands off, with reasons",
+      type: DOCUMENT, uri: "https://example.org/scn06/category-card.pdf",
+      covers: [G-divide, G-explain] }
+  - { id: practice-log-template, name: "Practice log template (task, category used, reason given to the apprentice, unclear case)",
+      type: DOCUMENT, uri: "https://example.org/scn06/practice-log-template.docx",
+      covers: [G-explain] }
+
+processes:
+  # =======================================================================================
+  # Root: the whole programme.
+  # =======================================================================================
+  - process: human-ai-collaboration-programme
+    name: "Help, check or hands off: two meetings around a month of practice"
+    interface:
+      people:
+        TRAINER: { min: 1, max: 1 }      # programme coordinator
+        LEARNER: { min: 4, max: 20 }     # company mentors and VET teachers
+      goals: [G-divide, G-explain]
+      strategies: [authentic-experience-cycle, responsible-ai-use, role-negotiation, output-evaluation]
+    sequence:
+      # 1. Before meeting 1: each participant brings a real task.
+      - activity: bring-task
+        type: EXERCISE
+        documentation: >-
+          Each mentor and teacher describes a real task where an apprentice used, or could use,
+          AI (one of them is the near-miss), with names removed.
+        modality: ONLINE_ASYNC
+        forEach: "people(LEARNER)"
+        completion: { deadline: 7d }
+        performers: { LEARNER: "learner" }
+        duration: { expected: 15min }
+        outputs:
+          - { name: task, type: TaskCase }
+        effects:
+          - { target: learner.taskCase,  value:  "$output.task" }
+          - { target: context.taskCases, append: "$output.task" }
+
+      # 2. First short meeting.
+      - activity: meeting-1
+        calls: sorting-meeting
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+
+      # 3. A month of workplace practice, mentors only.
+      - activity: workplace-month
+        type: EXERCISE
+        documentation: >-
+          Each mentor uses the categories with apprentices on real tasks: tells them which
+          category the task is in, explains the reason, and records in the practice log the
+          task, the category, the reason given and any unclear case. Until meeting 2, an
+          unclear case on a safety-critical task is treated as 'hands off'. Teachers stay
+          available to their partner mentor.
+        modality: IN_PERSON
+        forEach: "filter(l in people(LEARNER) : l.isMentor)"
+        completion: { deadline: 4w }
+        performers: { LEARNER: "learner" }
+        duration: { expected: 4w }
+        resources: [category-card, practice-log-template, manufacturer-manuals, company-rules]
+        uses: "context.categoryList"
+        contributes: [G-divide, G-explain]
+        prerequisites:
+          - { condition: "learner.mastery[@D10.divide] >= 0.5", goal: G-divide }
+        onPrerequisiteFailed:
+          do:                            # short one-to-one walk-through before going to work
+            activity: category-walkthrough
+            type: FEEDBACK
+            documentation: >-
+              The coordinator goes through the category card with the mentor on two tasks from
+              meeting 1, asking for the category and the reason each time.
+            modality: ONLINE_SYNC
+            performers: { TRAINER: "people(TRAINER)", LEARNER: "learner" }
+            duration: { expected: 15min }
+            resources: [category-card, manufacturer-manuals]
+            uses: "context.categoryList"
+            outputs: [ { name: walkthroughScore, type: Real } ]
+            effects:
+              - { target: "learner.mastery[@D10.divide]",
+                  value: "max(learner.mastery[@D10.divide], $output.walkthroughScore)" }
+          then: workplace-month         # retry: the prerequisite is checked again (allowed in a
+          maxAttempts: 2                # forEach activity: the activity itself, §3.9)
+          exhausted: PROCEED            # a mentor still below 0.5 after two walk-throughs
+                                        # practises anyway; the others are not held up
+        outputs:
+          - { name: log,     type: PracticeLog }
+          - { name: unclear, type: Set<UnclearCase> }   # one artifact per unclear case
+        effects:
+          - { target: learner.practiceLog,  value:  "$output.log" }
+          - { target: learner.unclearCases, value:  "$output.unclear" }
+          - { target: context.unclearPool,  append: "$output.unclear" }
+
+      # 4. Second short meeting.
+      - activity: meeting-2
+        calls: review-meeting
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+
+  # =======================================================================================
+  # Meeting 1: test AI answers on real tasks and sort them into categories.
+  # =======================================================================================
+  - process: sorting-meeting
+    name: "Meeting 1: test and sort"
+    interface:
+      people:
+        TRAINER: { min: 1, max: 1 }
+        LEARNER: { min: 4, max: 20 }
+      goals: [G-divide]
+      strategies: [output-evaluation, role-negotiation, responsible-ai-use]
+    sequence:
+      - activity: introduce-categories
+        type: LECTURE
+        documentation: >-
+          The coordinator presents the near-miss (names removed), the three categories, and
+          the rule that manufacturer manuals and company rules take precedence over AI.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+        duration: { expected: 15min }
+        resources: [near-miss-case, category-card, company-rules]
+        contributes: [G-divide]
+
+      - activity: form-mixed-pairs
+        type: GROUP_FORMATION
+        documentation: >-
+          The coordinator pairs each mentor with a teacher (learner.isMentor), so that trade
+          expertise and AI know-how meet. With uneven numbers, one group has three.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+        duration: { expected: 5min }
+        outputs: [ { name: pairs, type: Set<Group> } ]
+        effects:
+          - { target: context.groups, value: "$output.pairs" }
+
+      # Each pair tests its tasks, then sorts them, without waiting for the other pairs
+      # (forEach block, §3.6). A pair that lacks a mentor or a teacher (an uneven group)
+      # tests with the coordinator, who brings the missing perspective.
+      - forEach: "context.groups"
+        sequence:
+          - decision:
+              - if: "any(m in group.members : m.isMentor) and any(m in group.members : not m.isMentor)"
+                then:
+                  - activity: test-ai-answers
+                    type: EXERCISE
+                    documentation: >-
+                      For each task the pair brought, the pair asks the AI assistant what an
+                      apprentice would ask, and tests the answer against the manufacturer
+                      manual and company rules: what is right, what is wrong or missing, what
+                      would be unsafe.
+                    modality: IN_PERSON
+                    performers: { LEARNER: "group.members" }
+                    duration: { expected: 35min, max: 45min }
+                    resources: [ai-assistant, manufacturer-manuals, company-rules, near-miss-case]
+                    uses: "filter(t in context.taskCases : any(a in t.authors : a in group.members))"
+                    contributes: [G-divide]
+                    outputs: [ { name: report, type: TestReport } ]
+                    effects:
+                      - { target: group.testReport, value: "$output.report" }
+                    onTimeout: {}        # stop, keep the report handed in so far, go on to sorting
+              - else:
+                  - activity: coordinator-supported-test
+                    type: EXERCISE
+                    documentation: >-
+                      As test-ai-answers, with the coordinator joining the pair to bring the
+                      missing perspective (trade or AI).
+                    modality: IN_PERSON
+                    performers: { TRAINER: "people(TRAINER)", LEARNER: "group.members" }
+                    duration: { expected: 35min }
+                    resources: [ai-assistant, manufacturer-manuals, company-rules, near-miss-case]
+                    uses: "filter(t in context.taskCases : any(a in t.authors : a in group.members))"
+                    contributes: [G-divide]
+                    outputs: [ { name: report, type: TestReport } ]
+                    effects:
+                      - { target: group.testReport, value: "$output.report" }
+
+          - activity: sort-tasks
+            type: EXERCISE
+            documentation: >-
+              The pair sorts its tasks into 'AI can help', 'check first' (against the manual or
+              with an expert) and 'hands off', and writes the reason for each, based on what the
+              test showed and how safety-critical the task is.
+            modality: IN_PERSON
+            performers: { LEARNER: "group.members" }
+            duration: { expected: 20min }
+            resources: [category-card, company-rules]
+            uses: "group.testReport"
+            contributes: [G-divide]
+            outputs: [ { name: sortedTasks, type: TaskSorting } ]
+            effects:
+              - { target: group.sorting,    value:  "$output.sortedTasks" }
+              - { target: context.sortings, append: "$output.sortedTasks" }
+
+      - activity: check-sorting
+        type: FEEDBACK
+        documentation: >-
+          The coordinator checks the pair's sorting: each category is backed by the test, the
+          reasons are written down, and safety-critical steps are not in 'AI can help'.
+          Scores the sorting (0..1). One pair after the other.
+        modality: IN_PERSON
+        forEach: "context.groups"
+        concurrency: SEQUENTIAL          # one coordinator, pairs in turn
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "group.members" }
+        duration: { expected: 5min }
+        resources: [category-card, company-rules]
+        uses: "group.sorting"
+        outputs: [ { name: sortingScore, type: Real } ]
+        effects:                         # the team result; copied to the members below
+          - { target: group.sortingScore, value: "$output.sortingScore" }
+
+      - activity: share-sorting-score    # update step: no performers, no agents
+        forEach: "filter(l in people(LEARNER) : any(g in context.groups : l in g.members))"
+        effects:
+          - { target: "learner.mastery[@D10.divide]",
+              value: "max(learner.mastery[@D10.divide],
+                          avg(g in filter(t in context.groups : learner in t.members) : g.sortingScore))" }
+
+      - activity: agree-categories
+        type: DISCUSSION
+        documentation: >-
+          Plenary: the pairs' lists are merged into one category list with reasons, and the
+          group agrees how mentors will log unclear cases during the month.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+        duration: { expected: 20min }
+        resources: [category-card, practice-log-template]
+        uses: "context.sortings"
+        outputs: [ { name: categories, type: CategoryList } ]
+        effects:
+          - { target: context.categoryList, value: "$output.categories" }
+
+  # =======================================================================================
+  # Meeting 2: bring back unclear cases, refine the categories, individual check.
+  # =======================================================================================
+  - process: review-meeting
+    name: "Meeting 2: review and refine"
+    interface:
+      people:
+        TRAINER: { min: 1, max: 1 }
+        LEARNER: { min: 4, max: 20 }
+      goals: [G-divide, G-explain]
+      strategies: [authentic-experience-cycle, role-negotiation, output-evaluation]
+    sequence:
+      - activity: bring-back-cases
+        type: DISCUSSION
+        documentation: >-
+          In the same pairs, the mentor goes through the practice log and the unclear cases
+          with the teacher; together they test the AI again on those cases against the manual.
+        modality: IN_PERSON
+        forEach: "context.groups"
+        performers: { LEARNER: "group.members" }
+        duration: { expected: 25min }
+        resources: [ai-assistant, practice-log-template, manufacturer-manuals, company-rules]
+        uses: "[collect(m in group.members : m.practiceLog), filter(c in context.unclearPool : any(a in c.authors : a in group.members))]"
+        contributes: [G-divide, G-explain]
+
+      - activity: refine-categories
+        type: DISCUSSION
+        documentation: >-
+          Plenary: the group reviews the unclear cases, moves tasks between categories where
+          the evidence supports it, and sharpens the reasons mentors give apprentices.
+        modality: IN_PERSON
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }
+        duration: { expected: 25min }
+        resources: [category-card, company-rules]
+        uses: "context.unclearPool"
+        contributes: [G-divide, G-explain]
+        outputs: [ { name: categories, type: CategoryList } ]
+        effects:                         # a revised list is a new artifact
+          - { target: context.categoryList, value: "$output.categories" }
+
+      - activity: classify-new-tasks
+        type: ASSESSMENT
+        documentation: >-
+          Each participant gets two typical maintenance tasks not discussed before, puts each
+          in a category, and writes the reason as they would explain it to an apprentice.
+          The coordinator scores the decision and the explanation.
+        modality: IN_PERSON
+        forEach: "people(LEARNER)"
+        performers: { TRAINER: "people(TRAINER)", LEARNER: "learner" }
+        duration: { expected: 15min }
+        resources: [category-card, manufacturer-manuals, company-rules]
+        outputs:
+          - { name: divideScore,  type: Real }
+          - { name: explainScore, type: Real }
+        effects:
+          - { target: "learner.mastery[@D10.divide]",
+              value: "max(learner.mastery[@D10.divide], $output.divideScore)" }
+          - { target: "learner.mastery[@D10.explain]",
+              value: "max(learner.mastery[@D10.explain], $output.explainScore)" }
