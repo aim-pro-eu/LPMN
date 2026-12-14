@@ -53,6 +53,7 @@ LPMN models learning processes (courses, workshops, exercises, assessments), in 
 - **Pure expressions.** Conditions and bindings never change state. State changes only through effects.
 - **Small marking.** Only what decides *what can happen next* becomes a CPN token. History, details and the content of artifacts are records kept by the engine.
 - **One way to say each thing.** One concept per class and one name per concept. Shorthands exist only in the notation, and each has exactly one expansion into this metamodel.
+- **Jjodel-first.** The metamodel is implemented in [Jjodel](https://www.jjodel.io) as it is written here: every class, attribute and multiplicity has a direct JjScript translation, every name is a legal Jjodel name, and an element's name is its Jjodel instance name (§2.1). The Jjodel artefacts are in [jjodel/](jjodel/).
 
 ### 1.3 Concepts at a glance
 
@@ -89,16 +90,38 @@ Model ── declares ──► Role, Competence, Goal, Strategy, ArtifactType, 
 
 Class listings use a TypeScript-like syntax:
 
-- `T?` optional (0..1), `T[]` ordered list (0..\*), `Set<T>` unordered set, `Map<K, V>` map.
+- `T` required (1..1), `T?` optional (0..1), `T[]` list (0..\*). A comment `≥ 1` or `≥ 2` raises the lower bound.
 - `abstract class` cannot be instantiated; `extends` is inheritance.
-- `Ref<T>` is a reference by id to an element of type `T`, not owned. Any other class-typed attribute is a containment.
-- Primitive types: `Bool`, `Int`, `Real`, `String`, `Duration`, `Timestamp`, `ID`, `URI`, and `DataType` (a type of §11, e.g. `Real`, `Set<ToolCard>`).
+- `Ref<T>` is a reference to an element of type `T`, not owned; the notation writes the element's name. Any other class-typed attribute is a containment.
+- Primitive types: `Bool`, `Int`, `Real`, `String`, `Duration`, `Timestamp`, `URI`, `DataType` (a type of §11, e.g. `Real`, `Set<ToolCard>`), `Expression` (a text in the [expression language](lpmn-expressions.md)) and `StatePath` (a text naming a writable location, §6.5).
 - Enumerations start with `E` and are listed with the class that first uses them.
 - `= v` after an attribute gives its default.
 
-**Mapping to a metamodeling framework (e.g. Ecore).** `T`, `T?` and `T[]` of a primitive or enumeration type become attributes with multiplicity 1, 0..1 and 0..\*; of a class type, containment references. `Set<T>` is an unordered containment. `Ref<T>` is a non-containment reference. `Map<K, V>` is an unordered containment of `<K>To<V>Entry` objects with attributes `key: K` and `value: V`.
+**Names.** In the YAML notation each attribute is written under its own name (`Activity.jumpTo` is the key `jumpTo`). The few exceptions, and the shorthands, are listed in the [notation](lpmn-notation.md#12-keys-and-names).
 
-**Names.** In the YAML notation each attribute is written under its own name (`Activity.jumpTo` is the key `jumpTo`). The few exceptions, and the shorthands, are listed in the [notation](lpmn-notation.md#9-shorthands).
+### 2.1 Jjodel mapping
+
+The classes of this document are a Jjodel metamodel as written; [jjodel/lpmn-metamodel.jjscript](jjodel/lpmn-metamodel.jjscript) is its JjScript transcription and [jjodel/lpmn-metamodel.jjel-rules](jjodel/lpmn-metamodel.jjel-rules) holds the rules of §12 that JjEL can check.
+
+| Here | Jjodel |
+| --- | --- |
+| `class`, `abstract class`, `extends`, `enum` | `create class`, `create abstract class`, `extends`, `create enum` + `create literal` |
+| attribute of a primitive or enumeration type `T`, `T?`, `T[]` | `create attribute … type …` with `[1..1]`, `[0..1]`, `[0..*]` |
+| class-typed attribute `T`, `T?`, `T[]` | `create containment … type …` with the same multiplicities |
+| `Ref<T>`, `Ref<T>?`, `Ref<T>[]` | `create reference … type …` with the same multiplicities |
+| `Bool`, `Int`, `Real` | `boolean`, `int`, `double` |
+| `String`, `Duration`, `Timestamp`, `URI`, `DataType`, `Expression`, `StatePath` | `String`, holding the text as written in the notation |
+| `= v` | the feature's `default` |
+| `Element.name` | the instance name |
+
+The names follow from it:
+
+- **An element's name is its Jjodel instance name.** It is an identifier, unique in the whole model (§12.1). Elements have no other id; references hold the element itself, and the notation and expressions write its name.
+- **No feature uses a name Jjodel reserves**: a JjScript reserved word (`type`, `with`, `default`, …), or a built-in property of a Jjodel instance (`id`, `parent`, `instanceOf`; `name` only as `Element.name`). Hence `activityType`, `dataType`, `resourceType`, `defaultValue`, `defaultBranch`, `parentCompetence` and `Activity.arguments`.
+- **No class or enumeration is named after a Jjodel primitive type** (`String`, `Date`, `Expression`, …): that is why `Expression` and `StatePath` are primitive types here, not classes.
+- `if`, `then`, `else` and `do` are JjEL keywords but valid feature names: JjEL reads them after a dot (`self.if`).
+- There are no maps: a value per key is a list of objects with a reference or a name and a value (`RoleCardinality`, `RoleBinding`, `AttributeValue`).
+- `TRAINER` and `LEARNER` are `Role` elements of every model (§7), so that references to them have a target.
 
 ---
 
@@ -106,23 +129,17 @@ Class listings use a TypeScript-like syntax:
 
 ```typescript
 abstract class Element {
-  id: ID                                  // unique within its scope (§12.1)
-  name: String?                           // human-readable label
+  name: String                            // the element's identity and Jjodel instance name: an identifier, unique in the model (§12.1)
+  title: String?                          // human-readable label
   description: String?                    // free text for readers, reviewers and generators
-}
-
-class Expression {                        // a text in the expression language
-  text: String
-}
-
-class StatePath {                         // a writable location: root, attribute, optional [competence]
-  text: String                            // e.g. learner.lastScore, learner.mastery[@sql.select], course.board
 }
 ```
 
-**Expressions** are pure, terminating and statically typed. Every attribute of type `Expression` states, in its comment, the type its value must have (§11); the validator checks it. The grammar, functions and null rules are in the [expression language](lpmn-expressions.md).
+**Names.** Every element is identified by its name alone: `teachingSegment`, `sql_select`, `PEER_REVIEWER`, `lastScore`. A name is unique in the whole model, whatever the kind of element, so a reference, an `@` in an expression and a Jjodel instance all use the same name.
 
-**State paths** name a location in the state that an effect can write and an agent can be allowed to read or write: a root (`learner`, `group`, `course`, `process`), one attribute, and for `mastery` an optional competence.
+**Expressions** are values of the primitive type `Expression`: texts in the expression language, pure, terminating and statically typed. Every attribute of type `Expression` states, in its comment, the type its value must have (§11); the validator checks it. The grammar, functions and null rules are in the [expression language](lpmn-expressions.md).
+
+**State paths** are values of the primitive type `StatePath`, e.g. `learner.lastScore`, `learner.mastery[@sql_select]`, `course.board`. They name a location in the state that an effect can write and an agent can be allowed to read or write: a root (`learner`, `group`, `course`, `process`), one attribute, and for `mastery` an optional competence.
 
 ---
 
@@ -130,7 +147,7 @@ class StatePath {                         // a writable location: root, attribut
 
 ```typescript
 class Model extends Element {             // root: one file; declares once what its processes share
-  roles: Role[]                           // in addition to the predefined TRAINER and LEARNER
+  roles: Role[]                           // TRAINER, LEARNER and the declared roles
   competences: Competence[]
   goals: Goal[]
   strategies: Strategy[]
@@ -143,7 +160,7 @@ class Model extends Element {             // root: one file; declares once what 
 }
 
 class Process extends Element {
-  roles: Map<Ref<Role>, Cardinality>      // how many people each role needs; a role not listed: 0..*
+  roles: RoleCardinality[]                // how many people each role needs; a role not listed: 0..*
   goals: Ref<Goal>[]                      // goals the process works towards
   strategies: Ref<Strategy>[]             // strategies it implements to reach them
   inputs: Attribute[]                     // data received from the calling activity; read as process.<name>
@@ -151,7 +168,8 @@ class Process extends Element {
   sequence: Sequence                      // the body
 }
 
-class Cardinality {
+class RoleCardinality {
+  role: Ref<Role>                         // distinct within the process
   min: Int = 0
   max: Int?                               // none = unbounded
 }
@@ -178,7 +196,7 @@ class Sequence {
   nodes: FlowNode[]                       // run one after the other, in order
 }
 
-abstract class FlowNode extends Element {}  // id: required for Activity, UpdateStep and Wait; optional for blocks
+abstract class FlowNode extends Element {}  // the notation names a block only if it is a jump target (notation §7.6)
 ```
 
 A **sequence** runs its nodes in order. A node is an activity, an update step, a wait, or a block that contains further sequences, so blocks nest to any depth.
@@ -187,15 +205,15 @@ A **sequence** runs its nodes in order. A node is an activity, an update step, a
 
 ```typescript
 class Activity extends FlowNode {
-  type: EActivityType?                    // what is done; optional with calls or adaptive
+  activityType: EActivityType?            // what is done; optional with calls or adaptive
 
   // How the content is defined: at most one of the three. None = done by its performers and/or agents.
   calls: Ref<Process>?                    // R1: detailed in another process
   adaptive: AdaptationSpec?               // R2: generated at runtime (§10)
   invokes: Ref<Service>?                  // the engine calls a service (§9)
-  with: Map<String, Expression>           // with calls or invokes: one value per input of the process or service
+  arguments: AttributeValue[]             // with calls or invokes: one value per input of the process or service
 
-  performers: Map<Ref<Role>, Expression>  // per role: → Set<Human>, the people who play it
+  performers: RoleBinding[]               // per role, the people who play it
   agents: Ref<AgentProfile>[]             // the agents the activity needs
   modality: EModality?
   duration: Duration?                     // expected duration of an instance (planning)
@@ -211,6 +229,16 @@ class Activity extends FlowNode {
   onError: Handler?                       // a service or expression error, or a failed ensure
 }
 
+class RoleBinding {
+  role: Ref<Role>                         // distinct within the activity
+  people: Expression                      // → Set<Human>
+}
+
+class AttributeValue {                    // a value for a named attribute
+  attribute: Ref<Attribute>               // an input (Activity.arguments) or an artifact type attribute (Output.given)
+  value: Expression                       // → the attribute's type
+}
+
 enum EActivityType { LECTURE, STUDY, EXERCISE, ASSESSMENT, DISCUSSION, FEEDBACK, APPROVAL, GROUP_FORMATION }
 enum EModality     { IN_PERSON, ONLINE_SYNC, ONLINE_ASYNC }
 ```
@@ -221,10 +249,10 @@ An **activity** is a learning step. Whether it is a module of a course or a sing
 | --- | --- | --- |
 | done by performers and/or agents | the activity's `outputs` | lecture, exercise, grading |
 | `calls: <process>` | the called process's outputs | a workshop session detailed in its own process |
-| `adaptive: { ... }` | the activity's `outputs`, returned by the fragment | personalised practice |
+| `adaptive: { ... }` | the activity's `outputs`, or with `fallback` the fallback process's, returned by the fragment | personalised practice |
 | `invokes: <service>` | the service's outputs | export grades to the LMS |
 
-- **Type.** `EActivityType` says what kind of learning step it is. `ASSESSMENT` and `FEEDBACK` are where learners are measured and their state updated; `APPROVAL` is a human check of a decision made by an agent; `GROUP_FORMATION` creates groups.
+- **Type.** `activityType` says what kind of learning step it is. `ASSESSMENT` and `FEEDBACK` are where learners are measured and their state updated; `APPROVAL` is a human check of a decision made by an agent; `GROUP_FORMATION` creates groups.
 - **People and agents.** `performers` binds each role to people. `agents` lists the agent profiles whose agents the activity needs: with performers, the agents assist them; without, the agents do the activity.
 - **Time.** `duration` is the expected time; `timeout` is a limit that stops the instance. For `calls` and `adaptive` both cover the whole called process or fragment.
 - **Goals.** For a plain activity, `goals` documents what it works towards. For an adaptive activity, they are the goals the fragment must work towards and, by default, its stop condition.
@@ -248,12 +276,12 @@ An **update step** computes or copies state, e.g. counting sessions, or giving e
 ### 5.4 Blocks
 
 ```typescript
-abstract class Block extends FlowNode {}  // id optional: needed only as the target of a jump
+abstract class Block extends FlowNode {}
 
 class IfBlock extends Block {
   if: Expression                          // → Bool, evaluated once when the block is reached
-  then: Sequence                          // runs if the condition holds; may be empty
-  else: Sequence                          // runs otherwise; may be empty
+  then: Sequence                          // runs if the condition holds
+  else: Sequence?                         // runs otherwise; may be empty
 }
 
 class ParallelBlock extends Block {
@@ -263,8 +291,8 @@ class ParallelBlock extends Block {
 class ChoiceBlock extends Block {
   branches: Branch[]                      // ≥ 2; the options, offered in order; exactly one runs
   by: Expression                          // → Set<Human>: who may choose; the first choice counts
-  timeout: Duration?                      // with default: how long to wait for a choice
-  default: String?                        // with timeout: the label of the branch taken if nobody chooses
+  timeout: Duration?                      // with defaultBranch: how long to wait for a choice
+  defaultBranch: String?                  // with timeout: the label of the branch taken if nobody chooses
 }
 
 class Branch {
@@ -275,7 +303,7 @@ class Branch {
 class ForEachBlock extends Block {
   forEach: Expression                     // → Set<Human> or Set<Group>: one run of the sequence per element
   concurrency: EConcurrency = PARALLEL
-  orderBy: Expression?                    // only with SEQUENTIAL: ascending order of the runs; none = by id
+  orderBy: Expression?                    // only with SEQUENTIAL: ascending order of the runs; none = by name
   completion: CompletionCondition?        // none = every run
   sequence: Sequence                      // ≥ 1 node; learner or group is the element of the run
 }
@@ -337,7 +365,7 @@ The precise behaviour (what a handled instance keeps, which tokens a jump cancel
 
 ```typescript
 class Competence extends Element {
-  parent: Ref<Competence>?                // hierarchical taxonomy
+  parentCompetence: Ref<Competence>?      // hierarchical taxonomy
 }
 
 class Goal extends Element {
@@ -362,10 +390,13 @@ class StateSchema {
   course: Attribute[]                     // one copy shared by everyone in the root process instance
 }
 
-class Attribute extends Element {         // a named, typed value: state, artifact attribute, input, output
-  type: DataType
+abstract class NamedField extends Element { // a named, typed value
+  dataType: DataType
   optional: Bool = false                  // may be null
-  default: Expression?                    // initial value; for optional attributes, null if none
+  defaultValue: Expression?               // initial value; for optional attributes, null if none
+}
+
+class Attribute extends NamedField {      // state, artifact attribute, process or service input or output
   provided: Bool = false                  // state only: given by the runtime before the process runs, read-only
 }
 ```
@@ -381,9 +412,10 @@ A **provided** attribute holds a fact known before the process runs and not the 
 ### 6.3 Outputs
 
 ```typescript
-class Output extends Attribute {          // an activity output
+class Output extends NamedField {         // an activity output
   authors: Expression?                    // artifact outputs only: → Set<Human>; none = every performer
-  given: Map<String, Expression>          // artifact outputs only: attribute values set by the model
+  given: AttributeValue[]                 // artifact outputs only: attribute values set by the model
+  previous: Expression?                   // artifact outputs only: → the output's artifact type: the artifact it revises
   ensure: Expression?                     // → Bool over $output: checked when the instance completes
 }
 ```
@@ -420,7 +452,7 @@ An **effect** is the only way to change state. `SET` replaces the target's value
 ## 7. Participation
 
 ```typescript
-class Role extends Element {}             // TRAINER and LEARNER are predefined; ids in capitals
+class Role extends Element {}             // TRAINER and LEARNER are predefined; names in capitals
 
 class AgentProfile extends Element {
   services: Ref<Service>[]                // services the agent may call
@@ -429,16 +461,18 @@ class AgentProfile extends Element {
 }
 ```
 
+`TRAINER` and `LEARNER` are part of every model: the notation never declares them, and a tool adds them to `Model.roles` (in Jjodel, two `Role` instances with these names).
+
 A **role** is the responsibility a person has in one activity. Roles have no built-in behaviour: they say who is bound to an activity and passed to a called process. They are interchangeable among people: a learner can be the `TRAINER` of a peer review. A person plays at most one role in an activity instance.
 
-An **agent profile** describes a kind of software agent (an AI tutor, a grader, a fragment generator) and what it is allowed to do. An activity lists the profiles it needs; at runtime the engine assigns one agent of each. A path in `reads` or `writes` covers everything below it (`learner.mastery` covers `learner.mastery[@sql.select]`); `learner.*` and `group.*` paths apply only to the learners and groups the agent is working for. How agents interact with people is up to the agents and the engine.
+An **agent profile** describes a kind of software agent (an AI tutor, a grader, a fragment generator) and what it is allowed to do. An activity lists the profiles it needs; at runtime the engine assigns one agent of each. A path in `reads` or `writes` covers everything below it (`learner.mastery` covers `learner.mastery[@sql_select]`); `learner.*` and `group.*` paths apply only to the learners and groups the agent is working for. How agents interact with people is up to the agents and the engine.
 
 ---
 
 ## 8. Artifacts
 
 ```typescript
-class ArtifactType extends Element {      // id in PascalCase, used as a type name
+class ArtifactType extends Element {      // name in PascalCase, used as a type name
   attributes: Attribute[]                 // set when an artifact is produced; never changed
 }
 ```
@@ -446,7 +480,7 @@ class ArtifactType extends Element {      // id in PascalCase, used as a type na
 An **artifact** is something produced during an activity: a case, a draft, a tool card, a decision log. Artifacts are how work is handed from one person to another: one activity produces an artifact and stores it in state, the next `uses` it.
 
 - An **artifact type** declares the attributes the process needs to decide what happens next. The content itself (a text, a file) is held by the engine and invisible to expressions.
-- Every artifact also has the built-in attributes `authors` (`Set<Human>`), `activity` (`Activity`, the one that produced it), `createdAt` (`Timestamp`) and `previous` (the artifact it revises, of the same type, optional).
+- Every artifact also has the built-in attributes `authors` (`Set<Human>`), `activity` (`Activity`, the one that produced it), `createdAt` (`Timestamp`) and `previous` (the artifact it revises, of the same type, optional; set by `Output.previous`).
 - Artifacts are **immutable**. A revision is a new artifact whose `previous` is the one it revises.
 
 ---
@@ -457,7 +491,7 @@ An **artifact** is something produced during an activity: a case, a draft, a too
 abstract class Resource extends Element {}
 
 class EducationalResource extends Resource {
-  type: EResourceType
+  resourceType: EResourceType
   uri: URI
   goals: Ref<Goal>[]                      // goals it helps reach
   difficulty: Real?                       // [0, 1]
@@ -468,7 +502,7 @@ class EducationalResource extends Resource {
 enum EResourceType { DOCUMENT, SLIDES, VIDEO, DATASET, INTERACTIVE, LINK, TOOL }
 
 class PhysicalResource extends Resource {
-  type: EPhysicalResourceType
+  resourceType: EPhysicalResourceType
   capacity: Int                           // how many activity instances it holds at once
 }
 
@@ -510,13 +544,13 @@ class AdaptationConstraints {             // every attribute optional; an empty 
 }
 ```
 
-An **adaptive activity** is defined by its goals (`Activity.goals`) and constraints; its content, a **fragment**, is a process generated at runtime by the agent named in `generator`, whatever technique it uses. The fragment is validated against the rules of §12 and the constraints before it runs. Fragments are generated in turn until `until` holds or `maxIterations` is reached; if generation fails, `fallback` runs. Every fragment, and the fallback, returns the adaptive activity's outputs.
+An **adaptive activity** is defined by its goals (`Activity.goals`) and constraints; its content, a **fragment**, is a process generated at runtime by the agent named in `generator`, whatever technique it uses. The fragment is validated against the rules of §12 and the constraints before it runs. Fragments are generated in turn until `until` holds or `maxIterations` is reached; if generation fails, `fallback` runs. The adaptive activity's outputs are declared on the activity or, when it has a `fallback`, by the fallback process; every fragment returns them. A fragment is a model of its own, so its names are unique within it.
 
 ---
 
 ## 11. Types
 
-Types appear in attribute declarations (`Attribute.type`) and are inferred for expressions.
+Types appear in attribute declarations (`NamedField.dataType`) and are inferred for expressions.
 
 ```text
 Bool, Int, Real, String, Duration, Timestamp
@@ -530,7 +564,7 @@ FlowNode, Resource, Service,
 AgentProfile, Prerequisite
 ```
 
-- **Optional.** An attribute with `optional: true` may be `null`. In the notation it is written `T | null`.
+- **Optional.** An attribute with `optional` set may be `null`. In the notation it is written `T | null`.
 - **Promotions.** `Int → Real`; `T → Set<T>` where a set is expected (one person where people are expected, one element added to a set); every artifact type → `Artifact`.
 - **Built-in navigation.** A `Human` has its learner state (`mastery`, the `learner` attributes) and `groups` (the groups of `course.groups` it is a member of). A `Group` has `members` and the `group` attributes. An artifact has the built-in attributes of §8 and those of its type.
 
@@ -542,54 +576,52 @@ Operators and functions are in the [expression language](lpmn-expressions.md#3-t
 
 A model is valid if it satisfies every rule below. The validator applies them to hand-written models and to generated fragments. Rules marked *(warning)* do not make a model invalid.
 
-### 12.1 Names and ids
+### 12.1 Names
 
-- Ids of model-level elements are unique within their kind. Node ids are unique within their process. Branch labels are unique within their block.
-- Role ids are in capitals. `TRAINER` and `LEARNER` are predefined and are not declared again.
-- Artifact type ids are in PascalCase and do not clash with a built-in type name.
-- Attribute names are unique within their scope. No group attribute is named `members`; no learner attribute is named `mastery` or `groups`; no artifact type attribute is named `authors`, `activity`, `createdAt` or `previous`.
+- Every element has a name that is an identifier (`[A-Za-z_][A-Za-z0-9_]*`). Names are unique in the whole model, across every kind of element: processes, nodes, roles, attributes and outputs included. Branch labels are unique within their block.
+- Role names are in capitals. `TRAINER` and `LEARNER` are predefined and are not declared again.
+- Artifact type names are in PascalCase and do not clash with a built-in type name.
+- No group attribute is named `members`; no learner attribute is named `mastery` or `groups`; no artifact type attribute is named `authors`, `activity`, `createdAt` or `previous`.
 - No type is a set of sets.
 
 ### 12.2 Processes and flow
 
 - A model has at least one process. A process's sequence has at least one node.
-- Every `Activity`, `UpdateStep` and `Wait` has an id.
 - A `ParallelBlock` has at least two branches, each with at least one node.
-- A `ChoiceBlock` has at least two branches and a `by` of type `Set<Human>`. It has `timeout` if and only if it has `default`, and `default` is the label of one of its branches.
+- A `ChoiceBlock` has at least two branches and a `by` of type `Set<Human>`. It has `timeout` if and only if it has `defaultBranch`, and `defaultBranch` is the label of one of its branches.
 - A `ForEachBlock`'s `forEach` has type `Set<Human>` or `Set<Group>`; its sequence has at least one node. `orderBy` appears only with `concurrency: SEQUENTIAL` and has an ordered type (`Int`, `Real`, `Duration`, `Timestamp`, `String`). A `CompletionCondition` has exactly one attribute.
 - Inside a `ForEachBlock` over people, no `ForEachBlock` ranges over people; inside one over groups, none ranges over groups. So `learner` and `group` are each bound at most once. (A block over `group.members` inside a block over groups binds both.)
 - A `RepeatBlock` has `maxIterations` ≥ 1 and a sequence of at least one node.
 - A `Wait` has exactly one of `after` and `at`.
 - No cycle of `Activity.calls` references (no recursion).
-- In a `Process`, input and output names are distinct.
 
 ### 12.3 Activities
 
 - An `Activity` has at most one of `calls`, `adaptive` and `invokes`.
-- An `Activity` with none of the three has a `type` and at least one performer or agent.
+- An `Activity` with none of the three has an `activityType` and at least one performer or agent.
 - An `Activity` with `invokes` has no performers and no `outputs`: its outputs are the service's.
 - An `Activity` with `calls` has no `outputs`: its outputs are the called process's.
-- An `Activity` with `adaptive` has `goals`.
-- `with` appears only with `calls` or `invokes`. Its keys are inputs of the process or service; each value has the input's type; every input that is neither optional nor has a default is given.
+- An `Activity` with `adaptive` has `goals`. With `adaptive` and a `fallback`, it has no `outputs`: its outputs are the fallback process's.
+- `arguments` appear only with `calls` or `invokes`. Each names a distinct input of the process or service, and its value has the input's type; every input that is neither optional nor has a default value is given.
 - A process used as a `fallback` has no required inputs, and neither has a generated fragment.
 - An `Activity` with `onTimeout` has `timeout`.
 
 ### 12.4 People and roles
 
-- Every key of `Activity.performers` and `Process.roles` is a predefined or declared role. Every performer binding has type `Set<Human>`.
+- The roles of `Activity.performers` are distinct, and so are those of `Process.roles`. Every performer binding has type `Set<Human>`.
 - A person plays at most one role in one activity instance (checked at runtime).
 - When an activity instance with `calls` starts, its performers meet the role cardinalities of the called process (checked at runtime; otherwise `onError`).
 
 ### 12.5 Outputs, effects and state
 
-- Only an `Output` whose type is an artifact type, or a set of one, has `authors` and `given`. The keys of `given` are attributes of that type, or `previous` (whose value has the output's artifact type).
-- An expression in `given` does not read its own output. `ensure` may read every output of the activity.
+- Only an `Output` whose type is an artifact type, or a set of one, has `authors`, `given` and `previous`. Each `given` names a distinct attribute of that type; `previous` has the output's artifact type.
+- An expression in `given` or `previous` does not read its own output. `ensure` may read every output of the activity.
 - An `Effect` with `ADD` has a target of a set type.
 - No `Effect` targets a provided attribute, and no agent profile lists one in `writes`.
 - An effect target `learner.*` appears only in per-learner nodes (and in the `do` of their handlers); `group.*` only in per-group nodes; `process.<name>` only for an output of the enclosing process. A `course.*` target is allowed anywhere.
 - Inside a `ForEachBlock` with `PARALLEL` concurrency, an effect on `process.*` uses `ADD`.
 - *(warning)* Inside a `ForEachBlock` with `PARALLEL` concurrency, an effect `SET`s a `course.*` path: concurrent runs overwrite each other.
-- Every process output is optional or has a default.
+- Every process output is optional or has a default value.
 - In an activity with agents and no performers, every effect target is covered by the `writes` of one of its agent profiles.
 
 ### 12.6 Handlers
@@ -606,7 +638,7 @@ A model is valid if it satisfies every rule below. The validator applies them to
 
 - A generated fragment satisfies every constraint of its `AdaptationSpec`.
 - A fragment's role cardinalities are met by the performers of the adaptive activity instance that generates it.
-- A generated fragment and the `fallback` process declare every output of the adaptive activity, with the same type.
+- A generated fragment declares every output of the adaptive activity (with a `fallback`, of the fallback process), with the same name and type.
 
 ### 12.8 Expressions
 

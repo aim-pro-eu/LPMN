@@ -3,8 +3,9 @@
 
 Usage: python3 check_v5.py FILE.yaml [FILE.yaml ...]
 
-Checks the YAML notation (kind keys, shorthands), the block structure, handler jumps, effect targets,
-roles, calls and inputs, artifact outputs, and reports draft-4 keys with their draft-5 replacement.
+Checks the YAML notation (kind keys, shorthands), names (identifiers, unique in the whole model, as Jjodel
+requires), the block structure, handler jumps, effect targets, roles, calls and inputs, artifact outputs,
+and reports draft-4 keys with their draft-5 replacement.
 Expressions (lpmn-expressions.md) are checked lexically (binder syntax, roots, `learner`/`group` scope), not type-checked.
 Exit status 1 if any file has an error. Warnings do not fail.
 """
@@ -23,28 +24,30 @@ BUILTIN_TYPES = {"Bool", "Int", "Real", "String", "Duration", "Timestamp", "Huma
                  "Role", "Competence", "Goal", "Strategy", "Activity", "FlowNode", "Resource", "Service",
                  "AgentProfile", "Prerequisite", "EModality", "EActivityType", "EBloomLevel"}
 
-MODEL_KEYS = {"model", "name", "description", "roles", "competences", "goals", "strategies",
+NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+MODEL_KEYS = {"model", "title", "description", "roles", "competences", "goals", "strategies",
               "artifactTypes", "state", "agents", "services", "resources", "processes"}
-PROCESS_KEYS = {"process", "name", "description", "roles", "goals", "strategies", "inputs", "outputs",
+PROCESS_KEYS = {"process", "title", "description", "roles", "goals", "strategies", "inputs", "outputs",
                 "sequence"}
 FOREACH_KEYS = {"forEach", "concurrency", "orderBy", "completion"}
-ACTIVITY_KEYS = {"activity", "name", "description", "type", "calls", "adaptive", "invokes", "with",
+ACTIVITY_KEYS = {"activity", "title", "description", "type", "calls", "adaptive", "invokes", "with",
                  "performers", "agents", "modality", "duration", "timeout", "goals", "requires", "uses",
                  "resources", "outputs", "effects"} | set(HANDLERS) | FOREACH_KEYS
-UPDATE_KEYS = {"update", "name", "description", "effects"} | FOREACH_KEYS
-WAIT_KEYS = {"wait", "name", "description", "after", "at"}
+UPDATE_KEYS = {"update", "title", "description", "effects"} | FOREACH_KEYS
+WAIT_KEYS = {"wait", "title", "description", "after", "at"}
 BLOCK_KEYS = {
-    "if": {"if", "then", "else", "id", "name", "description"},
-    "parallel": {"parallel", "id", "name", "description"},
-    "choice": {"choice", "by", "timeout", "default", "id", "name", "description"},
-    "foreach": {"forEach", "sequence", "concurrency", "orderBy", "completion", "id", "name", "description"},
-    "repeat": {"repeat", "until", "maxIterations", "id", "name", "description"},
+    "if": {"if", "then", "else", "name", "title", "description"},
+    "parallel": {"parallel", "name", "title", "description"},
+    "choice": {"choice", "by", "timeout", "default", "name", "title", "description"},
+    "foreach": {"forEach", "sequence", "concurrency", "orderBy", "completion", "name", "title", "description"},
+    "repeat": {"repeat", "until", "maxIterations", "name", "title", "description"},
 }
 HANDLER_KEYS = {"do", "jumpTo", "maxAttempts", "exhausted"}
 ADAPTIVE_KEYS = {"constraints", "generator", "until", "maxIterations", "fallback"}
 CONSTRAINT_KEYS = {"maxActivities", "maxDuration", "modalities", "types", "requiredTypes", "lastType",
                    "agents", "resources", "strategies"}
-OUTPUT_KEYS = {"name", "type", "default", "description", "authors", "given", "ensure"}
+OUTPUT_KEYS = {"name", "type", "default", "description", "authors", "given", "previous", "ensure"}
 ATTRIBUTE_KEYS = {"name", "type", "default", "provided", "description"}
 
 # draft-4 key -> draft-5 replacement (reported wherever the key appears)
@@ -72,7 +75,10 @@ V4_KEYS = {
     "deadline": "completion.timeout",
     "condition": "if",
     "set": "given",
+    "id": "name (an element's name is its identifier; free text goes in `title`)",
 }
+ELEMENT_LISTS = ("roles", "competences", "goals", "strategies", "artifactTypes", "agents", "services", "resources")
+ELEMENT_KEYS = {"name", "title", "description"}
 
 EFFECT_RE = re.compile(r"^\s*((?:learner|group|course|process)\.[A-Za-z_][A-Za-z0-9_]*(?:\[@[^\]]+\])?)"
                        r"\s*(\+=|=)(?!=)\s*(.+)$", re.S)
@@ -108,6 +114,17 @@ class Checker:
 
     def warn(self, where, msg):
         self.warnings.append(f"{where}: {msg}")
+
+    def name(self, n, where, kind):
+        """Register an element name: an identifier, unique in the whole model (metamodel §12.1)."""
+        if n is None:
+            return
+        if not isinstance(n, str) or not NAME_RE.fullmatch(n):
+            self.err(where, f"{kind} name {n!r} is not an identifier ([A-Za-z_][A-Za-z0-9_]*)")
+        elif n in self.names:
+            self.err(where, f"{kind} name {n} is already the name of the {self.names[n]}: names are unique in the model")
+        else:
+            self.names[n] = f"{kind} at {where}"
 
     # ------------------------------------------------------------------ helpers
     def v4_keys(self, obj, where):
@@ -191,31 +208,48 @@ class Checker:
             if k not in V4_KEYS:
                 self.err("model", f"unknown key `{k}`")
         if "model" not in model:
-            self.err("model", "`model: <id>` is missing")
+            self.err("model", "`model: <name>` is missing")
+        self.names = {}
+        self.name(model.get("model"), "model", "model")
+        for r in PREDEFINED_ROLES:
+            self.name(r, "roles", "predefined role")
+        for k in ELEMENT_LISTS:
+            for e in model.get(k) or []:
+                if not isinstance(e, dict) or "name" not in e:
+                    self.err(k, f"an element has a `name`: {e!r}")
+                    continue
+                self.name(e["name"], k, k[:-1] if k != "competences" else "competence")
 
         self.roles = set(PREDEFINED_ROLES)
         for r in model.get("roles") or []:
-            rid = r.get("id", "")
+            rid = r.get("name", "")
             if not re.fullmatch(r"[A-Z][A-Z0-9_]*", str(rid)):
-                self.err("roles", f"role id {rid!r} is not in capitals")
+                self.err("roles", f"role name {rid!r} is not in capitals")
             if rid in PREDEFINED_ROLES:
                 self.err("roles", f"{rid} is predefined; do not declare it")
             self.roles.add(rid)
-        self.goals = {g.get("id") for g in model.get("goals") or []}
-        comps = {c.get("id") for c in model.get("competences") or []}
+        self.goals = {g.get("name") for g in model.get("goals") or []}
+        comps = {c.get("name") for c in model.get("competences") or []}
         for g in model.get("goals") or []:
             if g.get("competence") not in comps:
-                self.err(f"goal {g.get('id')}", f"competence {g.get('competence')} is not declared")
-        self.strategies = {s.get("id") for s in model.get("strategies") or []}
-        self.services = {s.get("id"): s for s in model.get("services") or []}
-        self.agents = {a.get("id"): a for a in model.get("agents") or []}
-        self.resources = {r.get("id") for r in model.get("resources") or []}
+                self.err(f"goal {g.get('name')}", f"competence {g.get('competence')} is not declared")
+        for c in model.get("competences") or []:
+            if c.get("parent") is not None and c["parent"] not in comps:
+                self.err(f"competence {c.get('name')}", f"parent {c['parent']} is not declared")
+        self.strategies = {s.get("name") for s in model.get("strategies") or []}
+        self.services = {s.get("name"): s for s in model.get("services") or []}
+        self.agents = {a.get("name"): a for a in model.get("agents") or []}
+        self.resources = {r.get("name") for r in model.get("resources") or []}
+        for sid, sv in self.services.items():
+            for k in ("inputs", "outputs"):
+                for a in sv.get(k) or []:
+                    self.check_attribute(a, f"service {sid}.{k}")
 
         self.artifact_types = {}
         for t in model.get("artifactTypes") or []:
-            tid = t.get("id", "")
+            tid = t.get("name", "")
             if not re.fullmatch(r"[A-Z][A-Za-z0-9]*", str(tid)) or tid in BUILTIN_TYPES:
-                self.err("artifactTypes", f"artifact type id {tid!r} is not PascalCase or clashes with a built-in type")
+                self.err("artifactTypes", f"artifact type name {tid!r} is not PascalCase or clashes with a built-in type")
             attrs = {}
             for a in t.get("attributes") or []:
                 self.check_attribute(a, f"artifactType {tid}")
@@ -272,6 +306,7 @@ class Checker:
         if not isinstance(a, dict) or "name" not in a or "type" not in a:
             self.err(where, f"an attribute has `name` and `type`: {a!r}")
             return
+        self.name(a["name"], where, "output" if output else "attribute")
         allowed = OUTPUT_KEYS if output else ATTRIBUTE_KEYS
         for k in set(a) - allowed:
             if k not in V4_KEYS:
@@ -291,6 +326,7 @@ class Checker:
     def check_process(self, p):
         pname = p.get("process", "?")
         where = f"process {pname}"
+        self.name(p.get("process"), where, "process")
         for k in set(p) - PROCESS_KEYS:
             if k not in V4_KEYS:
                 self.err(where, f"unknown key `{k}`")
@@ -314,8 +350,6 @@ class Checker:
             if "default" not in o and not base_type(o.get("type"))[1]:
                 self.err(where, f"output {o.get('name')} is optional or has a default")
             outs[o.get("name")] = o.get("type")
-        if ins & set(outs):
-            self.err(where, f"inputs and outputs share names {sorted(ins & set(outs))}")
         seq = p.get("sequence")
         if not isinstance(seq, list) or not seq:
             self.err(where, "`sequence` is missing or empty")
@@ -325,10 +359,9 @@ class Checker:
         self.walk(seq, f"{where}.sequence", (), nodes, ())
         ids = {}
         for node, kind, path, fes in nodes:
-            nid = node.get(kind) if kind in ("activity", "update", "wait") else node.get("id")
+            nid = node.get(kind) if kind in ("activity", "update", "wait") else node.get("name")
             if nid:
-                if nid in ids:
-                    self.err(where, f"duplicate node id {nid}")
+                self.name(nid, where, kind if kind in ("activity", "update", "wait") else f"{kind} block")
                 ids[nid] = (node, kind, path)
         self.calls_graph[pname] = set()
         for node, kind, path, fes in nodes:
@@ -377,7 +410,7 @@ class Checker:
                     if k not in V4_KEYS:
                         self.err(w, f"{kind} {node[kind]}: unknown key `{k}`")
                 if not node.get(kind):
-                    self.err(w, f"an {kind} has an id")
+                    self.err(w, f"an {kind} has a name")
                 if "forEach" in node:  # shorthand: a forEach block around this node (notation §9.1)
                     ek = self.check_foreach_keys(node, w, fes)
                     fpath = path + (("F", id(node)),)
@@ -391,7 +424,7 @@ class Checker:
             out.append((node, kind, path, fes))
             if kind == "wait":
                 if not node.get("wait"):
-                    self.err(w, "a wait has an id")
+                    self.err(w, "a wait has a name")
                 if ("after" in node) == ("at" in node):
                     self.err(w, "a wait has exactly one of `after` and `at`")
                 if "at" in node:
@@ -528,6 +561,8 @@ class Checker:
                     self.err(where, f"adaptive.constraints: unknown key `{k}`")
             if "goals" not in a:
                 self.err(where, "an adaptive activity has `goals`")
+            if ad.get("fallback") and a.get("outputs"):
+                self.err(where, "an adaptive activity with a fallback has no outputs: they are the fallback's")
             if ad.get("fallback") and ad["fallback"] not in self.processes:
                 self.warn(where, f"fallback process {ad['fallback']} is not in this file")
             if ad.get("generator") and ad["generator"] not in self.agents:
@@ -586,12 +621,16 @@ class Checker:
             bt, _ = base_type(o.get("type"))
             at = bt if bt in self.artifact_types else set_elem(bt)
             is_artifact = at in self.artifact_types
-            if ("authors" in o or "given" in o) and not is_artifact:
-                self.err(where, f"output {o.get('name')}: authors and given only on artifact outputs")
+            if ("authors" in o or "given" in o or "previous" in o) and not is_artifact:
+                self.err(where, f"output {o.get('name')}: authors, given and previous only on artifact outputs")
+            if "previous" in o:
+                self.check_expr(o["previous"], where, ctx, "previous")
             if "authors" in o:
                 self.check_expr(o["authors"], where, ctx, "authors")
             for k, v in (o.get("given") or {}).items():
-                if is_artifact and k != "previous" and k not in self.artifact_types[at]:
+                if k == "previous":
+                    self.err(where, f"output {o.get('name')}: `previous` is a key of the output, not of `given`")
+                elif is_artifact and k not in self.artifact_types[at]:
                     self.err(where, f"output {o.get('name')}: given.{k} is not an attribute of {at}")
                 self.check_expr(v, where, ctx, f"given.{k}")
             if "ensure" in o:
@@ -630,6 +669,7 @@ class Checker:
                             if not (isinstance(r, dict) and r.get("goal")):
                                 self.err(where, "goals($unmet) in onUnmet.do: every prerequisite needs a goal")
                                 break
+                    self.name(d.get("activity"), f"{where}.{h}.do", "activity")
                     self.check_activity(d, path, hctx, f"{where}.{h}.do", ids, top=False)
             t = hd.get("jumpTo")
             if t is None:

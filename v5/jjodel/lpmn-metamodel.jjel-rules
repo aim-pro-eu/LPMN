@@ -1,0 +1,169 @@
+-- LPMN Metamodel (draft 5): validation rules of section 12 that can be checked on the
+-- structure of a model. Rules that need expression typing, recursion over nesting depth or
+-- runtime data are listed in v5/jjodel/README.md as not expressible.
+
+-- 12.1 Names
+
+rule nameRequired on Element message "Every element has a name"
+(self.name ?? "").isNotBlank()
+
+rule nameIsIdentifier on Element message "A name is an identifier: letters, digits and _, not starting with a digit"
+self.name == null or self.name.matches("^[A-Za-z_][A-Za-z0-9_]*$")
+
+rule nameUniqueInModel on Element message "Names are unique in the whole model, across every kind of element"
+self.name == null or Element.allInstances.all(e => e == self or e.name != self.name)
+
+rule predefinedRolesPresent on Model message "Every model has the roles TRAINER and LEARNER"
+self.roles.any(r => r.name == "TRAINER") and self.roles.any(r => r.name == "LEARNER")
+
+rule parallelBranchLabelsUnique on ParallelBlock message "Branch labels must be unique within their block"
+self.branches.distinctBy(b => b.label).size == self.branches.size
+
+rule choiceBranchLabelsUnique on ChoiceBlock message "Branch labels must be unique within their block"
+self.branches.distinctBy(b => b.label).size == self.branches.size
+
+rule roleNameInCapitals on Role message "Role names are written in capitals (e.g. TRAINER, PEER_REVIEWER)"
+self.name == null or self.name.matches("^[A-Z][A-Z0-9_]*$")
+
+rule artifactTypeNamePascalCase on ArtifactType message "Artifact type names are in PascalCase and must not clash with a built-in type name"
+self.name == null or (self.name.matches("^[A-Z][A-Za-z0-9]*$")
+and not ["Bool", "Int", "Real", "String", "Duration", "Timestamp", "Role", "Set", "Human", "Group", "Artifact", "Competence", "Goal", "Strategy", "Activity", "FlowNode", "Resource", "Service", "AgentProfile", "Prerequisite"].contains(self.name))
+
+rule builtInStateNamesReserved on StateSchema message "No learner attribute may be named mastery or groups, and no group attribute members"
+self.learner.none(a => a.name == "mastery" or a.name == "groups")
+and self.group.none(a => a.name == "members")
+
+rule artifactAttributeNamesReserved on ArtifactType message "Artifact attributes must not be named authors, activity, createdAt or previous"
+self.attributes.none(a => ["authors", "activity", "createdAt", "previous"].contains(a.name))
+
+rule noSetOfSets on NamedField message "Sets do not nest: a type cannot be a set of sets"
+self.dataType == null or not self.dataType.matches("Set\\s*<\\s*Set\\s*<")
+
+-- 12.2 Processes and flow
+
+rule processHasNodes on Process message "A process's sequence has at least one node"
+self.sequence != null and self.sequence.nodes.isNotEmpty
+
+rule parallelBranchesNotEmpty on ParallelBlock message "Every branch of a parallel block has at least one node"
+self.branches.all(b => b.sequence != null and b.sequence.nodes.isNotEmpty)
+
+rule choiceTimeoutIffDefault on ChoiceBlock message "A choice has a timeout if and only if it has a defaultBranch, and the defaultBranch is the label of one of its branches"
+(self.timeout != null) == (self.defaultBranch != null)
+and (self.defaultBranch == null or self.branches.any(b => b.label == self.defaultBranch))
+
+rule forEachSequenceNotEmpty on ForEachBlock message "A forEach block's sequence has at least one node"
+self.sequence != null and self.sequence.nodes.isNotEmpty
+
+rule orderByOnlySequential on ForEachBlock message "orderBy appears only with concurrency SEQUENTIAL"
+self.orderBy == null or self.concurrency == "SEQUENTIAL"
+
+rule completionExactlyOne on CompletionCondition message "A completion condition has exactly one of atLeast, fraction and timeout"
+[self.atLeast, self.fraction, self.timeout].count(x => x != null) == 1
+
+rule repeatWellFormed on RepeatBlock message "A repeat block has maxIterations of at least 1 and a sequence of at least one node"
+self.maxIterations != null and self.maxIterations >= 1
+and self.sequence != null and self.sequence.nodes.isNotEmpty
+
+rule waitExactlyOne on Wait message "A wait has exactly one of after and at"
+(self.after != null) != (self.at != null)
+
+rule noDirectSelfCall on Activity message "An activity cannot call the process that directly contains it (no recursion)"
+self.calls == null or self.parent == null or self.parent.parent != self.calls
+
+-- 12.3 Activities
+
+rule atMostOneContentKind on Activity message "An activity has at most one of calls, adaptive and invokes"
+[self.calls, self.adaptive, self.invokes].count(x => x != null) <= 1
+
+rule plainActivityHasTypeAndDoer on Activity message "An activity without calls, adaptive or invokes needs an activityType and at least one performer or agent"
+self.calls != null or self.adaptive != null or self.invokes != null
+or (self.activityType != null and (self.performers.isNotEmpty or self.agents.isNotEmpty))
+
+rule invokesHasNoPerformersOrOutputs on Activity message "An activity with invokes has no performers and no outputs: its outputs are the service's"
+self.invokes == null or (self.performers.isEmpty and self.outputs.isEmpty)
+
+rule callsHasNoOutputs on Activity message "An activity with calls has no outputs: its outputs are the called process's"
+self.calls == null or self.outputs.isEmpty
+
+rule adaptiveHasGoals on Activity message "An adaptive activity needs goals"
+self.adaptive == null or self.goals != null
+
+rule adaptiveFallbackHasNoOutputs on Activity message "An adaptive activity with a fallback has no outputs: its outputs are the fallback process's"
+self.adaptive == null or self.adaptive.fallback == null or self.outputs.isEmpty
+
+rule argumentsOnlyWithCallsOrInvokes on Activity message "arguments (with) appear only with calls or invokes"
+self.arguments.isEmpty or self.calls != null or self.invokes != null
+
+rule argumentsAreDistinctInputs on Activity message "Each argument names a distinct input of the called process or invoked service"
+self.arguments.distinctBy(a => a.attribute).size == self.arguments.size
+and (self.calls == null or self.arguments.all(a => self.calls.inputs.contains(a.attribute)))
+and (self.invokes == null or self.arguments.all(a => self.invokes.inputs.contains(a.attribute)))
+
+rule requiredInputsGiven on Activity message "Every input that is neither optional nor has a default value must be given as an argument"
+(self.calls == null or self.calls.inputs.all(i => i.optional or i.defaultValue != null or self.arguments.any(a => a.attribute == i)))
+and (self.invokes == null or self.invokes.inputs.all(i => i.optional or i.defaultValue != null or self.arguments.any(a => a.attribute == i)))
+
+rule fallbackHasNoRequiredInputs on AdaptationSpec message "A process used as a fallback has no required inputs"
+self.fallback == null or self.fallback.inputs.all(i => i.optional or i.defaultValue != null)
+
+rule onTimeoutNeedsTimeout on Activity message "An activity with onTimeout needs a timeout"
+self.onTimeout == null or self.timeout != null
+
+-- 12.4 People and roles
+
+rule performerRolesDistinct on Activity message "Each role appears at most once in performers"
+self.performers.distinctBy(b => b.role).size == self.performers.size
+
+rule processRolesDistinct on Process message "Each role appears at most once in a process's roles"
+self.roles.distinctBy(c => c.role).size == self.roles.size
+
+-- 12.5 Outputs, effects and state
+
+rule artifactOnlyFieldsOnArtifacts on Output message "Only an output whose type is an artifact type (or a set of one) has authors, given and previous; each given names a distinct attribute of that type"
+with {base: (self.dataType ?? "").replace("Set<", "").replace(">", "").trim()}
+do with {at: ArtifactType.allInstances.first(t => t.name == base)}
+do (at == null and self.authors == null and self.given.isEmpty and self.previous == null)
+or (at != null and self.given.distinctBy(g => g.attribute).size == self.given.size
+and self.given.all(g => at.attributes.contains(g.attribute)))
+
+rule noEffectOnProvided on Effect message "An effect cannot target a provided attribute"
+with {p: (self.target ?? "").split("[")[0].split("."), s: StateSchema.allInstances.first()}
+do p.size < 2 or s == null
+or (if p[0] == "learner" then s.learner else if p[0] == "group" then s.group else if p[0] == "course" then s.course else []).none(a => a.name == p[1] and a.provided)
+
+rule agentDoesNotWriteProvided on AgentProfile message "An agent profile cannot list a provided attribute in writes"
+with {s: StateSchema.allInstances.first()}
+do s == null or self.writes.all(w => with {p: (w ?? "").split("[")[0].split(".")}
+do p.size < 2 or (if p[0] == "learner" then s.learner else if p[0] == "group" then s.group else if p[0] == "course" then s.course else []).none(a => a.name == p[1] and a.provided))
+
+rule processOutputsHaveDefault on Process message "Every process output is optional or has a default value"
+self.outputs.all(o => o.optional or o.defaultValue != null)
+
+rule agentOnlyEffectsCovered on Activity message "In an activity with agents and no performers, every effect target must be covered by the writes of one of its agents"
+self.performers.isNotEmpty or self.agents.isEmpty
+or self.effects.all(e => e.target == null or self.agents.any(a => a.writes.any(w => e.target == w or e.target.startsWith(w + ".") or e.target.startsWith(w + "["))))
+
+-- 12.6 Handlers
+
+rule requiresIffOnUnmet on Activity message "An activity has requires if and only if it has onUnmet"
+self.requires.isEmpty == (self.onUnmet == null)
+
+rule proceedOnlyOnUnmet on Activity message "exhausted: PROCEED appears only on onUnmet"
+(self.onTimeout == null or self.onTimeout.exhausted != "PROCEED")
+and (self.onError == null or self.onError.exhausted != "PROCEED")
+
+rule unmetGoalsNeverEmpty on Activity message "If onUnmet runs an adaptive activity whose goals read $unmet, every prerequisite needs a goal"
+self.onUnmet == null or self.onUnmet.do == null or self.onUnmet.do.adaptive == null
+or not (self.onUnmet.do.goals ?? "").contains('$unmet')
+or self.requires.all(r => r.goal != null)
+
+-- Value ranges stated in the class comments
+
+rule targetLevelInRange on Goal message "A goal's target level is in [0, 1]"
+self.targetLevel != null and self.targetLevel.between(0, 1)
+
+rule difficultyInRange on EducationalResource message "Difficulty is in [0, 1]"
+self.difficulty == null or self.difficulty.between(0, 1)
+
+rule cardinalityBounds on RoleCardinality message "A role cardinality has min >= 0 and max, if given, >= min"
+self.min != null and self.min >= 0 and (self.max == null or self.max >= self.min)

@@ -1,0 +1,236 @@
+# LPMN Metamodel (draft 5) - Jjodel M2 script
+# Source: v5/lpmn-metamodel.md, transcribed one to one (metamodel section 2.1).
+
+# 1. Enumerations
+create enum EActivityType
+create literal LECTURE in EActivityType
+create literal STUDY in EActivityType
+create literal EXERCISE in EActivityType
+create literal ASSESSMENT in EActivityType
+create literal DISCUSSION in EActivityType
+create literal FEEDBACK in EActivityType
+create literal APPROVAL in EActivityType
+create literal GROUP_FORMATION in EActivityType
+create enum EModality
+create literal IN_PERSON in EModality
+create literal ONLINE_SYNC in EModality
+create literal ONLINE_ASYNC in EModality
+create enum EConcurrency
+create literal PARALLEL in EConcurrency
+create literal SEQUENTIAL in EConcurrency
+create enum EExhausted
+create literal FAIL in EExhausted
+create literal SKIP in EExhausted
+create literal PROCEED in EExhausted
+create enum EBloomLevel
+create literal REMEMBER in EBloomLevel
+create literal UNDERSTAND in EBloomLevel
+create literal APPLY in EBloomLevel
+create literal ANALYZE in EBloomLevel
+create literal EVALUATE in EBloomLevel
+create literal CREATE in EBloomLevel
+create enum EEffectOperator
+create literal SET in EEffectOperator
+create literal ADD in EEffectOperator
+create enum EResourceType
+create literal DOCUMENT in EResourceType
+create literal SLIDES in EResourceType
+create literal VIDEO in EResourceType
+create literal DATASET in EResourceType
+create literal INTERACTIVE in EResourceType
+create literal LINK in EResourceType
+create literal TOOL in EResourceType
+create enum EPhysicalResourceType
+create literal ROOM in EPhysicalResourceType
+create literal LAB in EPhysicalResourceType
+create literal DEVICE in EPhysicalResourceType
+create literal OTHER in EPhysicalResourceType
+
+# 2. Classes - core (section 3). Expression and StatePath are primitive (String) values.
+create abstract class Element
+
+# 2. Classes - model and processes (section 4)
+create class Model extends Element
+create class Process extends Element
+create class RoleCardinality
+
+# 2. Classes - flow (section 5)
+create class Sequence
+create abstract class FlowNode extends Element
+create class Activity extends FlowNode
+create class RoleBinding
+create class AttributeValue
+create class UpdateStep extends FlowNode
+create class Wait extends FlowNode
+create abstract class Block extends FlowNode
+create class IfBlock extends Block
+create class ParallelBlock extends Block
+create class ChoiceBlock extends Block
+create class ForEachBlock extends Block
+create class RepeatBlock extends Block
+create class Branch
+create class CompletionCondition
+create class Handler
+
+# 2. Classes - knowledge and state (section 6)
+create class Competence extends Element
+create class Goal extends Element
+create class Strategy extends Element
+create class StateSchema
+create abstract class NamedField extends Element
+create class Attribute extends NamedField
+create class Output extends NamedField
+create class Prerequisite
+create class Effect
+
+# 2. Classes - participation, artifacts, resources, services, adaptation (sections 7-10)
+create class Role extends Element
+create class AgentProfile extends Element
+create class ArtifactType extends Element
+create abstract class Resource extends Element
+create class EducationalResource extends Resource
+create class PhysicalResource extends Resource
+create class Service extends Element
+create class AdaptationSpec
+create class AdaptationConstraints
+
+# 3. Attributes (Expression, StatePath, Duration, Timestamp, URI, DataType -> String)
+create attribute name in Element type String [1..1]
+create attribute title in Element type String [0..1]
+create attribute description in Element type String [0..1]
+create attribute min in RoleCardinality type int [1..1]
+create attribute max in RoleCardinality type int [0..1]
+create attribute activityType in Activity type EActivityType [0..1]
+create attribute modality in Activity type EModality [0..1]
+create attribute duration in Activity type String [0..1]
+create attribute timeout in Activity type String [0..1]
+create attribute goals in Activity type String [0..1]
+create attribute uses in Activity type String [0..1]
+create attribute people in RoleBinding type String [1..1]
+create attribute value in AttributeValue type String [1..1]
+create attribute after in Wait type String [0..1]
+create attribute at in Wait type String [0..1]
+create attribute if in IfBlock type String [1..1]
+create attribute by in ChoiceBlock type String [1..1]
+create attribute timeout in ChoiceBlock type String [0..1]
+create attribute defaultBranch in ChoiceBlock type String [0..1]
+create attribute label in Branch type String [1..1]
+create attribute forEach in ForEachBlock type String [1..1]
+create attribute concurrency in ForEachBlock type EConcurrency [1..1]
+create attribute orderBy in ForEachBlock type String [0..1]
+create attribute atLeast in CompletionCondition type String [0..1]
+create attribute fraction in CompletionCondition type String [0..1]
+create attribute timeout in CompletionCondition type String [0..1]
+create attribute until in RepeatBlock type String [1..1]
+create attribute maxIterations in RepeatBlock type int [1..1]
+create attribute maxAttempts in Handler type int [1..1]
+create attribute exhausted in Handler type EExhausted [1..1]
+create attribute targetLevel in Goal type double [1..1]
+create attribute bloomLevel in Goal type EBloomLevel [0..1]
+create attribute dataType in NamedField type String [1..1]
+create attribute optional in NamedField type boolean [1..1]
+create attribute defaultValue in NamedField type String [0..1]
+create attribute provided in Attribute type boolean [1..1]
+create attribute authors in Output type String [0..1]
+create attribute previous in Output type String [0..1]
+create attribute ensure in Output type String [0..1]
+create attribute if in Prerequisite type String [1..1]
+create attribute target in Effect type String [1..1]
+create attribute operator in Effect type EEffectOperator [1..1]
+create attribute value in Effect type String [1..1]
+create attribute reads in AgentProfile type String [0..*]
+create attribute writes in AgentProfile type String [0..*]
+create attribute resourceType in EducationalResource type EResourceType [1..1]
+create attribute uri in EducationalResource type String [1..1]
+create attribute difficulty in EducationalResource type double [0..1]
+create attribute modality in EducationalResource type EModality [0..1]
+create attribute duration in EducationalResource type String [0..1]
+create attribute resourceType in PhysicalResource type EPhysicalResourceType [1..1]
+create attribute capacity in PhysicalResource type int [1..1]
+create attribute until in AdaptationSpec type String [0..1]
+create attribute maxIterations in AdaptationSpec type int [1..1]
+create attribute maxActivities in AdaptationConstraints type int [0..1]
+create attribute maxDuration in AdaptationConstraints type String [0..1]
+create attribute modalities in AdaptationConstraints type EModality [0..*]
+create attribute types in AdaptationConstraints type EActivityType [0..*]
+create attribute requiredTypes in AdaptationConstraints type EActivityType [0..*]
+create attribute lastType in AdaptationConstraints type EActivityType [0..1]
+
+# 4. Containments - Model (root)
+create containment roles in Model type Role [0..*]
+create containment competences in Model type Competence [0..*]
+create containment goals in Model type Goal [0..*]
+create containment strategies in Model type Strategy [0..*]
+create containment artifactTypes in Model type ArtifactType [0..*]
+create containment state in Model type StateSchema [1..1]
+create containment agents in Model type AgentProfile [0..*]
+create containment services in Model type Service [0..*]
+create containment resources in Model type Resource [0..*]
+create containment processes in Model type Process [1..*]
+
+# 4. Containments - processes and flow
+create containment roles in Process type RoleCardinality [0..*]
+create containment inputs in Process type Attribute [0..*]
+create containment outputs in Process type Attribute [0..*]
+create containment sequence in Process type Sequence [1..1]
+create containment nodes in Sequence type FlowNode [0..*]
+create containment adaptive in Activity type AdaptationSpec [0..1]
+create containment arguments in Activity type AttributeValue [0..*]
+create containment performers in Activity type RoleBinding [0..*]
+create containment requires in Activity type Prerequisite [0..*]
+create containment outputs in Activity type Output [0..*]
+create containment effects in Activity type Effect [0..*]
+create containment onUnmet in Activity type Handler [0..1]
+create containment onTimeout in Activity type Handler [0..1]
+create containment onError in Activity type Handler [0..1]
+create containment effects in UpdateStep type Effect [1..*]
+create containment then in IfBlock type Sequence [1..1]
+create containment else in IfBlock type Sequence [0..1]
+create containment branches in ParallelBlock type Branch [2..*]
+create containment branches in ChoiceBlock type Branch [2..*]
+create containment sequence in Branch type Sequence [1..1]
+create containment completion in ForEachBlock type CompletionCondition [0..1]
+create containment sequence in ForEachBlock type Sequence [1..1]
+create containment sequence in RepeatBlock type Sequence [1..1]
+create containment do in Handler type Activity [0..1]
+
+# 4. Containments - state, outputs, artifacts, services, adaptation
+create containment learner in StateSchema type Attribute [0..*]
+create containment group in StateSchema type Attribute [0..*]
+create containment course in StateSchema type Attribute [0..*]
+create containment given in Output type AttributeValue [0..*]
+create containment attributes in ArtifactType type Attribute [0..*]
+create containment inputs in Service type Attribute [0..*]
+create containment outputs in Service type Attribute [0..*]
+create containment constraints in AdaptationSpec type AdaptationConstraints [0..1]
+
+# 5. Plain references (Ref<T>)
+create reference role in RoleCardinality type Role [1..1]
+create reference goals in Process type Goal [0..*]
+create reference strategies in Process type Strategy [0..*]
+create reference calls in Activity type Process [0..1]
+create reference invokes in Activity type Service [0..1]
+create reference agents in Activity type AgentProfile [0..*]
+create reference resources in Activity type Resource [0..*]
+create reference role in RoleBinding type Role [1..1]
+create reference attribute in AttributeValue type Attribute [1..1]
+create reference jumpTo in Handler type FlowNode [0..1]
+create reference parentCompetence in Competence type Competence [0..1]
+create reference competence in Goal type Competence [1..1]
+create reference goal in Prerequisite type Goal [0..1]
+create reference services in AgentProfile type Service [0..*]
+create reference goals in EducationalResource type Goal [0..*]
+create reference generator in AdaptationSpec type AgentProfile [0..1]
+create reference fallback in AdaptationSpec type Process [0..1]
+create reference agents in AdaptationConstraints type AgentProfile [0..*]
+create reference resources in AdaptationConstraints type Resource [0..*]
+create reference strategies in AdaptationConstraints type Strategy [0..*]
+
+# 6. Defaults (section 2: "= v")
+set RoleCardinality::min.default = "0"
+set ForEachBlock::concurrency.default = "PARALLEL"
+set Handler::maxAttempts.default = "1"
+set Handler::exhausted.default = "FAIL"
+set AdaptationSpec::maxIterations.default = "1"
+set NamedField::optional.default = "false"
+set Attribute::provided.default = "false"

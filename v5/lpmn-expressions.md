@@ -34,9 +34,9 @@ In the metamodel an expression is an `Expression` (or a `StatePath`) holding its
 | --- | --- |
 | Literals | `0.8`, `3`, `"text"`, `45min`, `1.5h`, `true`, `false`, `null`, `ONLINE_ASYNC`, `OBSERVER`, `[@G1, @G2]` |
 | Roots | `learner`, `group`, `course`, `process` |
-| State | `learner.attempts`, `learner.mastery[@sql.select]`, `group.choice`, `course.labAvailable`, `process.decision` |
+| State | `learner.attempts`, `learner.mastery[@sql_select]`, `group.choice`, `course.labAvailable`, `process.decision` |
 | Variables | `$output.score`, `$attempt`, `$unmet` |
-| Model elements | `@sql.select`, `@G1` |
+| Model elements | `@sql_select`, `@G1` |
 | Navigation | `group.challenger.members`, `learner.toolCard.approved`, `c.authors` |
 | Arithmetic | `+ - * /` |
 | Comparison | `== != < <= > >= in` |
@@ -86,12 +86,12 @@ DURATION        ::= NUMBER ( 's' | 'min' | 'h' | 'd' | 'w' )   /* no space: 45mi
 STRING          ::= '"' ( [^"\] | '\' ( '"' | '\' | 'n' | 't' ) )* '"'
 IDENT           ::= [a-z_] [A-Za-z0-9_]*                  /* excluding reserved words */
 CONST_NAME      ::= [A-Z] [A-Z0-9_]*
-REF_NAME        ::= [A-Za-z0-9_] ( [A-Za-z0-9_.#x2D]* [A-Za-z0-9_] )?
+REF_NAME        ::= [A-Za-z_] [A-Za-z0-9_]*                /* an element's name (metamodel §3) */
 ```
 
 **Reserved words:** `and or not in where for true false null learner group course process all any count filter collect avg`.
 
-- **`@` marks model elements** (competences, goals, strategies, activities and other nodes with an id, services, agent profiles, resources). `REF_NAME` is recognised only right after `@`.
+- **`@` marks model elements** (competences, goals, strategies, activities and other nodes, services, agent profiles, resources), written by name: `@sql_select`, `@G_justify`. Names are unique in the model, so `@name` needs no qualification. `REF_NAME` is recognised only right after `@`.
 - **Constants** (`ONLINE_ASYNC`, `OBSERVER`) are written bare; their enumeration is known from the expected type. Roles are an open enumeration: `TRAINER`, `LEARNER` and the declared roles.
 - **`[ ]`** is the only collection literal, and collections are sets. Sets do not nest: an element that is itself a set contributes its elements, so `[course.board, course.cardNotes]` is a union.
 
@@ -133,7 +133,7 @@ Promotions: `Int → Real`; `T → Set<T>` where a set is expected; every artifa
 
 | Variable | Type | Available |
 | --- | --- | --- |
-| `$output.<name>` | the output's type (the activity's, the called process's or the service's) | in effects, and in an output's `given` and `ensure` |
+| `$output.<name>` | the output's type (the activity's, the called or fallback process's, or the service's) | in effects, and in an output's `given`, `previous` and `ensure` |
 | `$attempt` | `Int` | in an activity: 1, then one more each time a handler brings the flow back to it in the same run |
 | `$unmet` | `Set<Prerequisite>` | in an `onUnmet` handler |
 
@@ -177,7 +177,7 @@ Promotions: `Int → Real`; `T → Set<T>` where a set is expected; every artifa
 
 A state path is a location an effect writes and an agent may be allowed to read or write: a root, one attribute, and for `mastery` an optional competence.
 
-- Valid: `learner.lastScore`, `learner.mastery[@sql.select]`, `learner.mastery`, `group.challenger`, `course.groups`, `process.decision`.
+- Valid: `learner.lastScore`, `learner.mastery[@sql_select]`, `learner.mastery`, `group.challenger`, `course.groups`, `process.decision`.
 - Not state paths: `learner.attempts + 1` (not a location), `$output.score` (not state), `learner.toolCard.approved` (inside an artifact, which never changes), `group.members` (fixed when the group is formed).
 - Not writable: provided attributes.
 
@@ -187,8 +187,8 @@ A state path is a location an effect writes and an agent may be allowed to read 
 
 ```text
 # Conditions (if, requires, until, ensure)
-learner.mastery[@sql.tables] >= 0.5 and learner.attempts < 3
-avg(m.mastery[@sql.select] for m in group.members) >= 0.6
+learner.mastery[@sql_tables] >= 0.5 and learner.attempts < 3
+avg(m.mastery[@sql_select] for m in group.members) >= 0.6
 any(m in group.members where m.isMentor) and any(m in group.members where not m.isMentor)
 count(l in people(LEARNER) where l.lastScore < 0.6) == 0
 course.labAvailable and course.remainingTime > 30min

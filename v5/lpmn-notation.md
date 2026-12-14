@@ -35,26 +35,26 @@ How LPMN models are written: the YAML text format, the shorthands and what they 
 
 **Files.** A model is one YAML file, valid YAML 1.2. The text is the normative syntax; a graphical view, if any, is generated from it (lanes from performer roles, layout from the block structure).
 
-**Keys are metamodel attributes.** Every key is the name of an attribute in the [metamodel](lpmn-metamodel.md); optional attributes are left out. The exceptions are the *kind keys*, which say what a node is and hold its id or its main attribute (§1.1), and the shorthands of §9.
+**Keys are metamodel attributes.** Every key is the name of an attribute in the [metamodel](lpmn-metamodel.md); optional attributes are left out. The exceptions are the *kind keys*, which say what a node is and hold its name or its main attribute (§1.1), the few keys of §1.2 that keep a short name where the metamodel needs a longer one, and the shorthands of §9.
 
-**Ids and names.**
+**Names.** Every element has a name: its identity, used to refer to it, and its instance name in [Jjodel](lpmn-metamodel.md#21-jjodel-mapping). A name is an identifier (letters, digits and `_`, not starting with a digit) and is **unique in the whole model**: no two elements share a name, whatever their kind, so an activity output cannot have the name of a state attribute, and two activities cannot have an output with the same name. Free text goes in `title`.
 
 | Element | Style | Examples |
 | --- | --- | --- |
 | roles | capitals | `TRAINER`, `LEARNER`, `OBSERVER` |
 | artifact types | PascalCase | `ToolCard`, `DecisionLog` |
 | attributes, inputs, outputs | camelCase | `lastScore`, `toolCard` |
-| everything else (processes, nodes, goals, agents, resources, services) | kebab-case, dots allowed for hierarchies | `peer-review`, `G-justify`, `sql.select` |
+| everything else (processes, nodes, goals, agents, resources, services) | camelCase; `_` after a code and between the levels of a hierarchy | `peerReview`, `G_justify`, `sql_select` |
 | enumeration literals | capitals | `IN_PERSON`, `SEQUENTIAL` |
 
-**References.** Where a key expects a reference to an element, write its plain id: `calls: teaching-segment`, `goals: [G1, G2]`, `jumpTo: practice`. Inside expressions, references to model elements are marked with `@`: `learner.mastery[@sql.select]`.
+**References.** Where a key expects a reference to an element, write its name: `calls: teachingSegment`, `goals: [G1, G2]`, `jumpTo: practice`. Inside expressions, references to model elements are marked with `@`: `learner.mastery[@sql_select]`.
 
 **Expressions** ([expression language](lpmn-expressions.md)) are written as plain YAML scalars, without quotes, in block style:
 
 ```yaml
 forEach: filter(l in people(LEARNER) where l.solution != null)
 effects:
-  - learner.mastery[@sql.select] = max(learner.mastery[@sql.select], $output.score)
+  - learner.mastery[@sql_select] = max(learner.mastery[@sql_select], $output.score)
 ```
 
 Quote an expression only when YAML would read it otherwise:
@@ -68,7 +68,7 @@ A YAML list where an expression is expected is a set literal (§9): `uses: [lear
 
 **Durations**: a number and a unit, no space: `30s`, `45min`, `1.5h`, `7d`, `2w`.
 
-**Text.** `name` and `description` are free text. Inside a flow mapping, quote it; for long text use a block scalar (`description: >-`) in block style.
+**Text.** `title` and `description` are free text. Inside a flow mapping, quote it; for long text use a block scalar (`description: >-`) in block style.
 
 ### 1.1 Kind keys
 
@@ -76,18 +76,34 @@ A node is a YAML mapping whose kind key says what it is:
 
 | Node | Kind key and its value | Other keys |
 | --- | --- | --- |
-| activity | `activity: <id>` | §5 |
-| update step | `update: <id>` | `effects`, and §9's `forEach` |
-| wait | `wait: <id>` | `after` or `at` |
-| `if` block | `if: <condition>` | `then`, `else`, `id` |
-| parallel block | `parallel:` a map from branch label to sequence | `id` |
-| choice block | `choice:` a map from option label to sequence | `by`, `timeout`, `default`, `id` |
-| `forEach` block | `forEach: <expression>` | `sequence`, `concurrency`, `orderBy`, `completion`, `id` |
-| repeat block | `repeat:` a sequence | `until`, `maxIterations`, `id` |
+| activity | `activity: <name>` | §5 |
+| update step | `update: <name>` | `effects`, and §9's `forEach` |
+| wait | `wait: <name>` | `after` or `at` |
+| `if` block | `if: <condition>` | `then`, `else`, `name` |
+| parallel block | `parallel:` a map from branch label to sequence | `name` |
+| choice block | `choice:` a map from option label to sequence | `by`, `timeout`, `default`, `name` |
+| `forEach` block | `forEach: <expression>` | `sequence`, `concurrency`, `orderBy`, `completion`, `name` |
+| repeat block | `repeat:` a sequence | `until`, `maxIterations`, `name` |
 
 A sequence is a YAML list of nodes. A node with `forEach` and `activity` (or `update`) is the shorthand of §9.1, not a block.
 
-At model level, `model: <id>` starts the file and every process starts with `process: <id>`.
+At model level, `model: <name>` starts the file and every process starts with `process: <name>`. Every node and model element may also have `title` and `description`.
+
+### 1.2 Keys and names
+
+A few keys are shorter than the metamodel attribute they write, because the attribute name is reserved in Jjodel (`type`, `with`, `default`, `parent`):
+
+| Key | On | Writes |
+| --- | --- | --- |
+| `type` | an activity | `Activity.activityType` |
+| `type` | an attribute or output | `NamedField.dataType` |
+| `type` | a resource | `EducationalResource.resourceType`, `PhysicalResource.resourceType` |
+| `default` | an attribute or output | `NamedField.defaultValue` |
+| `default` | a choice block | `ChoiceBlock.defaultBranch` |
+| `parent` | a competence | `Competence.parentCompetence` |
+| `with` | an activity | `Activity.arguments` |
+
+Maps in the notation are lists of objects in the metamodel: `roles: { ROLE: n..m }` on a process is a list of `RoleCardinality`, `performers: { ROLE: <people> }` a list of `RoleBinding`, and `with: { <input>: <value> }` and `given: { <attribute>: <value> }` lists of `AttributeValue`, each naming the attribute it gives a value to. `TRAINER` and `LEARNER` are never declared: every model has them.
 
 ---
 
@@ -96,20 +112,20 @@ At model level, `model: <id>` starts the file and every process starts with `pro
 An introductory SQL course: a lecture, personalised practice that produces a solution, automatic grading, a review in pairs, a recap lecture if the class scored low, and a final discussion of the solutions.
 
 ```yaml
-model: sql-course
+model: sqlCourse
 roles:
-  - { id: OBSERVER, description: "Watches and takes notes; is not assessed" }
+  - { name: OBSERVER, description: "Watches and takes notes; is not assessed" }
 competences:
-  - { id: sql.tables }
-  - { id: sql.select }
+  - { name: sql_tables }
+  - { name: sql_select }
 goals:
-  - { id: G-tables, competence: sql.tables, targetLevel: 0.5 }
-  - { id: G-select, competence: sql.select, targetLevel: 0.7 }
+  - { name: G_tables, competence: sql_tables, targetLevel: 0.5 }
+  - { name: G_select, competence: sql_select, targetLevel: 0.7 }
 strategies:
-  - { id: worked-examples, name: "Worked examples" }
-  - { id: peer-learning,   name: "Peer learning" }
+  - { name: workedExamples, title: "Worked examples" }
+  - { name: peerLearning,   title: "Peer learning" }
 artifactTypes:
-  - id: SqlSolution
+  - name: SqlSolution
     attributes:
       - { name: exercise,    type: String }
       - { name: passesTests, type: Bool }
@@ -122,54 +138,53 @@ state:
     - { name: gallery,   type: Set<SqlSolution>, default: [] }
     - { name: groups,    type: Set<Group>,       default: [] }   # review pairs
 agents:
-  - id: sql-tutor
-    services: [sql-sandbox]
+  - name: sqlTutor
+    services: [sqlSandbox]
     reads: [learner.mastery]
     writes: [course.groups]
-  - id: grader
+  - name: grader
     writes: [learner.mastery, learner.lastScore]
 services:
-  - id: sql-sandbox                                     # called by the tutor agent
+  - name: sqlSandbox                                     # called by the tutor agent
     inputs:  [ { name: query,  type: String } ]
     outputs: [ { name: result, type: String } ]
 resources:
-  - { id: select-slides, type: SLIDES, uri: "https://example.org/sql/select.pdf", goals: [G-select] }
-  - { id: web-sandbox,   type: TOOL,   uri: "https://example.org/sql/sandbox" }   # used by learners
+  - { name: selectSlides, type: SLIDES, uri: "https://example.org/sql/select.pdf", goals: [G_select] }
+  - { name: webSandbox,   type: TOOL,   uri: "https://example.org/sql/sandbox" }   # used by learners
 
 processes:
-  - process: intro-sql
+  - process: introSql
     roles: { TRAINER: 1, LEARNER: 2..*, OBSERVER: 0..2 }
-    goals: [G-select]
-    strategies: [worked-examples, peer-learning]
+    goals: [G_select]
+    strategies: [workedExamples, peerLearning]
     sequence:                                           # the nodes run in the order written
       - activity: lecture
         type: LECTURE
         modality: IN_PERSON
         performers: [TRAINER, LEARNER, OBSERVER]        # everyone in these roles
-        resources: [select-slides]
+        resources: [selectSlides]
 
       - activity: practice
         forEach: people(LEARNER)                        # one instance per learner
         completion: { fraction: 0.8 }
-        goals: [G-select]
+        goals: [G_select]
         adaptive:
           constraints: { maxActivities: 4, maxDuration: 60min, modalities: [ONLINE_ASYNC],
-                         strategies: [worked-examples] }
-          generator: sql-tutor
+                         strategies: [workedExamples] }
+          generator: sqlTutor
           maxIterations: 2                              # until: by default, every goal reached
-          fallback: standard-practice                   # a hand-written process, not shown
         requires:
-          - if: learner.priorSql or learner.mastery[@sql.tables] >= 0.5
-            goal: G-tables
+          - if: learner.priorSql or learner.mastery[@sql_tables] >= 0.5
+            goal: G_tables
         performers: { LEARNER: learner }
-        agents: [sql-tutor]
-        resources: [web-sandbox]
-        outputs: [ { name: solution, type: SqlSolution } ]   # every fragment must return it
+        agents: [sqlTutor]
+        resources: [webSandbox]
+        outputs: [ { name: submittedSolution, type: SqlSolution } ]   # every fragment must return it
         effects:
-          - learner.solution = $output.solution
-          - course.gallery += $output.solution
+          - learner.solution = $output.submittedSolution
+          - course.gallery += $output.submittedSolution
         onUnmet:
-          do: { activity: catch-up, goals: goals($unmet), adaptive: { generator: sql-tutor },
+          do: { activity: catchUp, goals: goals($unmet), adaptive: { generator: sqlTutor },
                 performers: { LEARNER: learner } }
           jumpTo: practice                              # back to practice: prerequisites checked again
           maxAttempts: 2
@@ -182,16 +197,16 @@ processes:
         outputs: [ { name: score, type: Real } ]
         effects:
           - learner.lastScore = $output.score
-          - learner.mastery[@sql.select] = max(learner.mastery[@sql.select], $output.score)
+          - learner.mastery[@sql_select] = max(learner.mastery[@sql_select], $output.score)
 
-      - activity: form-pairs
+      - activity: formPairs
         type: GROUP_FORMATION
-        agents: [sql-tutor]
+        agents: [sqlTutor]
         outputs: [ { name: pairs, type: Set<Group> } ]
         effects:
           - course.groups = $output.pairs
 
-      - activity: peer-review
+      - activity: peerReview
         type: FEEDBACK
         forEach: course.groups                          # one instance per pair
         performers: { LEARNER: group.members }
@@ -204,7 +219,7 @@ processes:
             modality: IN_PERSON
             performers: [TRAINER, LEARNER]
 
-      - activity: final-discussion
+      - activity: finalDiscussion
         type: DISCUSSION
         modality: IN_PERSON
         performers: [TRAINER, LEARNER, OBSERVER]
@@ -217,7 +232,7 @@ processes:
 | `priorSql` | a provided, read-only attribute (§3.3) |
 | `practice` | an adaptive activity run once per learner, with an AI tutor, a tool resource, a prerequisite with a remediation, and an artifact added to a shared collection (§5, §8, §9.1) |
 | `grading` | an activity done by an agent alone, only for the learners who have a solution (§5.2) |
-| `form-pairs`, `peer-review` | groups formed by an agent, and an activity run once per group on the group's artifacts (§5.5, §7.4) |
+| `formPairs`, `peerReview` | groups formed by an agent, and an activity run once per group on the group's artifacts (§5.5, §7.4) |
 | the `if` | a condition on the class's scores, with no `else` (§7.1) |
 
 ---
@@ -228,7 +243,7 @@ A model declares once everything its processes share. Every key is optional exce
 
 | Key | Content | Metamodel |
 | --- | --- | --- |
-| `model` | the model's id; `name` and `description` may follow | `Model` |
+| `model` | the model's name; `title` and `description` may follow | `Model` |
 | `roles` | roles in addition to `TRAINER` and `LEARNER` | `Role` |
 | `competences`, `goals`, `strategies` | what can be learned, target levels, teaching approaches | `Competence`, `Goal`, `Strategy` |
 | `artifactTypes` | the kinds of artifact that activities produce | `ArtifactType` |
@@ -236,21 +251,21 @@ A model declares once everything its processes share. Every key is optional exce
 | `agents` | agent profiles | `AgentProfile` |
 | `services` | external services | `Service` |
 | `resources` | material, tools for people, rooms, labs | `Resource` |
-| `processes` | a list of processes, each starting with `process: <id>` | `Process` |
+| `processes` | a list of processes, each starting with `process: <name>` | `Process` |
 
 ### 3.1 Roles, competences, goals, strategies
 
 ```yaml
 roles:
-  - { id: OBSERVER,    description: "Watches and takes notes; is not assessed" }
-  - { id: FACILITATOR, description: "Moderates a group's discussion" }
+  - { name: OBSERVER,    description: "Watches and takes notes; is not assessed" }
+  - { name: FACILITATOR, description: "Moderates a group's discussion" }
 competences:
-  - { id: D07,         name: "AI-Augmented Decision Making" }
-  - { id: D07.justify, name: "Justify an instructional decision", parent: D07 }
+  - { name: D07,         title: "AI-Augmented Decision Making" }
+  - { name: D07_justify, title: "Justify an instructional decision", parent: D07 }
 goals:
-  - { id: G-justify, competence: D07.justify, targetLevel: 0.7, bloomLevel: EVALUATE }
+  - { name: G_justify, competence: D07_justify, targetLevel: 0.7, bloomLevel: EVALUATE }
 strategies:
-  - { id: worked-examples, name: "Worked examples",
+  - { name: workedExamples, title: "Worked examples",
       description: "Learners study solved problems before solving their own" }
 ```
 
@@ -258,15 +273,15 @@ strategies:
 
 ```yaml
 artifactTypes:
-  - id: ToolCard
+  - name: ToolCard
     description: "One lecturer's experience with an AI tool"
     attributes:
       - { name: tool,     type: String }
       - { name: approved, type: Bool }      # allowed by the institutional guidance
-  - id: DecisionLog
+  - name: DecisionLog
     attributes:
       - { name: decision, type: String }    # ACCEPT / ADAPT / REJECT
-  - id: Checklist                           # no attributes the process needs to read
+  - name: Checklist                           # no attributes the process needs to read
 ```
 
 Every artifact also has `authors`, `activity`, `createdAt` and `previous` (§5.5).
@@ -298,20 +313,20 @@ state:
 
 ```yaml
 agents:
-  - id: sql-tutor
-    services: [sql-sandbox]                 # services the agent may call
+  - name: sqlTutor
+    services: [sqlSandbox]                 # services the agent may call
     reads: [learner.mastery]                # state it may read
-  - id: grader
+  - name: grader
     writes: [learner.mastery, learner.lastScore]   # state it may write (implies read)
 services:
-  - id: lms-export
+  - name: lmsExport
     inputs:  [ { name: score, type: Real } ]
     outputs: [ { name: receipt, type: String } ]
 resources:
-  - { id: select-slides, type: SLIDES, uri: "https://example.org/select.pdf", goals: [G-select],
+  - { name: selectSlides, type: SLIDES, uri: "https://example.org/select.pdf", goals: [G_select],
       duration: 20min }
-  - { id: web-sandbox, type: TOOL, uri: "https://example.org/sandbox" }
-  - { id: lab-2, type: LAB, capacity: 20 }
+  - { name: webSandbox, type: TOOL, uri: "https://example.org/sandbox" }
+  - { name: lab_2, type: LAB, capacity: 20 }
 ```
 
 Educational resource types: `DOCUMENT`, `SLIDES`, `VIDEO`, `DATASET`, `INTERACTIVE`, `LINK`, `TOOL`. Physical resource types: `ROOM`, `LAB`, `DEVICE`, `OTHER`; a physical resource has a `capacity` and no `uri`.
@@ -322,14 +337,14 @@ Educational resource types: `DOCUMENT`, `SLIDES`, `VIDEO`, `DATASET`, `INTERACTI
 
 ```yaml
 processes:
-  - process: teaching-segment
-    name: "One trainee's teaching segment"
+  - process: teachingSegment
+    title: "One trainee's teaching segment"
     roles:                                  # how many people each role needs
       TRAINER:  1
       LEARNER:  2..*
       OBSERVER: 0..1
-    goals: [G-justify]                      # goals the process works towards
-    strategies: [ai-assisted-microteaching] # strategies it implements
+    goals: [G_justify]                      # goals the process works towards
+    strategies: [aiAssistedMicroteaching] # strategies it implements
     inputs:                                 # passed by the calling activity, read as process.<name>
       - { name: trainee, type: Human }
       - { name: plan,    type: SegmentPlan | null }
@@ -348,11 +363,11 @@ processes:
 
 ## 5. Activities
 
-An activity starts with `activity: <id>`. Its keys, grouped:
+An activity starts with `activity: <name>`. Its keys, grouped:
 
 | Group | Keys | § |
 | --- | --- | --- |
-| what | `type`, `name`, `description`, `goals`, `modality` | 5.1 |
+| what | `type`, `title`, `description`, `goals`, `modality` | 5.1 |
 | how its content is defined | `calls`, `adaptive`, `invokes`, `with` | 5.6, 5.7 |
 | who | `performers`, `agents` | 5.2 |
 | repetition (shorthand) | `forEach`, `concurrency`, `orderBy`, `completion` | 9.1 |
@@ -372,7 +387,7 @@ An activity starts with `activity: <id>`. Its keys, grouped:
 ```yaml
 performers: [TRAINER, LEARNER]                       # everyone in these roles (§9.2)
 performers: { LEARNER: learner }                     # the learner of this run
-performers: { LEARNER: "filter(l in people(LEARNER) where l.mastery[@sql.select] < 0.5)" }   # quoted: [ ] inside { }
+performers: { LEARNER: "filter(l in people(LEARNER) where l.mastery[@sql_select] < 0.5)" }   # quoted: [ ] inside { }
 performers:
   FACILITATOR: filter(m in group.members where m.teamLeader)
   LEARNER:     filter(m in group.members where not m.teamLeader)
@@ -393,8 +408,8 @@ A person plays at most one role in an activity instance. The same person may tak
 **For each learner or group.** `forEach` on an activity runs it once per element, with `learner` (or `group`) bound to the element **whatever role it plays**, even none. This is how a learner can act as a trainer and still be the one whose state changes:
 
 ```yaml
-- activity: teach-segment
-  calls: teaching-segment
+- activity: teachSegment
+  calls: teachingSegment
   forEach: people(LEARNER)
   concurrency: SEQUENTIAL                            # one trainee at a time
   performers:
@@ -442,7 +457,7 @@ outputs:
     type: Set<Group>
     ensure: all(t in $output.teams where size(t.members) == 4 and t.challenger != null)
 onError:
-  jumpTo: form-teams                                 # form the teams again
+  jumpTo: formTeams                                 # form the teams again
   maxAttempts: 3
 ```
 
@@ -461,7 +476,7 @@ outputs:
 
 ```yaml
 outputs:
-  - { name: revised, type: Material, given: { previous: learner.material } }
+  - { name: revised, type: Material, previous: learner.material }
 effects:
   - learner.material = $output.revised
 ```
@@ -480,14 +495,14 @@ uses: filter(c in course.board where c.approved and not (learner in c.authors))
 **Groups.** An output of type `Group` or `Set<Group>` creates groups, usually in a `GROUP_FORMATION` activity; whoever forms them may give values to their attributes. Store them in state and run activities per group:
 
 ```yaml
-- activity: form-teams
+- activity: formTeams
   type: GROUP_FORMATION
   performers: [TRAINER]
   outputs: [ { name: teams, type: Set<Group> } ]       # each team formed with its challenger
   effects:
     - course.groups = $output.teams
 
-- activity: defend-choice
+- activity: defendChoice
   type: DISCUSSION
   forEach: course.groups                               # one instance per team
   performers:
@@ -503,15 +518,15 @@ uses: filter(c in course.board where c.approved and not (learner in c.authors))
 `calls: <process>` details the activity in another process. `with` gives the values of the process's inputs, evaluated in the calling instance (with its `learner` or `group`); the process's outputs come back as `$output`:
 
 ```yaml
-- activity: teach-segment                            # in the calling process
-  calls: teaching-segment
+- activity: teachSegment                            # in the calling process
+  calls: teachingSegment
   forEach: people(LEARNER)
   performers: [TRAINER, LEARNER]
   with: { trainee: learner, plan: learner.segmentPlan }
   effects:
     - learner.lastDecision = $output.decision
 
-- activity: open-segment                             # inside teaching-segment
+- activity: openSegment                             # inside teachingSegment
   type: LECTURE
   performers: [TRAINER, LEARNER]
   uses: process.plan
@@ -520,8 +535,8 @@ uses: filter(c in course.board where c.approved and not (learner in c.authors))
 The people of the called process are the calling instance's performers, role by role; they must meet the process's `roles`. `invokes: <service>` makes the engine call a service, with `with` for its inputs and its outputs as `$output`; such an activity has no performers:
 
 ```yaml
-- activity: export-grades
-  invokes: lms-export
+- activity: exportGrades
+  invokes: lmsExport
   forEach: people(LEARNER)
   with: { score: learner.lastScore }
 ```
@@ -532,7 +547,7 @@ An adaptive activity is defined by its `goals` and the constraints on what may b
 
 ```yaml
 - activity: practice
-  goals: [G-select]                         # the fragment works towards these goals
+  goals: [G_select]                         # the fragment works towards these goals
   adaptive:
     constraints:
       maxActivities: 4
@@ -541,18 +556,17 @@ An adaptive activity is defined by its `goals` and the constraints on what may b
       types: [STUDY, EXERCISE, ASSESSMENT]  # allowed activity types
       requiredTypes: [EXERCISE]             # must appear at least once
       lastType: ASSESSMENT
-      agents: [sql-tutor]
-      resources: [web-sandbox]
-      strategies: [worked-examples]
-    generator: sql-tutor                    # the agent that generates fragments
-    until: reached(@G-select)               # the default: every goal of the activity reached
+      agents: [sqlTutor]
+      resources: [webSandbox]
+      strategies: [workedExamples]
+    generator: sqlTutor                    # the agent that generates fragments
+    until: reached(@G_select)               # the default: every goal of the activity reached
     maxIterations: 2                        # how many fragments may be generated in turn
-    fallback: standard-practice             # a hand-written process if generation fails
-  performers: { LEARNER: learner }
-  outputs: [ { name: solution, type: SqlSolution } ]
+    fallback: standardPractice             # a hand-written process if generation fails
+  performers: { LEARNER: learner }          # no outputs: they are standardPractice's
 ```
 
-Every key of `adaptive` is optional; an empty constraint list means no restriction. Every fragment, and the fallback, must return the activity's outputs. A fragment's people are the activity instance's performers.
+Every key of `adaptive` is optional; an empty constraint list means no restriction. The outputs are the activity's or, with a `fallback`, the fallback process's (the activity then has none, as names are unique in the model); every fragment must return them. A fragment's people are the activity instance's performers.
 
 ### 5.8 Prerequisites
 
@@ -560,12 +574,12 @@ Every key of `adaptive` is optional; an empty constraint list means no restricti
 
 ```yaml
 requires:
-  - if: learner.mastery[@D04.choices] >= 0.4
-    goal: G-identify
+  - if: learner.mastery[@D04_choices] >= 0.4
+    goal: G_identify
   - learner.consentGiven                      # a condition with no goal (§9.6)
 onUnmet:
-  do: { activity: recap-choices, type: STUDY, performers: { LEARNER: learner } }
-  jumpTo: write-own-prompt                    # try again after the recap
+  do: { activity: recapChoices, type: STUDY, performers: { LEARNER: learner } }
+  jumpTo: writeOwnPrompt                    # try again after the recap
   maxAttempts: 2
   exhausted: PROCEED                          # after two recaps, the learner goes ahead anyway
 ```
@@ -577,22 +591,22 @@ onUnmet:
 An **update step** changes state with no people and no agents; it completes as soon as it runs:
 
 ```yaml
-- update: next-session
+- update: nextSession
   effects:
     - course.session = course.session + 1
 
-- update: share-team-score                    # give each team member the team's result
+- update: shareTeamScore                    # give each team member the team's result
   forEach: filter(l in people(LEARNER) where size(l.groups) > 0)
   effects:
-    - learner.mastery[@D09.criteria] = max(learner.mastery[@D09.criteria], avg(g.score for g in learner.groups))
+    - learner.mastery[@D09_criteria] = max(learner.mastery[@D09_criteria], avg(g.score for g in learner.groups))
 ```
 
 A **wait** pauses the flow for a duration (`after`) or until a time (`at`):
 
 ```yaml
-- wait: one-week-later
+- wait: oneWeekLater
   after: 7d
-- wait: until-exam
+- wait: untilExam
   at: course.examDate
 ```
 
@@ -624,7 +638,7 @@ Blocks nest: every sequence inside a block may contain any node, blocks included
   then: [ { activity: extension, type: EXERCISE, performers: { LEARNER: learner } } ]
   else:
     - if: learner.lastScore >= 0.5
-      then: [ { activity: practice-more, type: EXERCISE, performers: { LEARNER: learner } } ]
+      then: [ { activity: practiceMore, type: EXERCISE, performers: { LEARNER: learner } } ]
       else: [ { activity: tutoring, type: FEEDBACK, performers: { TRAINER: people(TRAINER), LEARNER: learner } } ]
 ```
 
@@ -637,16 +651,16 @@ Different things at the same time, usually by different people. Each branch has 
 ```yaml
 - parallel:
     learners write their cases:
-      - activity: draft-cases
+      - activity: draftCases
         type: EXERCISE
         forEach: people(LEARNER)
         performers: { LEARNER: learner }
-      - activity: refine-cases
+      - activity: refineCases
         type: EXERCISE
         forEach: people(LEARNER)
         performers: { LEARNER: learner }
     trainer prepares the rubric:
-      - activity: prepare-rubric
+      - activity: prepareRubric
         type: STUDY
         performers: [TRAINER]
 ```
@@ -662,7 +676,7 @@ A person picks one branch while the process runs. The labels are the options sho
   sequence:
     - choice:
         Study a worked example first:
-          - activity: worked-example
+          - activity: workedExample
             type: STUDY
             performers: { LEARNER: learner }
         Go straight to the exercise: []     # choosing it runs nothing
@@ -687,14 +701,14 @@ The same steps for each person or group: the sequence runs once per element (a *
   sequence:
     - if: learner.toolCard == null          # only who has no card yet ...
       then:
-        - activity: write-tool-card         # ... writes it first
+        - activity: writeToolCard         # ... writes it first
           type: EXERCISE
           performers: { LEARNER: learner }
           outputs: [ { name: card, type: ToolCard } ]
           effects:
             - learner.toolCard = $output.card
             - course.board += $output.card
-    - activity: gallery-walk                # then everyone walks, without waiting for the others
+    - activity: galleryWalk                # then everyone walks, without waiting for the others
       type: DISCUSSION
       performers: { LEARNER: learner }
       uses: filter(c in course.board where not (learner in c.authors))
@@ -704,11 +718,11 @@ The same steps for each person or group: the sequence runs once per element (a *
 | --- | --- | --- |
 | `forEach` | the people (`Set<Human>`) or groups (`Set<Group>`), evaluated once when the block is reached | required |
 | `concurrency` | `PARALLEL`: runs go together; `SEQUENTIAL`: one at a time, each starting when the previous one ends | `PARALLEL` |
-| `orderBy` | with `SEQUENTIAL`, the order of the runs: an expression per element, ascending | by element id |
+| `orderBy` | with `SEQUENTIAL`, the order of the runs: an expression per element, ascending | by element name |
 | `completion` | when the block may end before every run has: `{ atLeast: n }`, `{ fraction: x }` or `{ timeout: d }` | every run |
 
 ```yaml
-- activity: present-prompt                  # forEach on an activity (§9.1)
+- activity: presentPrompt                  # forEach on an activity (§9.1)
   type: DISCUSSION
   forEach: people(LEARNER)
   concurrency: SEQUENTIAL
@@ -729,26 +743,26 @@ Doing something again until it succeeds, without anything failing. The sequence 
   concurrency: SEQUENTIAL
   sequence:
     - repeat:
-        - activity: defend-choice
+        - activity: defendChoice
           type: DISCUSSION
           performers: { LEARNER: group.members }
           outputs: [ { name: kept, type: Bool } ]
           effects:
             - group.choiceKept = $output.kept
         - if: not group.choiceKept
-          then: [ { activity: revise-matrix, type: EXERCISE, performers: { LEARNER: group.members } } ]
+          then: [ { activity: reviseMatrix, type: EXERCISE, performers: { LEARNER: group.members } } ]
       until: group.choiceKept
       maxIterations: 2
 ```
 
 If what follows depends on success, follow the block with an `if` on the same condition.
 
-### 7.6 Block ids
+### 7.6 Block names
 
-A block takes an `id` only when a handler jumps to it (§8):
+A block is written with a `name` only when a handler jumps to it (§8); otherwise a tool gives it a generated name (in Jjodel, the instance name Jjodel picks):
 
 ```yaml
-- id: choose-path
+- name: choosePath
   choice:
     ...
 ```
@@ -778,14 +792,14 @@ Each handler may have:
 
 ```yaml
 onUnmet:
-  do: { activity: catch-up, goals: goals($unmet), adaptive: { generator: sql-tutor },
+  do: { activity: catchUp, goals: goals($unmet), adaptive: { generator: sqlTutor },
         performers: { LEARNER: learner } }
   jumpTo: practice
   maxAttempts: 2
   exhausted: SKIP
 ```
 
-**Jump rules.** `jumpTo` names an activity, update step, wait or block with an `id` in the same process. A jump:
+**Jump rules.** `jumpTo` names an activity, update step, wait or named block in the same process. A jump:
 
 - may leave a `parallel` block (all its branches are cancelled) or restart it by naming it, but never enters one of its branches from outside;
 - may enter the branch of an `if` or `choice` block (the rest of the branch runs; nothing is decided again);
@@ -808,11 +822,10 @@ Each shorthand has exactly one expansion into the metamodel. A formatter can alw
 | 9.2 | `performers: [R1, R2]` | `performers: { R1: people(R1), R2: people(R2) }` |
 | 9.3 | role cardinality `n`, `n..m`, `n..*` | `{ min: n, max: n }`, `{ min: n, max: m }`, `{ min: n }` |
 | 9.4 | type `T \| null` | `type: T, optional: true` |
-| 9.5 | a YAML list in an expression slot: `[a, b]` | the set literal `[a, b]`; in `goals`, a list of goal ids `[G1, G2]` is `[@G1, @G2]` |
+| 9.5 | a YAML list in an expression slot: `[a, b]` | the set literal `[a, b]`; in `goals`, a list of goal names `[G1, G2]` is `[@G1, @G2]` |
 | 9.6 | a prerequisite written as a condition | `{ if: <condition> }` (no goal) |
 | 9.7 | effect line `p = e` / `p += e` | `Effect { target: p, operator: SET / ADD, value: e }` |
-| 9.8 | `if` without `else` | `else: []` |
-| 9.9 | an optional attribute without `default` | `default: null` |
+| 9.8 | an optional attribute without `default` | `default: null` |
 
 **9.1 in detail.**
 
@@ -827,7 +840,7 @@ Each shorthand has exactly one expansion into the metamodel. A formatter can alw
                                                    timeout: 25min
 ```
 
-Use the short form when the repeated part is a single activity or update step, and the block when it is several nodes. The activity's handlers act within the run, so its `jumpTo` is itself or left out. A block id cannot be given in the short form: a jump to the activity restarts that run's instance, not every run.
+Use the short form when the repeated part is a single activity or update step, and the block when it is several nodes. The activity's handlers act within the run, so its `jumpTo` is itself or left out. A block name cannot be given in the short form: a jump to the activity restarts that run's instance, not every run.
 
 ---
 
@@ -878,21 +891,21 @@ Use the short form when the repeated part is a single activity or update step, a
 ## 11. Quick reference
 
 ```yaml
-model: <id>                      name, description
-roles:         [ { id: ROLE, name, description } ]
-competences:   [ { id, name, parent } ]
-goals:         [ { id, competence, targetLevel, bloomLevel } ]
-strategies:    [ { id, name, description } ]
-artifactTypes: [ { id: TypeName, attributes: [ <attribute> ] } ]
+model: <name>                    title, description
+roles:         [ { name: ROLE, title, description } ]
+competences:   [ { name, title, parent } ]
+goals:         [ { name, competence, targetLevel, bloomLevel } ]
+strategies:    [ { name, title, description } ]
+artifactTypes: [ { name: TypeName, attributes: [ <attribute> ] } ]
 state:         { learner: [ <attribute> ], group: [ <attribute> ], course: [ <attribute> ] }
-agents:        [ { id, services, reads, writes } ]
-services:      [ { id, inputs: [ <attribute> ], outputs: [ <attribute> ] } ]
-resources:     [ { id, type, uri, goals, difficulty, modality, duration } | { id, type, capacity } ]
+agents:        [ { name, services, reads, writes } ]
+services:      [ { name, inputs: [ <attribute> ], outputs: [ <attribute> ] } ]
+resources:     [ { name, type, uri, goals, difficulty, modality, duration } | { name, type, capacity } ]
 processes:
-  - process: <id>                name, description
+  - process: <name>              title, description
     roles:      { ROLE: n | n..m | n..* }
-    goals:      [ <goal id> ]
-    strategies: [ <strategy id> ]
+    goals:      [ <goal> ]
+    strategies: [ <strategy> ]
     inputs:     [ <attribute> ]
     outputs:    [ <attribute> ]
     sequence:   [ <node> ]
@@ -900,30 +913,30 @@ processes:
 <attribute>: { name, type: <type> | <type> | null, default, provided, description }
 
 <node>:
-  - activity: <id>               name, description
+  - activity: <name>             title, description
     type: LECTURE | STUDY | EXERCISE | ASSESSMENT | DISCUSSION | FEEDBACK | APPROVAL | GROUP_FORMATION
-    goals: [ <goal id> ] | <expression>
+    goals: [ <goal> ] | <expression>
     modality: IN_PERSON | ONLINE_SYNC | ONLINE_ASYNC
-    calls: <process id> | adaptive: { constraints, generator, until, maxIterations, fallback } | invokes: <service id>
+    calls: <process> | adaptive: { constraints, generator, until, maxIterations, fallback } | invokes: <service>
     with: { <input>: <expression> }
     performers: [ ROLE ] | { ROLE: <people> }
-    agents: [ <agent id> ]
+    agents: [ <agent> ]
     forEach: <people or groups>  concurrency, orderBy, completion     # shorthand, §9.1
-    requires: [ <condition> | { if: <condition>, goal: <goal id> } ]
+    requires: [ <condition> | { if: <condition>, goal: <goal> } ]
     duration: <duration>
     timeout: <duration>
-    resources: [ <resource id> ]
+    resources: [ <resource> ]
     uses: <artifacts>
-    outputs: [ { name, type, authors, given: { <attribute>: <expression> }, ensure } ]
+    outputs: [ { name, type, authors, given: { <attribute>: <expression> }, previous, ensure } ]
     effects: [ <path> = <expression> | <path> += <expression> ]
-    onUnmet | onTimeout | onError: { do: <activity>, jumpTo: <node id>, maxAttempts, exhausted: FAIL | SKIP | PROCEED }
+    onUnmet | onTimeout | onError: { do: <activity>, jumpTo: <node>, maxAttempts, exhausted: FAIL | SKIP | PROCEED }
 
-  - update: <id>                 effects (and forEach, §9.1)
-  - wait: <id>                   after: <duration> | at: <timestamp>
-  - if: <condition>              then: [ <node> ], else: [ <node> ], id
-  - parallel: { <label>: [ <node> ] }                                  id
-  - choice:   { <label>: [ <node> ] }   by: <people>, timeout, default, id
+  - update: <name>               effects (and forEach, §9.1)
+  - wait: <name>                 after: <duration> | at: <timestamp>
+  - if: <condition>              then: [ <node> ], else: [ <node> ], name
+  - parallel: { <label>: [ <node> ] }                                  name
+  - choice:   { <label>: [ <node> ] }   by: <people>, timeout, default, name
   - forEach: <people or groups>  sequence: [ <node> ], concurrency: PARALLEL | SEQUENTIAL, orderBy,
-                                 completion: { atLeast | fraction | timeout }, id
-  - repeat: [ <node> ]           until: <condition>, maxIterations: n, id
+                                 completion: { atLeast | fraction | timeout }, name
+  - repeat: [ <node> ]           until: <condition>, maxIterations: n, name
 ```

@@ -214,7 +214,7 @@ class Artifact {
   producedIn: Ref<ActivityInstance>
   content: URI?                           // the content held by the engine (text, file, card)
   createdAt: Timestamp
-  previous: Ref<Artifact>?                // the output's given previous; null otherwise
+  previous: Ref<Artifact>?                // the output's previous; null otherwise
 }
 ```
 
@@ -540,7 +540,7 @@ If generation or validation fails, or `until` is still false after the last iter
 An expression that cannot be evaluated (division by zero, a `forEach`, performer binding or `by` that is `null`, a value of the wrong type from a service) is a runtime error:
 
 - in a condition (`if`, `requires`, `until`, `ensure`), the result is `false` and the error is logged;
-- in an effect, a binding (`performers`, `by`, `authors`), a `forEach`, `with` or `given`, the activity's `onError` runs with error code `EXPR_ERROR`; outside an activity (an `if`, a `forEach` block, a choice's `by`), the process instance fails.
+- in an effect, a binding (`performers`, `by`, `authors`), a `forEach`, `with`, `given` or `previous`, the activity's `onError` runs with error code `EXPR_ERROR`; outside an activity (an `if`, a `forEach` block, a choice's `by`), the process instance fails.
 
 ---
 
@@ -676,7 +676,7 @@ Inputs travel in the token that hands control to the subpage, and outputs in the
 
 ### 4.8 Adaptive activities and late binding
 
-An adaptive activity is a substitution transition with fixed port places. The exit port has the same colour as for `calls`: the caller token and the outputs record declared by the activity. At runtime the engine generates a fragment, validates it (§3.8), compiles it to a CPN subpage, binds it to the substitution transition and lets the token in. The outer net never changes. Because every fragment and the fallback return the same outputs record, the effects of the adaptive activity compile once, ahead of time.
+An adaptive activity is a substitution transition with fixed port places. The exit port has the same colour as for `calls`: the caller token and the outputs record declared by the activity (or, with a `fallback`, by the fallback process). At runtime the engine generates a fragment, validates it (§3.8), compiles it to a CPN subpage, binds it to the substitution transition and lets the token in. The outer net never changes. Because every fragment and the fallback return the same outputs record, the effects of the adaptive activity compile once, ahead of time.
 
 ### 4.9 Agents
 

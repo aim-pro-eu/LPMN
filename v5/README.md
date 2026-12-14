@@ -2,7 +2,7 @@
 
 LPMN (Learning Process Modeling Notation) models learning processes (courses, workshops, exercises, assessments), in person, online or blended, with Coloured Petri Nets as the basis for execution and simulation.
 
-Draft 5 makes draft 4.5 simpler to read and write, with one way to say each thing, and splits the specification by level. Models express the same things and execute the same way, except for the one change to time limits noted below.
+Draft 5 makes draft 4.5 simpler to read and write, with one way to say each thing, splits the specification by level, and makes the metamodel directly implementable in Jjodel. Models express the same things and execute the same way, except for the one change to time limits noted below.
 
 ## Documents
 
@@ -14,6 +14,7 @@ Draft 5 makes draft 4.5 simpler to read and write, with one way to say each thin
 | [lpmn-runtime.md](lpmn-runtime.md) | the runtime model, the execution semantics of every construct, the mapping to Coloured Petri Nets | build engines, simulators or verifiers |
 | [simplification-plan.md](simplification-plan.md) | the analysis of draft 4 and the decisions behind draft 5 | want to know why |
 | [examples/](examples/) | the six Rennes scenarios (SCN01–SCN06) in the v5 notation | want complete models |
+| [jjodel/](jjodel/) | the metamodel as a Jjodel JjScript and the structural rules as JjEL validation rules | want to edit or validate models in Jjodel |
 | [tools/check_v5.py](tools/check_v5.py) | a structural checker: `python3 tools/check_v5.py examples/*.yaml` | write models |
 
 **First read for authors:** notation §2 (an example), §10 (which construct to use), §11 (quick reference); then the expression language §1 (at a glance).
@@ -27,12 +28,13 @@ Draft 5 makes draft 4.5 simpler to read and write, with one way to say each thin
 | 3 | **Effects as assignments** | `{ target: p, value: "e" }`, `{ target: p, append: "e" }` | `p = e`, `p += e` |
 | 4 | **Role-list performers** | `{ TRAINER: "people(TRAINER)", LEARNER: "people(LEARNER)" }` | `[TRAINER, LEARNER]` |
 | 5 | **Time limits always stop.** `timeout` stops the instance, which completes with what was handed in; `onTimeout` only adds `do` / `jumpTo`. *Behavioural change* for v4 models with `duration.max` and no `onTimeout` (none of the six scenarios) | `duration: { expected, max }`, `onTimeout: {}` | `duration`, `timeout` |
-| 6 | **Explicit update steps** | an activity with no performers and no agents | `update: <id>` |
+| 6 | **Explicit update steps** | an activity with no performers and no agents | `update: <name>` |
 | 7 | **`if` blocks** | `decision: [ { if, then }, { else } ]` | `if:`, `then:`, `else:`; many-way = `if` in `else` |
 | 8 | **Labelled branches** | `parallel: [[...], [...]]`; `exclusive: [ { option, then } ]` | `parallel:` / `choice:` map from label to sequence |
 | 9 | **One word per concept**: `goals`, `until`, `timeout`, `processes` | `contributes`, `covers`, `adaptive.goals`; `exitCondition`; `duration.max`, `after`, `deadline`; `process:` or `processes:` | see the rename table |
 | 10 | **Flatter metamodel** | `ProcessInterface`, `DecisionBranch`, `ExclusiveBranch`, `Predicate`/`ValueExpr`/`BindingExpr`, `ProcessDefinition.origin` | folded into `Process`, `IfBlock`, `Branch`, `Expression`; `origin` is runtime |
 | 11 | **Four documents** | spec (guide, expressions, rules, metamodel) + execution semantics | metamodel, notation, expression language, runtime |
+| 12 | **Jjodel-compatible** metamodel: an element's name is its identity and its Jjodel instance name; names are identifiers unique in the model; expressions and state paths are primitive values; no maps; no reserved names (metamodel §2.1) | `id` (unique per kind or process) and `name` (free text); kebab-case ids; `Expression` class; `Map<K, V>` | `name` (unique in the model) and `title`; camelCase / `_` names; `activityType`, `dataType`, `defaultValue`, `arguments`, … in the metamodel, same YAML keys |
 
 ## Migrating a draft-4 model
 
@@ -63,7 +65,7 @@ The rewrite is mechanical. Apply in order:
 | `effects: [ { target: p, value: e } ]` / `append: e` | `effects: [ p = e ]` / `p += e` |
 | binders `all/any/count/filter(x in S : p)` | `all/any/count/filter(x in S where p)` |
 | binders `collect/avg(x in S : e)` | `collect/avg(e for x in S)` |
-| an activity with no performers, agents, `calls`, `adaptive` or `invokes` | `update: <id>` with its `effects` (and `forEach`) |
+| an activity with no performers, agents, `calls`, `adaptive` or `invokes` | `update: <name>` with its `effects` (and `forEach`) |
 | `timer: x` | `wait: x` |
 | `decision: [ { if: c, then: A }, { else: B } ]` | `if: c`, `then: A`, `else: B`; more `if` branches nest in `else` |
 | `parallel: [ A, B ]` | `parallel: { <label A>: A, <label B>: B }` |
@@ -71,3 +73,8 @@ The rewrite is mechanical. Apply in order:
 | `completion: { deadline: d }` | `completion: { timeout: d }` |
 | `repeat: { until: c, maxIterations: n }` + `sequence: A` | `repeat: A`, `until: c`, `maxIterations: n` |
 | quoted expressions | unquoted, except inside `{ }` / `[ ]` when they contain `,` `[` `]` `{` `}` |
+| `id: x` and `name: "text"` on elements and blocks | `name: x` and `title: "text"` (attributes keep `name`) |
+| kebab-case and dotted ids: `peer-review`, `G-justify`, `sql.select`, `@sql.select` | identifiers: `peerReview`, `G_justify`, `sql_select`, `@sql_select` |
+| names repeated across kinds or scopes (an output named like a state attribute, two outputs or artifact attributes with the same name) | distinct names: names are unique in the model |
+| output `given: { previous: x }` | `previous: x` on the output |
+| an adaptive activity with `fallback` and `outputs` | no `outputs` on the activity: they are the fallback process's |
