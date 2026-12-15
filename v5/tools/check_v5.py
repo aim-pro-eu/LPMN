@@ -6,7 +6,7 @@ Usage: python3 check_v5.py FILE.yaml [FILE.yaml ...]
 Checks the YAML notation (kind keys, shorthands), names (identifiers, unique in the whole model, as Jjodel
 requires), the block structure, handler jumps, effect targets, roles, calls and inputs, artifact outputs,
 and reports draft-4 keys with their draft-5 replacement.
-Expressions (lpmn-expressions.md) are checked lexically (binder syntax, roots, `learner`/`group` scope), not type-checked.
+Expressions (lpmn-expressions.md) are checked lexically (binder syntax, roots, `member`/`group` scope), not type-checked.
 Exit status 1 if any file has an error. Warnings do not fail.
 """
 import re
@@ -53,8 +53,8 @@ ATTRIBUTE_KEYS = {"name", "type", "default", "provided", "description"}
 # draft-4 key -> draft-5 replacement (reported wherever the key appears)
 V4_KEYS = {
     "documentation": "description",
-    "stateSchema": "state: { learner, group, course }",
-    "learnerAttributes": "state.learner",
+    "stateSchema": "state: { member, group, course }",
+    "learnerAttributes": "state.member",
     "groupAttributes": "state.group",
     "contextAttributes": "state.course",
     "interface": "the keys directly under the process (people -> roles)",
@@ -80,7 +80,7 @@ V4_KEYS = {
 ELEMENT_LISTS = ("roles", "competences", "goals", "strategies", "artifactTypes", "agents", "services", "resources")
 ELEMENT_KEYS = {"name", "title", "description"}
 
-EFFECT_RE = re.compile(r"^\s*((?:learner|group|course|process)\.[A-Za-z_][A-Za-z0-9_]*(?:\[@[^\]]+\])?)"
+EFFECT_RE = re.compile(r"^\s*((?:member|group|course|process)\.[A-Za-z_][A-Za-z0-9_]*(?:\[@[^\]]+\])?)"
                        r"\s*(\+=|=)(?!=)\s*(.+)$", re.S)
 STRING_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
 CARD_RE = re.compile(r"^(\d+)(\.\.(\d+|\*))?$")
@@ -170,8 +170,10 @@ class Checker:
             self.err(where, f"{slot} `{expr}`: `$missing` is draft 4; use `$unmet`")
         if e.count("(") != e.count(")") or e.count("[") != e.count("]"):
             self.err(where, f"{slot} `{expr}`: unbalanced brackets")
-        if re.search(r"\blearner\b", e) and "people" not in ctx:
-            self.err(where, f"{slot} `{expr}` reads `learner` outside a forEach over people")
+        if re.search(r"(?<![.$])\blearner\b", e):
+            self.err(where, f"{slot} `{expr}`: the root `learner` is now `member`")
+        if re.search(r"(?<![.$])\bmember\b", e) and "people" not in ctx:
+            self.err(where, f"{slot} `{expr}` reads `member` outside a forEach over people")
         if re.search(r"\bgroup\b(?!s)", e) and "groups" not in ctx:
             self.err(where, f"{slot} `{expr}` reads `group` outside a forEach over groups")
 
@@ -181,7 +183,7 @@ class Checker:
         m = re.match(r"^\s*filter\s*\(\s*\w+\s+in\s+(.+?)\s+where\b", e)
         if m:
             e = m.group(1)
-        m = re.match(r"^\s*(learner|group|course)\.(\w+)\s*$", e)
+        m = re.match(r"^\s*(member|group|course)\.(\w+)\s*$", e)
         if m:
             t = self.attr_types.get(m.group(1), {}).get(m.group(2))
             if t:
@@ -259,17 +261,17 @@ class Checker:
             self.artifact_types[tid] = attrs
 
         state = model.get("state") or {}
-        for k in set(state) - {"learner", "group", "course"}:
-            self.err("state", f"unknown scope `{k}` (learner, group, course)")
+        for k in set(state) - {"member", "group", "course"}:
+            self.err("state", f"unknown scope `{k}` (member, group, course)" + (": `learner` is now `member`" if k == "learner" else ""))
         self.attr_types, self.provided = {}, set()
-        for scope in ("learner", "group", "course"):
+        for scope in ("member", "group", "course"):
             names = {}
             for a in state.get(scope) or []:
                 self.check_attribute(a, f"state.{scope}", state_attr=True)
                 n = a.get("name")
                 if n in names:
                     self.err(f"state.{scope}", f"duplicate attribute {n}")
-                if (scope, n) in {("group", "members"), ("learner", "mastery"), ("learner", "groups")}:
+                if (scope, n) in {("group", "members"), ("member", "mastery"), ("member", "groups")}:
                     self.err(f"state.{scope}", f"attribute name {n} is built in")
                 names[n] = a.get("type")
                 if a.get("provided"):
@@ -570,7 +572,7 @@ class Checker:
             if "until" in ad:
                 self.check_expr(ad["until"], where, ctx, "until")
             elif "people" not in ctx:
-                self.warn(where, "adaptive outside a forEach over people: the default `until` reads `learner`")
+                self.warn(where, "adaptive outside a forEach over people: the default `until` reads `member`")
         if "with" in a:
             if not ({"calls", "invokes"} & set(a)):
                 self.err(where, "`with` only with calls or invokes")
@@ -662,7 +664,7 @@ class Checker:
                     self.err(where, f"{h}.do is an activity")
                 else:
                     if "forEach" in d:
-                        self.err(where, f"{h}.do is written without forEach: it runs for the same learner or group")
+                        self.err(where, f"{h}.do is written without forEach: it runs for the same member or group")
                     hctx = fes
                     if h == "onUnmet" and "goals" in d and "$unmet" in str(d.get("goals")):
                         for r in req:
@@ -720,11 +722,11 @@ class Checker:
             self.check_expr(value, where, ctx, "effect")
             root, rest = target.split(".", 1)
             attr = rest.split("[")[0]
-            if root == "learner" and "people" not in ctx:
+            if root == "member" and "people" not in ctx:
                 self.err(where, f"effect on {target} outside a forEach over people")
             if root == "group" and "groups" not in ctx:
                 self.err(where, f"effect on {target} outside a forEach over groups")
-            if root in ("learner", "group", "course"):
+            if root in ("member", "group", "course"):
                 if attr != "mastery" and attr not in self.attr_types.get(root, {}):
                     self.err(where, f"effect on {target}: {root}.{attr} is not declared in state.{root}")
                 if f"{root}.{attr}" in self.provided:

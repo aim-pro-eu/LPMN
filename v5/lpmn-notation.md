@@ -47,22 +47,22 @@ How LPMN models are written: the YAML text format, the shorthands and what they 
 | everything else (processes, nodes, goals, agents, resources, services) | camelCase; `_` after a code and between the levels of a hierarchy | `peerReview`, `G_justify`, `sql_select` |
 | enumeration literals | capitals | `IN_PERSON`, `SEQUENTIAL` |
 
-**References.** Where a key expects a reference to an element, write its name: `calls: teachingSegment`, `goals: [G1, G2]`, `jumpTo: practice`. Inside expressions, references to model elements are marked with `@`: `learner.mastery[@sql_select]`.
+**References.** Where a key expects a reference to an element, write its name: `calls: teachingSegment`, `goals: [G1, G2]`, `jumpTo: practice`. Inside expressions, references to model elements are marked with `@`: `member.mastery[@sql_select]`.
 
 **Expressions** ([expression language](lpmn-expressions.md)) are written as plain YAML scalars, without quotes, in block style:
 
 ```yaml
 forEach: filter(l in people(LEARNER) where l.solution != null)
 effects:
-  - learner.mastery[@sql_select] = max(learner.mastery[@sql_select], $output.score)
+  - member.mastery[@sql_select] = max(member.mastery[@sql_select], $output.score)
 ```
 
 Quote an expression only when YAML would read it otherwise:
 
-- inside a flow collection (`{ ... }` or `[ ... ]`), when it contains `,`, `[`, `]`, `{` or `}`: `{ if: "learner.mastery[@D04] >= 0.4", goal: G2 }`;
+- inside a flow collection (`{ ... }` or `[ ... ]`), when it contains `,`, `[`, `]`, `{` or `}`: `{ if: "member.mastery[@D04] >= 0.4", goal: G2 }`;
 - when it starts with `"` or `@`.
 
-A YAML list where an expression is expected is a set literal (§9): `uses: [learner.decisionLog, learner.feedbackNotes]`.
+A YAML list where an expression is expected is a set literal (§9): `uses: [member.decisionLog, member.feedbackNotes]`.
 
 **Types** are written as in the [metamodel](lpmn-metamodel.md#11-types): `Bool`, `Int`, `Real`, `String`, `Duration`, `Timestamp`, an enumeration (`EModality`), `Human`, `Group`, an artifact type, `Set<T>`. An optional type is written `T | null`: `type: Real | null`.
 
@@ -130,7 +130,7 @@ artifactTypes:
       - { name: exercise,    type: String }
       - { name: passesTests, type: Bool }
 state:
-  learner:
+  member:
     - { name: priorSql,  type: Bool, provided: true }     # known at enrolment, read-only
     - { name: lastScore, type: Real | null }
     - { name: solution,  type: SqlSolution | null }
@@ -140,17 +140,17 @@ state:
 agents:
   - name: sqlTutor
     services: [sqlSandbox]
-    reads: [learner.mastery]
+    reads: [member.mastery]
     writes: [course.groups]
   - name: grader
-    writes: [learner.mastery, learner.lastScore]
+    writes: [member.mastery, member.lastScore]
 services:
   - name: sqlSandbox                                     # called by the tutor agent
     inputs:  [ { name: query,  type: String } ]
     outputs: [ { name: result, type: String } ]
 resources:
   - { name: selectSlides, type: SLIDES, uri: "https://example.org/sql/select.pdf", goals: [G_select] }
-  - { name: webSandbox,   type: TOOL,   uri: "https://example.org/sql/sandbox" }   # used by learners
+  - { name: webSandbox,   type: TOOL,   uri: "https://example.org/sql/sandbox" }   # used by members
 
 processes:
   - process: introSql
@@ -174,18 +174,18 @@ processes:
           generator: sqlTutor
           maxIterations: 2                              # until: by default, every goal reached
         requires:
-          - if: learner.priorSql or learner.mastery[@sql_tables] >= 0.5
+          - if: member.priorSql or member.mastery[@sql_tables] >= 0.5
             goal: G_tables
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         agents: [sqlTutor]
         resources: [webSandbox]
         outputs: [ { name: submittedSolution, type: SqlSolution } ]   # every fragment must return it
         effects:
-          - learner.solution = $output.submittedSolution
+          - member.solution = $output.submittedSolution
           - course.gallery += $output.submittedSolution
         onUnmet:
           do: { activity: catchUp, goals: goals($unmet), adaptive: { generator: sqlTutor },
-                performers: { LEARNER: learner } }
+                performers: { LEARNER: member } }
           jumpTo: practice                              # back to practice: prerequisites checked again
           maxAttempts: 2
 
@@ -193,11 +193,11 @@ processes:
         type: ASSESSMENT
         forEach: filter(l in people(LEARNER) where l.solution != null)   # only who has a solution
         agents: [grader]                                # no performers: the agent does it
-        uses: learner.solution
+        uses: member.solution
         outputs: [ { name: score, type: Real } ]
         effects:
-          - learner.lastScore = $output.score
-          - learner.mastery[@sql_select] = max(learner.mastery[@sql_select], $output.score)
+          - member.lastScore = $output.score
+          - member.mastery[@sql_select] = max(member.mastery[@sql_select], $output.score)
 
       - activity: formPairs
         type: GROUP_FORMATION
@@ -247,7 +247,7 @@ A model declares once everything its processes share. Every key is optional exce
 | `roles` | roles in addition to `TRAINER` and `LEARNER` | `Role` |
 | `competences`, `goals`, `strategies` | what can be learned, target levels, teaching approaches | `Competence`, `Goal`, `Strategy` |
 | `artifactTypes` | the kinds of artifact that activities produce | `ArtifactType` |
-| `state` | the variables kept per learner, per group and for the course | `StateSchema` |
+| `state` | the variables kept per member, per group and for the course | `StateSchema` |
 | `agents` | agent profiles | `AgentProfile` |
 | `services` | external services | `Service` |
 | `resources` | material, tools for people, rooms, labs | `Resource` |
@@ -290,7 +290,7 @@ Every artifact also has `authors`, `activity`, `createdAt` and `previous` (§5.5
 
 ```yaml
 state:
-  learner:                                  # one copy per learner (mastery is built in)
+  member:                                  # one copy per member (mastery is built in)
     - { name: isMentor,          type: Bool,           provided: true }   # known before the course
     - { name: preferredModality, type: EModality,      default: ONLINE_ASYNC }
     - { name: attempts,          type: Int,            default: 0 }
@@ -315,9 +315,9 @@ state:
 agents:
   - name: sqlTutor
     services: [sqlSandbox]                 # services the agent may call
-    reads: [learner.mastery]                # state it may read
+    reads: [member.mastery]                # state it may read
   - name: grader
-    writes: [learner.mastery, learner.lastScore]   # state it may write (implies read)
+    writes: [member.mastery, member.lastScore]   # state it may write (implies read)
 services:
   - name: lmsExport
     inputs:  [ { name: score, type: Real } ]
@@ -386,7 +386,7 @@ An activity starts with `activity: <name>`. Its keys, grouped:
 
 ```yaml
 performers: [TRAINER, LEARNER]                       # everyone in these roles (§9.2)
-performers: { LEARNER: learner }                     # the learner of this run
+performers: { LEARNER: member }                     # the member of this run
 performers: { LEARNER: "filter(l in people(LEARNER) where l.mastery[@sql_select] < 0.5)" }   # quoted: [ ] inside { }
 performers:
   FACILITATOR: filter(m in group.members where m.teamLeader)
@@ -405,7 +405,7 @@ A person plays at most one role in an activity instance. The same person may tak
   agents: [grader]                                   # no performers: the grader does it
 ```
 
-**For each learner or group.** `forEach` on an activity runs it once per element, with `learner` (or `group`) bound to the element **whatever role it plays**, even none. This is how a learner can act as a trainer and still be the one whose state changes:
+**For each member or group.** `forEach` on an activity runs it once per element, with `member` (or `group`) bound to the element **whatever role it plays**, even none. This is how a member can act as a trainer and still be the one whose state changes:
 
 ```yaml
 - activity: teachSegment
@@ -413,11 +413,11 @@ A person plays at most one role in an activity instance. The same person may tak
   forEach: people(LEARNER)
   concurrency: SEQUENTIAL                            # one trainee at a time
   performers:
-    TRAINER: learner                                 # the trainee teaches ...
-    LEARNER: filter(p in people(LEARNER) where p != learner)   # ... the peers act as pupils
-  with: { trainee: learner }
+    TRAINER: member                                 # the trainee teaches ...
+    LEARNER: filter(p in people(LEARNER) where p != member)   # ... the peers act as pupils
+  with: { trainee: member }
   effects:
-    - learner.lastDecision = $output.decision        # learner = the trainee
+    - member.lastDecision = $output.decision        # member = the trainee
 ```
 
 `forEach` on an activity is a shorthand for a `forEach` block containing the activity (§9.1); everything about runs in §7.4 applies.
@@ -440,13 +440,13 @@ outputs:
   - { name: score, type: Real }
   - { name: card,  type: ToolCard }
 effects:
-  - learner.lastScore = $output.score
-  - learner.toolCard = $output.card
+  - member.lastScore = $output.score
+  - member.toolCard = $output.card
   - course.board += $output.card                     # add the card to the shared board
 ```
 
 - Effects apply when the instance completes, together: every right-hand side is evaluated on the state before, then the targets are written in order.
-- **Where effects may write.** `learner.*` only in per-learner nodes, `group.*` only in per-group nodes, `process.*` only to outputs of the enclosing process, `course.*` anywhere.
+- **Where effects may write.** `member.*` only in per-member nodes, `group.*` only in per-group nodes, `process.*` only to outputs of the enclosing process, `course.*` anywhere.
 - **Concurrent writes.** Adding (`+=`) from concurrent runs never conflicts. Setting (`=`) the same `course.*` path from concurrent runs does (the validator warns); writing a `process.*` output from concurrent runs must use `+=`.
 - An output may be optional (`type: Feedback | null`): performers may complete without handing it in. A `Set<T>` output not handed in is empty.
 - `ensure` states what an output must satisfy, checked when the instance completes; if it fails, the instance ends through `onError`:
@@ -469,27 +469,27 @@ onError:
 outputs:
   - { name: record, type: DefenceRecord, authors: group.members }   # not the observer
   - { name: point,  type: DecisionPoint, authors: people(TRAINER),
-      given: { trainee: learner, session: course.session } }
+      given: { trainee: member, session: course.session } }
 ```
 
 **Revisions.** Artifacts never change. A revision is a new artifact whose `previous` names the one it revises; the state points to the latest:
 
 ```yaml
 outputs:
-  - { name: revised, type: Material, previous: learner.material }
+  - { name: revised, type: Material, previous: member.material }
 effects:
-  - learner.material = $output.revised
+  - member.material = $output.revised
 ```
 
-`learner.material.previous.previous` is two revisions back.
+`member.material.previous.previous` is two revisions back.
 
 **Using artifacts.** `uses` gives the artifacts the performers work on (an artifact, or a set): the engine shows them to the performers and agents. It changes no state.
 
 ```yaml
-uses: learner.decisionLog
-uses: [learner.decisionLog, learner.feedbackNotes]          # a set literal (§9.5)
+uses: member.decisionLog
+uses: [member.decisionLog, member.feedbackNotes]          # a set literal (§9.5)
 uses: collect(g.protocol for g in course.groups)
-uses: filter(c in course.board where c.approved and not (learner in c.authors))
+uses: filter(c in course.board where c.approved and not (member in c.authors))
 ```
 
 **Groups.** An output of type `Group` or `Set<Group>` creates groups, usually in a `GROUP_FORMATION` activity; whoever forms them may give values to their attributes. Store them in state and run activities per group:
@@ -515,16 +515,16 @@ uses: filter(c in course.board where c.approved and not (learner in c.authors))
 
 ### 5.6 Calling a process or a service
 
-`calls: <process>` details the activity in another process. `with` gives the values of the process's inputs, evaluated in the calling instance (with its `learner` or `group`); the process's outputs come back as `$output`:
+`calls: <process>` details the activity in another process. `with` gives the values of the process's inputs, evaluated in the calling instance (with its `member` or `group`); the process's outputs come back as `$output`:
 
 ```yaml
 - activity: teachSegment                            # in the calling process
   calls: teachingSegment
   forEach: people(LEARNER)
   performers: [TRAINER, LEARNER]
-  with: { trainee: learner, plan: learner.segmentPlan }
+  with: { trainee: member, plan: member.segmentPlan }
   effects:
-    - learner.lastDecision = $output.decision
+    - member.lastDecision = $output.decision
 
 - activity: openSegment                             # inside teachingSegment
   type: LECTURE
@@ -538,7 +538,7 @@ The people of the called process are the calling instance's performers, role by 
 - activity: exportGrades
   invokes: lmsExport
   forEach: people(LEARNER)
-  with: { score: learner.lastScore }
+  with: { score: member.lastScore }
 ```
 
 ### 5.7 Adaptive activities
@@ -563,7 +563,7 @@ An adaptive activity is defined by its `goals` and the constraints on what may b
     until: reached(@G_select)               # the default: every goal of the activity reached
     maxIterations: 2                        # how many fragments may be generated in turn
     fallback: standardPractice             # a hand-written process if generation fails
-  performers: { LEARNER: learner }          # no outputs: they are standardPractice's
+  performers: { LEARNER: member }          # no outputs: they are standardPractice's
 ```
 
 Every key of `adaptive` is optional; an empty constraint list means no restriction. The outputs are the activity's or, with a `fallback`, the fallback process's (the activity then has none, as names are unique in the model); every fragment must return them. A fragment's people are the activity instance's performers.
@@ -574,11 +574,11 @@ Every key of `adaptive` is optional; an empty constraint list means no restricti
 
 ```yaml
 requires:
-  - if: learner.mastery[@D04_choices] >= 0.4
+  - if: member.mastery[@D04_choices] >= 0.4
     goal: G_identify
-  - learner.consentGiven                      # a condition with no goal (§9.6)
+  - member.consentGiven                      # a condition with no goal (§9.6)
 onUnmet:
-  do: { activity: recapChoices, type: STUDY, performers: { LEARNER: learner } }
+  do: { activity: recapChoices, type: STUDY, performers: { LEARNER: member } }
   jumpTo: writeOwnPrompt                    # try again after the recap
   maxAttempts: 2
   exhausted: PROCEED                          # after two recaps, the learner goes ahead anyway
@@ -598,7 +598,7 @@ An **update step** changes state with no people and no agents; it completes as s
 - update: shareTeamScore                    # give each team member the team's result
   forEach: filter(l in people(LEARNER) where size(l.groups) > 0)
   effects:
-    - learner.mastery[@D09_criteria] = max(learner.mastery[@D09_criteria], avg(g.score for g in learner.groups))
+    - member.mastery[@D09_criteria] = max(member.mastery[@D09_criteria], avg(g.score for g in member.groups))
 ```
 
 A **wait** pauses the flow for a duration (`after`) or until a time (`at`):
@@ -634,15 +634,15 @@ Blocks nest: every sequence inside a block may contain any node, blocks included
 - More than two ways: put an `if` in the `else`. The first condition that holds wins.
 
 ```yaml
-- if: learner.lastScore >= 0.8
-  then: [ { activity: extension, type: EXERCISE, performers: { LEARNER: learner } } ]
+- if: member.lastScore >= 0.8
+  then: [ { activity: extension, type: EXERCISE, performers: { LEARNER: member } } ]
   else:
-    - if: learner.lastScore >= 0.5
-      then: [ { activity: practiceMore, type: EXERCISE, performers: { LEARNER: learner } } ]
-      else: [ { activity: tutoring, type: FEEDBACK, performers: { TRAINER: people(TRAINER), LEARNER: learner } } ]
+    - if: member.lastScore >= 0.5
+      then: [ { activity: practiceMore, type: EXERCISE, performers: { LEARNER: member } } ]
+      else: [ { activity: tutoring, type: FEEDBACK, performers: { TRAINER: people(TRAINER), LEARNER: member } } ]
 ```
 
-- Outside a `forEach` block an `if` has no `learner` or `group`: it is decided once for everyone, on `course` and `process`. To decide per learner or group, put it in a `forEach` block (§7.4).
+- Outside a `forEach` block an `if` has no `member` or `group`: it is decided once for everyone, on `course` and `process`. To decide per member or group, put it in a `forEach` block (§7.4).
 
 ### 7.2 `parallel`
 
@@ -654,11 +654,11 @@ Different things at the same time, usually by different people. Each branch has 
       - activity: draftCases
         type: EXERCISE
         forEach: people(LEARNER)
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
       - activity: refineCases
         type: EXERCISE
         forEach: people(LEARNER)
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
     trainer prepares the rubric:
       - activity: prepareRubric
         type: STUDY
@@ -678,14 +678,14 @@ A person picks one branch while the process runs. The labels are the options sho
         Study a worked example first:
           - activity: workedExample
             type: STUDY
-            performers: { LEARNER: learner }
+            performers: { LEARNER: member }
         Go straight to the exercise: []     # choosing it runs nothing
-      by: learner
+      by: member
       timeout: 5min                         # if nobody has chosen by then ...
       default: Go straight to the exercise  # ... this option is taken
     - activity: exercise
       type: EXERCISE
-      performers: { LEARNER: learner }
+      performers: { LEARNER: member }
 ```
 
 - Without `timeout`, the block waits until someone chooses. `timeout` and `default` go together.
@@ -694,24 +694,24 @@ A person picks one branch while the process runs. The labels are the options sho
 
 ### 7.4 `forEach`
 
-The same steps for each person or group: the sequence runs once per element (a **run**), with `learner` or `group` bound to it in every node, conditions included.
+The same steps for each person or group: the sequence runs once per element (a **run**), with `member` or `group` bound to it in every node, conditions included.
 
 ```yaml
 - forEach: people(LEARNER)                  # one run per lecturer
   sequence:
-    - if: learner.toolCard == null          # only who has no card yet ...
+    - if: member.toolCard == null          # only who has no card yet ...
       then:
         - activity: writeToolCard         # ... writes it first
           type: EXERCISE
-          performers: { LEARNER: learner }
+          performers: { LEARNER: member }
           outputs: [ { name: card, type: ToolCard } ]
           effects:
-            - learner.toolCard = $output.card
+            - member.toolCard = $output.card
             - course.board += $output.card
     - activity: galleryWalk                # then everyone walks, without waiting for the others
       type: DISCUSSION
-      performers: { LEARNER: learner }
-      uses: filter(c in course.board where not (learner in c.authors))
+      performers: { LEARNER: member }
+      uses: filter(c in course.board where not (member in c.authors))
 ```
 
 | Key | Meaning | Default |
@@ -726,13 +726,13 @@ The same steps for each person or group: the sequence runs once per element (a *
   type: DISCUSSION
   forEach: people(LEARNER)
   concurrency: SEQUENTIAL
-  orderBy: learner.lastScore                # weakest first, so they get the most feedback time
-  performers: { LEARNER: learner, TRAINER: people(TRAINER) }
+  orderBy: member.lastScore                # weakest first, so they get the most feedback time
+  performers: { LEARNER: member, TRAINER: people(TRAINER) }
 ```
 
 - **Completion.** A run counts as completed when it reaches the end of its sequence, however its activities ended. When `atLeast` or `fraction` is reached, the runs still going are cancelled. When the completion `timeout` is reached, the activities still running stop as on their own timeout and keep what was handed in. In both cases runs still waiting for their turn are skipped.
-- **Nesting.** Inside a block over people there is no other `forEach` over people; inside one over groups, none over groups. A block over groups may contain one over `group.members`; then both `learner` and `group` are bound.
-- `learner` and `group` do not cross into a process called from inside the block: pass what it needs in `with`.
+- **Nesting.** Inside a block over people there is no other `forEach` over people; inside one over groups, none over groups. A block over groups may contain one over `group.members`; then both `member` and `group` are bound.
+- `member` and `group` do not cross into a process called from inside the block: pass what it needs in `with`.
 
 ### 7.5 `repeat`
 
@@ -785,15 +785,15 @@ Each handler may have:
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `do` | an activity to run first, e.g. a remediation; it runs for the same `learner` or `group` and is written without `forEach` | nothing |
+| `do` | an activity to run first, e.g. a remediation; it runs for the same `member` or `group` and is written without `forEach` | nothing |
 | `jumpTo` | the node where the flow resumes: the activity itself (try again), an earlier node or a later one | after the activity, as if it had completed |
-| `maxAttempts` | how often the handler may run for the activity, per run (per learner or group in a `forEach`) | 1 |
+| `maxAttempts` | how often the handler may run for the activity, per run (per member or group in a `forEach`) | 1 |
 | `exhausted` | what happens when the handler would run once more: `FAIL` (the activity and its process fail), `SKIP` (the instance ends and the flow goes on after the activity), `PROCEED` (only `onUnmet`: the instance starts anyway) | `FAIL` |
 
 ```yaml
 onUnmet:
   do: { activity: catchUp, goals: goals($unmet), adaptive: { generator: sqlTutor },
-        performers: { LEARNER: learner } }
+        performers: { LEARNER: member } }
   jumpTo: practice
   maxAttempts: 2
   exhausted: SKIP
@@ -851,9 +851,9 @@ Use the short form when the repeated part is a single activity or update step, a
 | You want to model | Use | Not |
 | --- | --- | --- |
 | everyone together (a lecture, a plenary) | one activity, `performers: [TRAINER, LEARNER]` | |
-| each learner (or team) doing the same step on their own | `forEach` on the activity | one activity with everyone as performers, when results are per learner |
-| each learner going through several steps, at their own pace | a `forEach` block | `forEach` on each activity (everyone would wait for the slowest at every step) |
-| a step only some learners do | `forEach: filter(...)` on the activity, or an `if` inside a `forEach` block | a prerequisite whose handler skips the others |
+| each member (or team) doing the same step on their own | `forEach` on the activity | one activity with everyone as performers, when results are per member |
+| each member going through several steps, at their own pace | a `forEach` block | `forEach` on each activity (everyone would wait for the slowest at every step) |
+| a step only some members do | `forEach: filter(...)` on the activity, or an `if` inside a `forEach` block | a prerequisite whose handler skips the others |
 | taking turns (one trainer, one trainee at a time) | `concurrency: SEQUENTIAL`, with `orderBy` if the order matters | a resource with `capacity: 1` |
 | a branch decided by the state | `if` | a prerequisite used as a switch |
 | a branch a person picks, as a click | `choice` | an activity with an output and an `if` |
@@ -861,17 +861,17 @@ Use the short form when the repeated part is a single activity or update step, a
 | different people doing different things at the same time | `parallel` | |
 | handing work from one person to another | an artifact output stored in state, then `uses` | |
 | teams | a `GROUP_FORMATION` activity storing `Set<Group>` in `course.groups`, then `forEach: course.groups` | |
-| a team result for each member | the team activity writes `group.*`; an `update` per learner copies it | `learner.*` effects in a per-group activity (not allowed) |
+| a team result for each member | the team activity writes `group.*`; an `update` per member copies it | `member.*` effects in a per-group activity (not allowed) |
 | doing something again until it succeeds | `repeat` | a handler jump used as a loop |
-| recovering when a learner is not ready | `requires` with `onUnmet`: `do` a remediation, `jumpTo` the activity itself | |
-| a learner who should go ahead after a few remediations | `exhausted: PROCEED` | `exhausted: FAIL` (stops the whole course) |
+| recovering when a member is not ready | `requires` with `onUnmet`: `do` a remediation, `jumpTo` the activity itself | |
+| a member who should go ahead after a few remediations | `exhausted: PROCEED` | `exhausted: FAIL` (stops the whole course) |
 | a rule an output must meet | `ensure`, with `onError` `jumpTo` the activity itself | a later check activity |
 | a time limit on a step | `timeout` | |
 | a time limit on several steps | move them into a process; `calls` it with a `timeout` | |
-| a module detailed elsewhere | `calls` a process; pass `learner` and the data it needs in `with` | |
+| a module detailed elsewhere | `calls` a process; pass `member` and the data it needs in `with` | |
 | personalised content generated at runtime | `adaptive` | |
-| software learners use themselves (an AI assistant, a sandbox) | a `TOOL` resource | an agent profile |
-| software the engine assigns, which reads or writes state (a grader, a tutor that groups learners) | an agent profile in `agents` | |
+| software members use themselves (an AI assistant, a sandbox) | a `TOOL` resource | an agent profile |
+| software the engine assigns, which reads or writes state (a grader, a tutor that groups members) | an agent profile in `agents` | |
 | a call to an external system (an LMS) | a service and an activity with `invokes` | |
 | a high-stakes decision made by an agent | an `APPROVAL` activity for the `TRAINER` after it | |
 | pauses between sessions | `wait` | |
@@ -881,7 +881,7 @@ Use the short form when the repeated part is a single activity or update step, a
 - **Keep the root process short.** One activity per session or module with `calls`; details in the called processes.
 - **Declare the state you decide on, not everything.** An attribute belongs in `state` if a condition, a binding or a generator reads it. Content stays in artifacts.
 - **Prefer `+=` to shared collections** (`course.board += $output.card`): concurrent runs never conflict.
-- **Read `learner` as "the one this run is for".** In an activity where a learner teaches peers, `learner` is still the trainee whose state changes.
+- **Read `member` as "the one this run is for".** In an activity where a member teaches peers, `member` is still the trainee whose state changes.
 - **Name branches for what happens in them** (`trainer prepares the rubric`), and choice options for what the person sees.
 - **Comment the intent, not the syntax.** A comment next to a `forEach`, `if` or handler saying why is worth more than one restating what.
 - **Order the keys of an activity** as in §11: what, who, repetition, when, material, results, handlers.
@@ -897,7 +897,7 @@ competences:   [ { name, title, parent } ]
 goals:         [ { name, competence, targetLevel, bloomLevel } ]
 strategies:    [ { name, title, description } ]
 artifactTypes: [ { name: TypeName, attributes: [ <attribute> ] } ]
-state:         { learner: [ <attribute> ], group: [ <attribute> ], course: [ <attribute> ] }
+state:         { member: [ <attribute> ], group: [ <attribute> ], course: [ <attribute> ] }
 agents:        [ { name, services, reads, writes } ]
 services:      [ { name, inputs: [ <attribute> ], outputs: [ <attribute> ] } ]
 resources:     [ { name, type, uri, goals, difficulty, modality, duration } | { name, type, capacity } ]

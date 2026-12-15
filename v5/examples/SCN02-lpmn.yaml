@@ -12,7 +12,7 @@
 # the data protection colleague checks the prompts behind them. Inside it, an `if`
 # block says who does that check (the data protection lead if present, else the
 # facilitator). The other conditional steps act per group or per learner, which an `if`
-# outside a `forEach` block cannot see (no `learner` or `group`, §7.1): the team-leader rule
+# outside a `forEach` block cannot see (no `member` or `group`, §7.1): the team-leader rule
 # is an `ensure` on the group formation, and the walk-through before the individual check
 # stays a prerequisite with a remediation handler (§5.8, §8).
 #
@@ -117,7 +117,7 @@ artifactTypes:
       - { name: uncertaintyStated, type: Bool }
 
 state:
-  learner:
+  member:
     - { name: department,         type: String,                 provided: true }   # CUSTOMER_SERVICE / PROPERTY
     - { name: teamLeader,         type: Bool,                   provided: true, default: false }
     - { name: dataProtectionLead, type: Bool,                   provided: true, default: false }
@@ -183,12 +183,12 @@ processes:
         modality: ONLINE_ASYNC
         forEach: people(LEARNER)
         completion: { timeout: 5d }          # staff who did not submit still join the session
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         duration: 20min
         resources: [aiAssistant]
         outputs: [ { name: anonymisedCase, type: StaffCase } ]
         effects:
-          - learner.ownCase = $output.anonymisedCase
+          - member.ownCase = $output.anonymisedCase
           - course.ownCases += $output.anonymisedCase
 
       # 2. The facilitator builds the case set, adding drafts that are fine.
@@ -212,7 +212,7 @@ processes:
         type: GROUP_FORMATION
         description: >-
           The facilitator forms mixed groups of customer-service and property staff
-          (learner.department), putting exactly one team leader (learner.teamLeader) in each
+          (member.department), putting exactly one team leader (member.teamLeader) in each
           group, and as many groups as there are team leaders. The team leader moderates the
           group's case review (step 4, first branch).
         modality: IN_PERSON
@@ -283,7 +283,7 @@ processes:
             - update: shareVerdictScore
               forEach: filter(l in people(LEARNER) where any(g in l.groups where g.protocol != null))
               effects:
-                - learner.mastery[@D05_errors] = max(learner.mastery[@D05_errors], avg(g.verdictScore for g in filter(t in learner.groups where t.protocol != null)))
+                - member.mastery[@D05_errors] = max(member.mastery[@D05_errors], avg(g.verdictScore for g in filter(t in member.groups where t.protocol != null)))
 
           # data protection review of the prompts behind the cases
           # GAP: the data protection lead is also a member of a group (the scenario's mixed
@@ -357,7 +357,7 @@ processes:
 
       # 7. Each person applies the checklist alone to a fresh draft.
       #    The walk-through runs only for learners below the threshold: a condition per learner,
-      #    which an `if` here cannot express (no `learner` outside a `forEach` block, §7.1), so it
+      #    which an `if` here cannot express (no `member` outside a `forEach` block, §7.1), so it
       #    stays a prerequisite with a remediation handler. That is also its real meaning: help,
       #    then try again.
       - activity: applyChecklistAlone
@@ -369,13 +369,13 @@ processes:
         modality: ONLINE_ASYNC
         forEach: people(LEARNER)
         completion: { timeout: 3d }          # unfinished checks are cancelled and not assessed
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         duration: 30min
         resources: [aiAssistant, freshDrafts, currentRegulations, companyPolicy]
         uses: course.sendChecklist
         goals: [G_evaluate, G_uncertainty]
         requires:
-          - if: learner.mastery[@D05_errors] >= 0.5
+          - if: member.mastery[@D05_errors] >= 0.5
             goal: G_errors
         onUnmet:
           do:                                # one-to-one walk-through before working alone
@@ -385,19 +385,19 @@ processes:
               The facilitator walks the learner through the checklist on one case from the
               session, asking the learner to say at each item what to check and where.
             modality: ONLINE_SYNC
-            performers: { TRAINER: people(TRAINER), LEARNER: learner }
+            performers: { TRAINER: people(TRAINER), LEARNER: member }
             duration: 15min
             resources: [checklistTemplate]
             uses: course.sendChecklist
             outputs: [ { name: walkthroughScore, type: Real } ]
             effects:
-              - learner.mastery[@D05_errors] = max(learner.mastery[@D05_errors], $output.walkthroughScore)
+              - member.mastery[@D05_errors] = max(member.mastery[@D05_errors], $output.walkthroughScore)
           jumpTo: applyChecklistAlone      # retry: the prerequisite is checked again
           maxAttempts: 2
           exhausted: PROCEED                 # each person applies the checklist alone: still try
         outputs: [ { name: freshDraftEvaluation, type: DraftEvaluation } ]
         effects:
-          - learner.evaluation = $output.freshDraftEvaluation
+          - member.evaluation = $output.freshDraftEvaluation
           - course.evaluations += $output.freshDraftEvaluation
 
       # 8. The facilitator assesses each individual evaluation.
@@ -409,16 +409,16 @@ processes:
         modality: ONLINE_SYNC
         forEach: filter(l in people(LEARNER) where l.evaluation != null)   # only who completed the check
         concurrency: SEQUENTIAL              # one facilitator: one call at a time
-        performers: { TRAINER: people(TRAINER), LEARNER: learner }
+        performers: { TRAINER: people(TRAINER), LEARNER: member }
         duration: 10min
         resources: [currentRegulations, companyPolicy, checklistTemplate]
-        uses: learner.evaluation
+        uses: member.evaluation
         outputs:
           - { name: evaluationScore,  type: Real }
           - { name: uncertaintyScore, type: Real }
         effects:
-          - learner.mastery[@D05_evaluate] = max(learner.mastery[@D05_evaluate], $output.evaluationScore)
-          - learner.mastery[@D05_uncertainty] = max(learner.mastery[@D05_uncertainty], $output.uncertaintyScore)
+          - member.mastery[@D05_evaluate] = max(member.mastery[@D05_evaluate], $output.evaluationScore)
+          - member.mastery[@D05_uncertainty] = max(member.mastery[@D05_uncertainty], $output.uncertaintyScore)
 
       # 9. Short follow-up: revise the checklist with what the individual checks showed.
       #    (Kept from draft 3. The scenario's "rules change over time" would suggest revising the

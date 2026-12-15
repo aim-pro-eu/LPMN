@@ -29,8 +29,8 @@ rule artifactTypeNamePascalCase on ArtifactType message "Artifact type names are
 self.name == null or (self.name.matches("^[A-Z][A-Za-z0-9]*$")
 and not ["Bool", "Int", "Real", "String", "Duration", "Timestamp", "Role", "Set", "Human", "Group", "Artifact", "Competence", "Goal", "Strategy", "Activity", "FlowNode", "Resource", "Service", "AgentProfile", "Prerequisite"].contains(self.name))
 
-rule builtInStateNamesReserved on StateSchema message "No learner attribute may be named mastery or groups, and no group attribute members"
-self.learner.none(a => a.name == "mastery" or a.name == "groups")
+rule builtInStateNamesReserved on StateSchema message "No member attribute may be named mastery or groups, and no group attribute members"
+self.member.none(a => a.name == "mastery" or a.name == "groups")
 and self.group.none(a => a.name == "members")
 
 rule artifactAttributeNamesReserved on ArtifactType message "Artifact attributes must not be named authors, activity, createdAt or previous"
@@ -129,12 +129,12 @@ and self.given.all(g => at.attributes.contains(g.attribute)))
 rule noEffectOnProvided on Effect message "An effect cannot target a provided attribute"
 with {p: (self.target ?? "").split("[")[0].split("."), s: StateSchema.allInstances.first()}
 do p.size < 2 or s == null
-or (if p[0] == "learner" then s.learner else if p[0] == "group" then s.group else if p[0] == "course" then s.course else []).none(a => a.name == p[1] and a.provided)
+or (if p[0] == "member" then s.member else if p[0] == "group" then s.group else if p[0] == "course" then s.course else []).none(a => a.name == p[1] and a.provided)
 
 rule agentDoesNotWriteProvided on AgentProfile message "An agent profile cannot list a provided attribute in writes"
 with {s: StateSchema.allInstances.first()}
 do s == null or self.writes.all(w => with {p: (w ?? "").split("[")[0].split(".")}
-do p.size < 2 or (if p[0] == "learner" then s.learner else if p[0] == "group" then s.group else if p[0] == "course" then s.course else []).none(a => a.name == p[1] and a.provided))
+do p.size < 2 or (if p[0] == "member" then s.member else if p[0] == "group" then s.group else if p[0] == "course" then s.course else []).none(a => a.name == p[1] and a.provided))
 
 rule processOutputsHaveDefault on Process message "Every process output is optional or has a default value"
 self.outputs.all(o => o.optional or o.defaultValue != null)

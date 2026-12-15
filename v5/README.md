@@ -45,8 +45,9 @@ The rewrite is mechanical. Apply in order:
 | `process: x` + body at top level, or `processes:` | always `processes: [ { process: x, ... } ]` |
 | `interface: { people, goals, strategies, inputs, outputs }` | the same keys directly under the process; `people` becomes `roles` |
 | `{ min: 1, max: 1 }`, `{ min: 2 }`, `{ min: 0, max: 2 }` | `1`, `2..*`, `0..2` |
-| `stateSchema: { learnerAttributes, groupAttributes, contextAttributes }` | `state: { learner, group, course }` |
+| `stateSchema: { learnerAttributes, groupAttributes, contextAttributes }` | `state: { member, group, course }` |
 | `context.x` in expressions and paths | `course.x` |
+| `learner.x` in expressions and paths, `learner` as the element of a run over people | `member.x`, `member` |
 | `documentation:` | `description:` |
 | `type: "T?"` | `type: T \| null` (an optional attribute without `default` defaults to `null`) |
 | `tools:` (model and agent profiles) | `services:` |

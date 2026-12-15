@@ -112,7 +112,7 @@ artifactTypes:
       - { name: onSafetyCriticalTask, type: Bool }
 
 state:
-  learner:
+  member:
     - { name: isMentor,     type: Bool, provided: true }        # company mentor (true) or VET teacher (false)
     - { name: taskCase,     type: TaskCase | null }             # the real task brought to meeting 1
     - { name: practiceLog,  type: PracticeLog | null }          # mentor's log of the month at work
@@ -173,14 +173,14 @@ processes:
           Each mentor and teacher describes a real task where an apprentice used, or could use,
           AI (one of them is the near-miss), with names removed.
         modality: ONLINE_ASYNC
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         forEach: people(LEARNER)
         completion: { timeout: 7d }
         duration: 15min
         outputs:
           - { name: broughtTask, type: TaskCase }
         effects:
-          - learner.taskCase = $output.broughtTask
+          - member.taskCase = $output.broughtTask
           - course.taskCases += $output.broughtTask
 
       # 2. First short meeting.
@@ -200,11 +200,11 @@ processes:
           available to their partner mentor.
         goals: [G_divide, G_explain]
         modality: IN_PERSON
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         forEach: filter(l in people(LEARNER) where l.isMentor)
         completion: { timeout: 4w }
         requires:
-          - if: learner.mastery[@D10_divide] >= 0.5
+          - if: member.mastery[@D10_divide] >= 0.5
             goal: G_divide
         duration: 4w
         resources: [categoryCard, practiceLogTemplate, manufacturerManuals, companyRules]
@@ -213,8 +213,8 @@ processes:
           - { name: log,     type: PracticeLog }
           - { name: unclear, type: Set<UnclearCase> }   # one artifact per unclear case
         effects:
-          - learner.practiceLog = $output.log
-          - learner.unclearCases = $output.unclear
+          - member.practiceLog = $output.log
+          - member.unclearCases = $output.unclear
           - course.unclearPool += $output.unclear
         onUnmet:
           do:                            # short one-to-one walk-through before going to work
@@ -224,13 +224,13 @@ processes:
               The coordinator goes through the category card with the mentor on two tasks from
               meeting 1, asking for the category and the reason each time.
             modality: ONLINE_SYNC
-            performers: { TRAINER: people(TRAINER), LEARNER: learner }
+            performers: { TRAINER: people(TRAINER), LEARNER: member }
             duration: 15min
             resources: [categoryCard, manufacturerManuals]
             uses: course.categoryList
             outputs: [ { name: walkthroughScore, type: Real } ]
             effects:
-              - learner.mastery[@D10_divide] = max(learner.mastery[@D10_divide], $output.walkthroughScore)
+              - member.mastery[@D10_divide] = max(member.mastery[@D10_divide], $output.walkthroughScore)
           jumpTo: workplaceMonth        # retry: the prerequisite is checked again (allowed in a
           maxAttempts: 2                 # forEach activity: the activity itself, §8)
           exhausted: PROCEED             # a mentor still below 0.5 after two walk-throughs
@@ -267,7 +267,7 @@ processes:
       - activity: formMixedPairs
         type: GROUP_FORMATION
         description: >-
-          The coordinator pairs each mentor with a teacher (learner.isMentor), so that trade
+          The coordinator pairs each mentor with a teacher (member.isMentor), so that trade
           expertise and AI know-how meet. With uneven numbers, one group has three.
         modality: IN_PERSON
         performers: [TRAINER, LEARNER]
@@ -353,7 +353,7 @@ processes:
       - update: shareSortingScore
         forEach: filter(l in people(LEARNER) where size(l.groups) > 0)
         effects:
-          - learner.mastery[@D10_divide] = max(learner.mastery[@D10_divide], avg(g.sortingScore for g in learner.groups))
+          - member.mastery[@D10_divide] = max(member.mastery[@D10_divide], avg(g.sortingScore for g in member.groups))
 
       - activity: agreeCategories
         type: DISCUSSION
@@ -417,7 +417,7 @@ processes:
           in a category, and writes the reason as they would explain it to an apprentice.
           The coordinator scores the decision and the explanation.
         modality: IN_PERSON
-        performers: { TRAINER: people(TRAINER), LEARNER: learner }
+        performers: { TRAINER: people(TRAINER), LEARNER: member }
         forEach: people(LEARNER)
         duration: 15min
         resources: [categoryCard, manufacturerManuals, companyRules]
@@ -425,5 +425,5 @@ processes:
           - { name: divideScore,  type: Real }
           - { name: explainScore, type: Real }
         effects:
-          - learner.mastery[@D10_divide] = max(learner.mastery[@D10_divide], $output.divideScore)
-          - learner.mastery[@D10_explain] = max(learner.mastery[@D10_explain], $output.explainScore)
+          - member.mastery[@D10_divide] = max(member.mastery[@D10_divide], $output.divideScore)
+          - member.mastery[@D10_explain] = max(member.mastery[@D10_explain], $output.explainScore)

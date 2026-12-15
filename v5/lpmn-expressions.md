@@ -33,19 +33,19 @@ In the metamodel an expression is an `Expression` (or a `StatePath`) holding its
 | Feature | Examples |
 | --- | --- |
 | Literals | `0.8`, `3`, `"text"`, `45min`, `1.5h`, `true`, `false`, `null`, `ONLINE_ASYNC`, `OBSERVER`, `[@G1, @G2]` |
-| Roots | `learner`, `group`, `course`, `process` |
-| State | `learner.attempts`, `learner.mastery[@sql_select]`, `group.choice`, `course.labAvailable`, `process.decision` |
+| Roots | `member`, `group`, `course`, `process` |
+| State | `member.attempts`, `member.mastery[@sql_select]`, `group.choice`, `course.labAvailable`, `process.decision` |
 | Variables | `$output.score`, `$attempt`, `$unmet` |
 | Model elements | `@sql_select`, `@G1` |
-| Navigation | `group.challenger.members`, `learner.toolCard.approved`, `c.authors` |
+| Navigation | `group.challenger.members`, `member.toolCard.approved`, `c.authors` |
 | Arithmetic | `+ - * /` |
 | Comparison | `== != < <= > >= in` |
 | Logic | `and or not` |
 | Functions | `people(R)`, `reached(@g)`, `completed(@a)`, `goals(s)`, `size(s)`, `round(x)`, `min(a, b)`, `max(a, b)`, `now()`, `elapsed(@a)` |
 | Predicate binders | `all`, `any`, `count`, `filter`: `count(l in people(LEARNER) where l.lastScore >= 0.8)` |
 | Value binders | `collect`, `avg`: `avg(l.lastScore for l in people(LEARNER))`, `collect(g.protocol for g in course.groups)` |
-| Sets | `[learner.decisionLog, learner.feedbackNotes]` (a set literal merges the sets it contains) |
-| Effects | `learner.lastScore = $output.score`, `course.board += $output.card` |
+| Sets | `[member.decisionLog, member.feedbackNotes]` (a set literal merges the sets it contains) |
+| Effects | `member.lastScore = $output.score`, `course.board += $output.card` |
 
 ---
 
@@ -64,7 +64,7 @@ Postfix         ::= Primary ( '.' IDENT ( '[' ElementRef ']' )? )*   /* [ ] only
 
 Primary         ::= Literal | Root | Variable | ElementRef
                   | PredicateBinder | ValueBinder | Call | '(' Expression ')'
-Root            ::= 'learner' | 'group' | 'course' | 'process'
+Root            ::= 'member' | 'group' | 'course' | 'process'
 Variable        ::= '$' IDENT
 ElementRef      ::= '@' REF_NAME
 Call            ::= IDENT '(' ( Expression ( ',' Expression )* )? ')'
@@ -89,7 +89,7 @@ CONST_NAME      ::= [A-Z] [A-Z0-9_]*
 REF_NAME        ::= [A-Za-z_] [A-Za-z0-9_]*                /* an element's name (metamodel §3) */
 ```
 
-**Reserved words:** `and or not in where for true false null learner group course process all any count filter collect avg`.
+**Reserved words:** `and or not in where for true false null member group course process all any count filter collect avg`.
 
 - **`@` marks model elements** (competences, goals, strategies, activities and other nodes, services, agent profiles, resources), written by name: `@sql_select`, `@G_justify`. Names are unique in the model, so `@name` needs no qualification. `REF_NAME` is recognised only right after `@`.
 - **Constants** (`ONLINE_ASYNC`, `OBSERVER`) are written bare; their enumeration is known from the expected type. Roles are an open enumeration: `TRAINER`, `LEARNER` and the declared roles.
@@ -120,14 +120,14 @@ Promotions: `Int → Real`; `T → Set<T>` where a set is expected; every artifa
 
 | Root | Type | Available |
 | --- | --- | --- |
-| `learner` | `Human` | in every node inside a `forEach` over people (performers, conditions, `by`, `until`, effects, handlers): the element of the run, whatever role it plays. Not inside a process called from there |
-| `group` | `Group` | in every node inside a `forEach` over groups; like `learner`, not inside a called process |
+| `member` | `Human` | in every node inside a `forEach` over people (performers, conditions, `by`, `until`, effects, handlers): the element of the run, whatever role it plays. Not inside a process called from there |
+| `group` | `Group` | in every node inside a `forEach` over groups; like `member`, not inside a called process |
 | `course` | the course state | everywhere |
 | `process` | the inputs (read-only) and outputs of the current process | everywhere inside a process |
 
 | On | Navigation gives |
 | --- | --- |
-| a `Human` `h` | `h.mastery[@c]` (`Real`, 0.0 if never assessed), `h.mastery` (every competence), the learner attributes (`h.lastScore`), `h.groups` (`Set<Group>`: the groups of `course.groups` that `h` is a member of) |
+| a `Human` `h` | `h.mastery[@c]` (`Real`, 0.0 if never assessed), `h.mastery` (every competence), the member attributes (`h.lastScore`), `h.groups` (`Set<Group>`: the groups of `course.groups` that `h` is a member of) |
 | a `Group` `g` | `g.members` (`Set<Human>`) and the group attributes (`g.choice`, `g.challenger`) |
 | an artifact `a` | `a.authors` (`Set<Human>`), `a.activity` (`Activity`), `a.createdAt` (`Timestamp`), `a.previous` (same type, optional), and its type's attributes (`a.approved`) |
 
@@ -144,8 +144,8 @@ Promotions: `Int → Real`; `T → Set<T>` where a set is expected; every artifa
 | Function | Result |
 | --- | --- |
 | `people(r: Role): Set<Human>` | the people of the current process in role `r` |
-| `reached(g: Goal): Bool` | `learner` has reached `g` (only where `learner` is available; for another person `h`, write `h.mastery[@c] >= ...`) |
-| `completed(a: Activity): Bool` | `learner` has completed `a` |
+| `reached(g: Goal): Bool` | `member` has reached `g` (only where `member` is available; for another person `h`, write `h.mastery[@c] >= ...`) |
+| `completed(a: Activity): Bool` | `member` has completed `a` |
 | `goals(p: Set<Prerequisite>): Set<Goal>` | the goals linked to the prerequisites |
 | `size(s): Int` | number of elements |
 | `round(x)`, `min(a, b)`, `max(a, b)` | numbers; `min` and `max` ignore a `null` argument |
@@ -166,7 +166,7 @@ Promotions: `Int → Real`; `T → Set<T>` where a set is expected; every artifa
 ## 6. Null and errors
 
 - **Purity.** No expression changes state; only effects do. **Termination**: no user-defined functions, no recursion, binders only over finite sets. **Determinism**: except `now()`.
-- **Null.** Arithmetic with `null` gives `null`, and so does navigation from `null` (`group.challenger.members` with no challenger). A comparison with `null` is `false`, except `== null` and `!= null`. A condition that evaluates to `null` counts as `false`: `learner.lastScore >= 0.8` is simply `false` with no score yet.
+- **Null.** Arithmetic with `null` gives `null`, and so does navigation from `null` (`group.challenger.members` with no challenger). A comparison with `null` is `false`, except `== null` and `!= null`. A condition that evaluates to `null` counts as `false`: `member.lastScore >= 0.8` is simply `false` with no score yet.
 - Sets never contain `null`: set literals and `collect` drop it, binders skip it, and `+= null` adds nothing. A `uses` that is `null` is the empty set.
 - `and` and `or` evaluate left to right and stop when the result is known.
 - An expression that cannot be evaluated (division by zero, a `forEach` or performer binding that is `null`) is a runtime error ([runtime §3.9](lpmn-runtime.md#39-expression-errors)).
@@ -177,8 +177,8 @@ Promotions: `Int → Real`; `T → Set<T>` where a set is expected; every artifa
 
 A state path is a location an effect writes and an agent may be allowed to read or write: a root, one attribute, and for `mastery` an optional competence.
 
-- Valid: `learner.lastScore`, `learner.mastery[@sql_select]`, `learner.mastery`, `group.challenger`, `course.groups`, `process.decision`.
-- Not state paths: `learner.attempts + 1` (not a location), `$output.score` (not state), `learner.toolCard.approved` (inside an artifact, which never changes), `group.members` (fixed when the group is formed).
+- Valid: `member.lastScore`, `member.mastery[@sql_select]`, `member.mastery`, `group.challenger`, `course.groups`, `process.decision`.
+- Not state paths: `member.attempts + 1` (not a location), `$output.score` (not state), `member.toolCard.approved` (inside an artifact, which never changes), `group.members` (fixed when the group is formed).
 - Not writable: provided attributes.
 
 ---
@@ -187,19 +187,19 @@ A state path is a location an effect writes and an agent may be allowed to read 
 
 ```text
 # Conditions (if, requires, until, ensure)
-learner.mastery[@sql_tables] >= 0.5 and learner.attempts < 3
+member.mastery[@sql_tables] >= 0.5 and member.attempts < 3
 avg(m.mastery[@sql_select] for m in group.members) >= 0.6
 any(m in group.members where m.isMentor) and any(m in group.members where not m.isMentor)
 count(l in people(LEARNER) where l.lastScore < 0.6) == 0
 course.labAvailable and course.remainingTime > 30min
 all(g in [@G1, @G2] where reached(g))
-learner.decisionLog.decision != "REJECT"
+member.decisionLog.decision != "REJECT"
 
 # People (performers, by, authors)
 people(TRAINER)
-learner
+member
 group.challenger.members
-filter(m in people(LEARNER) where m != learner and any(g in learner.groups where m in g.members))   # teammates
+filter(m in people(LEARNER) where m != member and any(g in member.groups where m in g.members))   # teammates
 
 # forEach
 people(LEARNER)
@@ -207,13 +207,13 @@ filter(l in people(LEARNER) where l.toolCard != null)
 filter(g in course.groups where g.choice != null)
 
 # uses
-learner.toolCard
+member.toolCard
 collect(m.practiceLog for m in group.members)
-[learner.decisionLog, learner.feedbackNotes]
+[member.decisionLog, member.feedbackNotes]
 
 # Effects
-learner.lastScore = $output.score
-learner.attempts = learner.attempts + 1
+member.lastScore = $output.score
+member.attempts = member.attempts + 1
 course.board += $output.card
 group.rivals = filter(g in course.groups where g != group)
 

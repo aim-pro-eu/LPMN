@@ -74,7 +74,7 @@ class ActivityInstance {
   epochs: Map<ID, Int>                    // the epochs of its enclosing scopes when it was created
   attempt: Int                            // $attempt: ≥ 1, counted per activity within its run
   run: Ref<RunInstance>?                  // the innermost run it belongs to
-  subject: Ref<Human>?                    // learner: the element of the enclosing run over people
+  subject: Ref<Human>?                    // member: the element of the enclosing run over people
   group: Ref<Group>?                      // group: the element of the enclosing run over groups
   assignments: RoleAssignment[]
   agents: Ref<Agent>[]                    // one per profile in activity.agents
@@ -159,10 +159,10 @@ The role is **not** an attribute of a participant. It exists only in `RoleAssign
 ```typescript
 enum EEvidenceKind { SCORE, OBSERVATION, SELF_ASSESSMENT, PEER_ASSESSMENT, AGENT_ASSESSMENT }
 
-class LearnerState {
-  learner: Ref<Human>
+class MemberState {
+  member: Ref<Human>
   mastery: Map<Ref<Competence>, MasteryValue>
-  attributes: Map<String, Value>          // keys = state.learner
+  attributes: Map<String, Value>          // keys = state.member
   version: Int
 }
 
@@ -175,7 +175,7 @@ class MasteryValue {
 
 class Evidence {                          // the history that justifies a mastery value
   id: ID
-  learner: Ref<Human>
+  member: Ref<Human>
   competence: Ref<Competence>
   value: Real
   kind: EEvidenceKind
@@ -331,7 +331,7 @@ The CPN marking holds only what decides *what can happen next*; everything else 
 | --- | --- |
 | `ActivityInstance` (id, epochs, subject, group, attempt, handler counters) | colour of control tokens |
 | `ProcessInstance` (id, epochs, people, inputs, outputs) | token in place `Scopes`, one per process instance |
-| `LearnerState` | token in place `Learners`, one per learner; provided attributes never change |
+| `MemberState` | token in place `Members`, one per member; provided attributes never change |
 | `Group` (id, members, attributes) | token in place `Groups`, one per group |
 | `CourseState` | token in place `Course` |
 | `Agent` | token in place `Agents` |
@@ -347,16 +347,16 @@ State refers to artifacts and groups by id; their tokens hold the attributes.
 
 ### 3.1 Processes
 
-**Starting the root process.** The runtime gives its people, role by role, and its inputs. The course state is created: provided course attributes are filled from the runtime's data, the others get their defaults. Each person added gets a learner state: provided learner attributes are filled from the runtime's data (enrolment, LMS, HR), the others get their defaults.
+**Starting the root process.** The runtime gives its people, role by role, and its inputs. The course state is created: provided course attributes are filled from the runtime's data, the others get their defaults. Each person added gets a member state: provided member attributes are filled from the runtime's data (enrolment, LMS, HR), the others get their defaults.
 
 | Provided attribute | Filled when | If the runtime has no value |
 | --- | --- | --- |
-| learner | the person is added to the root process instance | `default`, else `null` if optional, else the person cannot be added |
+| member | the person is added to the root process instance | `default`, else `null` if optional, else the person cannot be added |
 | course | the root process instance starts | `default`, else `null` if optional, else the process cannot start |
 
 **Starting a called process.** An activity instance with `calls` (or `adaptive`, for its fragments and fallback) creates a child `ProcessInstance`. Its `people[R]` is the set of the instance's participants assigned role `R`; if they do not meet `process.roles`, the activity instance ends through `onError`. Its `inputs` are the activity's `with` values, evaluated when the instance starts in its scope (its `subject` or `group`), defaults for the others. Its `outputs` start at their defaults.
 
-`people(R)` reads `people[R]` of the current process instance, empty if the role is absent. `learner` and `group` never cross into a called process.
+`people(R)` reads `people[R]` of the current process instance, empty if the role is absent. `member` and `group` never cross into a called process.
 
 **Running and ending.** A process instance runs its sequence (§3.2). When the sequence ends, the instance is `COMPLETED` and, if it was called, its `outputs` become the calling instance's `$output`. A process instance fails when an activity in it fails (an error with no handler, an exhausted handler with `FAIL`, an empty `by`); a failure propagates to the calling activity, which ends through its `onError`.
 
@@ -400,7 +400,7 @@ When the block is reached:
 
 1. An **aggregate run** is created. `forEach` is evaluated once; the set of child runs is fixed from then on (people or groups added later get no run).
 2. One **child run** is created per element, with `subject` (a person) or `group` (a group) set to it.
-3. Each child run executes the block's sequence on its own. Every activity instance and choice created inside it has `run` set to it and gets its `subject` or `group`, whether or not that element is among the performers. Conditions, bindings and effects inside the run evaluate with that element as `learner` or `group`. A block over `group.members` inside a block over groups binds both.
+3. Each child run executes the block's sequence on its own. Every activity instance and choice created inside it has `run` set to it and gets its `subject` or `group`, whether or not that element is among the performers. Conditions, bindings and effects inside the run evaluate with that element as `member` or `group`. A block over `group.members` inside a block over groups binds both.
 
 A child run is `COMPLETED` when it reaches the end of its sequence, however its activities ended: normally, on timeout, or through a handler without `jumpTo` (including an exhausted handler with `SKIP`). A run that is cancelled, skipped or still retrying has not completed.
 
@@ -436,7 +436,7 @@ A `forEach` that evaluates to the empty set completes the aggregate at once, unl
 
 #### 3.4.2 Agents
 
-At runtime the engine assigns one available agent of each listed profile to each instance; how many instances an agent can serve at once is engine configuration. An agent may read and write only the paths its profile allows: `learner.*` and `group.*` paths apply to the `subject` and `group` of the instances it is assigned to (or generates a fragment for), `course.*` paths to the course state. Every agent's state change and every artifact it helps produce record the agent.
+At runtime the engine assigns one available agent of each listed profile to each instance; how many instances an agent can serve at once is engine configuration. An agent may read and write only the paths its profile allows: `member.*` and `group.*` paths apply to the `subject` and `group` of the instances it is assigned to (or generates a fragment for), `course.*` paths to the course state. Every agent's state change and every artifact it helps produce record the agent.
 
 #### 3.4.3 Artifacts and groups
 
@@ -492,7 +492,7 @@ When the handler is exhausted it does not run; `HANDLER_EXHAUSTED` is logged, an
 
 `onUnmet` is the remediation mechanism:
 
-1. When an instance starts, its prerequisites are checked: for its `learner` or `group` if it is in a run, otherwise once.
+1. When an instance starts, its prerequisites are checked: for its `member` or `group` if it is in a run, otherwise once.
 2. If any fail, `do` runs the remediation for that instance: a hand-written process (`calls`) or an adaptive activity whose `goals` are `goals($unmet)`.
 3. The flow resumes at `jumpTo`, typically the activity itself, which checks its prerequisites again; or after the activity.
 
@@ -519,7 +519,7 @@ When an instance completes (or an update step runs), in one atomic step:
 1. the value of **every** effect is evaluated on the state as it was before the step;
 2. the targets are written in the order the effects are listed: `SET` replaces the target's value; `ADD` adds the value (one element, or every element of a set) to the target set, `null` adding nothing.
 
-`learner.*` targets write the learner state of the instance's `subject`; `group.*` targets the attributes of its `group`; `course.*` the course state; `process.<name>` the `outputs` of the process instance the activity belongs to. Each write is logged with `STATE_UPDATED`.
+`member.*` targets write the member state of the instance's `subject`; `group.*` targets the attributes of its `group`; `course.*` the course state; `process.<name>` the `outputs` of the process instance the activity belongs to. Each write is logged with `STATE_UPDATED`.
 
 **Concurrency.** Effects of concurrent instances are applied in the order the instances complete. `ADD` effects commute: ten learners adding their cards to `course.board` give the same board in any order. `SET` effects on the same shared target race, and the last one wins; the validator warns about them (and forbids them on process outputs). Runs of a `SEQUENTIAL` block never race.
 
@@ -531,7 +531,7 @@ An instance of an adaptive activity goes through:
 2. **Generation.** The generator (the profile in `adaptive.generator`, or the engine's default) receives the goals (the activity's `goals`, evaluated in the instance's scope), the constraints, the performers by role, the outputs to return, and a snapshot of the state it may read. It returns a process: the fragment (`FRAGMENT_GENERATED`).
 3. **Validation.** The fragment is checked against every rule of [metamodel §12](lpmn-metamodel.md#12-validation-rules) and every constraint; its role cardinalities against the instance's performers; its outputs against the activity's outputs; and its **soundness** (it can always complete, and completes properly), by state-space exploration of its CPN, which is feasible because fragments are small. An invalid fragment is `DISCARDED`, and generation may be retried within the same iteration.
 4. **Execution.** The valid fragment is compiled to a CPN subpage, bound to the activity (`FRAGMENT_BOUND`), and run as a child process instance with the instance's performers as its people.
-5. **Stop check.** When the fragment ends, `until` is evaluated. Its default is `all(g in <the activity's goals> where reached(g))`, which reads `learner`; so an adaptive activity outside a run over people states its own `until` ([metamodel §12.8](lpmn-metamodel.md#128-expressions)). If it holds, the activity completes with the fragment's outputs. If not, and fewer than `maxIterations` fragments have run, a new fragment is generated (step 2).
+5. **Stop check.** When the fragment ends, `until` is evaluated. Its default is `all(g in <the activity's goals> where reached(g))`, which reads `member`; so an adaptive activity outside a run over people states its own `until` ([metamodel §12.8](lpmn-metamodel.md#128-expressions)). If it holds, the activity completes with the fragment's outputs. If not, and fewer than `maxIterations` fragments have run, a new fragment is generated (step 2).
 
 If generation or validation fails, or `until` is still false after the last iteration, the `fallback` process runs as the child process, and the activity completes with its outputs. Without a `fallback`, the activity's `onError` runs.
 
@@ -559,7 +559,7 @@ An expression that cannot be evaluated (division by zero, a `forEach`, performer
 | --- | --- | --- |
 | control places (per node, §4.4) | `(caseId, epochs, subject?, group?, attempt, handled)` | one per active thread of control |
 | `Scopes` | `(processInstanceId, epochs, people, inputs, outputs)` | one per process instance |
-| `Learners` | record derived from `state.learner` + mastery | one per learner |
+| `Members` | record derived from `state.member` + mastery | one per member |
 | `Groups` | `(groupId, members, record derived from state.group)` | one per group |
 | `Course` | record derived from `state.course` | one per root process |
 | `Artifacts` | `(artifactId, type, authors, decision-relevant attributes)` | one per artifact (if needed, §2) |
@@ -568,7 +568,7 @@ An expression that cannot be evaluated (division by zero, a `forEach`, performer
 | `Choices` | `(choiceId, branch, personId)` | one per choice made by a person, produced by the engine (§4.4) |
 | resource places | `PhysicalResource` unit | `capacity` tokens |
 
-**Do not put all state in one token.** One token per learner, one per group and one for the course let different learners and groups progress concurrently; a single state token would serialise every transition that touches it.
+**Do not put all state in one token.** One token per member, one per group and one for the course let different members and groups progress concurrently; a single state token would serialise every transition that touches it.
 
 Transitions that only read state use **test arcs** (an input and an output arc on the same place, returning the token unchanged). Transitions that update state consume `s` and produce `f(s)` in the same firing. `Artifacts` tokens are produced and read, never updated.
 
@@ -588,7 +588,7 @@ Transitions that only read state use **test arcs** (an input and an output arc o
 | Role binding | guard on `t_start` reading `Participants` and the `Scopes` token |
 | Agents | `t_start` takes one token per listed profile from `Agents`, or reads it with a test arc (§4.9) |
 | `Prerequisite` check | two transitions with complementary guards: on to `t_start`, or into the `onUnmet` handler |
-| `Effect` | `t_complete` consumes the target's token (`Learners`, `Groups`, `Course` or `Scopes`) and produces it updated (§4.6) |
+| `Effect` | `t_complete` consumes the target's token (`Members`, `Groups`, `Course` or `Scopes`) and produces it updated (§4.6) |
 | artifact-type output | `t_complete` produces a token in `Artifacts` (if needed); the engine creates the record |
 | `Group` / `Set<Group>` output | `t_complete` produces one token per new group in `Groups` |
 | provided attribute | part of the initial marking; no arc writes it |
@@ -651,7 +651,7 @@ p_in ──► t_fork ──► p_run (one token per element) ──► [sequenc
 ```
 
 - `t_fork` reads the state `forEach` needs (test arcs), evaluates it, and produces one control token per element, with `subject` or `group` set, plus one aggregate token with the set of elements and a completed count.
-- The sequence net is the net of the block's sequence. Every transition inside it uses `subject` or `group` from the token to select the right `Learners` or `Groups` token: `learner` and `group` are bindings of arc variables, not separate places. The runs of one block share the net and are told apart by their tokens' colour.
+- The sequence net is the net of the block's sequence. Every transition inside it uses `subject` or `group` from the token to select the right `Members` or `Groups` token: `member` and `group` are bindings of arc variables, not separate places. The runs of one block share the net and are told apart by their tokens' colour.
 - `t_join` fires when every run is done, or when the aggregate's completion holds. For `atLeast` and `fraction`, the runs still going are cancelled by incrementing the aggregate's scope epoch (§4.10). For a completion `timeout`, a timed transition `t_deadline` fires first: for every run with a token in a `running` place it fires that activity's timeout completion (its `t_timeout`, without the handler's subnet); then `t_join` cancels what is left by the epoch.
 
 **Sequential runs.** `t_fork` also produces one token in a place `p_turn`, private to the aggregate. The first transition of the sequence net consumes it; the run's final transitions put it back (the end of the sequence, its cancellation, or the end of a handler). Only one run holds the turn at a time. The net does not fix the order, so verification covers every order; the engine picks one at runtime by `orderBy`. `t_join` also removes the turn token, and runs still waiting are dropped by the epoch.
@@ -672,7 +672,7 @@ All effects of an instance are applied by its `t_complete` (or `t_timeout`), in 
 3. The subpage's end transition consumes its `Scopes` token and puts `(callerToken, outputs)` in the exit port.
 4. The calling activity's `t_complete` consumes the exit-port token, binds `$output` to `outputs`, and applies the calling activity's effects.
 
-Inputs travel in the token that hands control to the subpage, and outputs in the token that hands it back: no shared place is needed, and two calls of the same process (one per learner) never mix their outputs.
+Inputs travel in the token that hands control to the subpage, and outputs in the token that hands it back: no shared place is needed, and two calls of the same process (one per member) never mix their outputs.
 
 ### 4.8 Adaptive activities and late binding
 

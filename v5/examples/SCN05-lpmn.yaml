@@ -23,7 +23,7 @@
 #   per-team activity, not a separate branch. Teams working side by side are the runs of
 #   a `forEach` (PARALLEL), not branches with different performers.
 # - Steps that happen only under a condition: per teacher only. Revising happens when the
-#   team asked for revisions (learner.reviewNotes.revisionsNeeded); the justification is
+#   team asked for revisions (member.reviewNotes.revisionsNeeded); the justification is
 #   written by everyone. This is a `forEach` block with an `if` in each teacher's run.
 #
 # Changes in the draft-5 rewrite:
@@ -103,7 +103,7 @@ artifactTypes:
     description: "Which techniques transferred across programmes, which did not, and why"
 
 state:
-  learner:
+  member:
     - { name: programme,        type: String, provided: true }   # HOSPITALITY / CARE / CONSTRUCTION, from enrolment
     - { name: ownMaterial,      type: LearningMaterial | null }  # worksheet for the teacher's own course
     - { name: makingOf,         type: MakingOfRecord | null }    # making-of record of that worksheet
@@ -182,17 +182,17 @@ processes:
           human revisions, limits of the transfer). A well-reported failure of the borrowed
           technique counts.
         modality: ONLINE_ASYNC
-        performers: { TRAINER: people(TRAINER), LEARNER: learner }
+        performers: { TRAINER: people(TRAINER), LEARNER: member }
         forEach: people(LEARNER)
         duration: 15min
         resources: [reviewChecklist, courseManuals, readingLevelGuide]
-        uses: [learner.borrowedMaterial, learner.transferNote, learner.justification]
+        uses: [member.borrowedMaterial, member.transferNote, member.justification]
         outputs:
           - { name: adaptScore,   type: Real }
           - { name: justifyScore, type: Real }
         effects:
-          - learner.mastery[@D11_adapt] = max(learner.mastery[@D11_adapt], $output.adaptScore)
-          - learner.mastery[@D11_justify] = max(learner.mastery[@D11_justify], $output.justifyScore)
+          - member.mastery[@D11_adapt] = max(member.mastery[@D11_adapt], $output.adaptScore)
+          - member.mastery[@D11_justify] = max(member.mastery[@D11_justify], $output.justifyScore)
 
   # =======================================================================================
   # Session 1 (half day): create own worksheet, record the making-of, share it.
@@ -224,7 +224,7 @@ processes:
           the language).
         goals: [G_adapt]
         modality: IN_PERSON
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         forEach: people(LEARNER)
         duration: 75min
         timeout: 90min                   # stop; the worksheet as it is becomes ownMaterial, then go on
@@ -232,7 +232,7 @@ processes:
         outputs:
           - { name: worksheet, type: LearningMaterial }
         effects:
-          - learner.ownMaterial = $output.worksheet
+          - member.ownMaterial = $output.worksheet
 
       - activity: writeMakingOf
         type: EXERCISE
@@ -242,20 +242,20 @@ processes:
           discussion, the record is posted to the school's shared library.
         goals: [G_justify]
         modality: IN_PERSON
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         forEach: people(LEARNER)
         duration: 20min
         resources: [makingOfTemplate, techniqueLibraryPlatform]
-        uses: learner.ownMaterial
+        uses: member.ownMaterial
         outputs: [ { name: record, type: MakingOfRecord } ]
         effects:
-          - learner.makingOf = $output.record
+          - member.makingOf = $output.record
 
       - activity: formTeams
         type: GROUP_FORMATION
         description: >-
           The coordinator forms teams of three, one teacher from each programme
-          (learner.programme), kept for session 2.
+          (member.programme), kept for session 2.
         modality: IN_PERSON
         performers: [TRAINER, LEARNER]
         duration: 5min
@@ -280,7 +280,7 @@ processes:
       - update: postMakingOf           # the records go to the school's library
         forEach: people(LEARNER)
         effects:
-          - course.techniqueLibrary += learner.makingOf
+          - course.techniqueLibrary += member.makingOf
 
   # =======================================================================================
   # Session 2 (half day): borrow a technique, create, review, justify.
@@ -296,7 +296,7 @@ processes:
       # 1. Within the team, teammates from other programmes hand over their techniques.
       # GAP (G4, still open in draft 5): needed: exactly one lender per teacher (v2 used
       # peer($self)). There is still no way to pick one teammate per learner (no peer(), no
-      # rotation, no "one of", no roles inside groups); a per-learner handover with all
+      # rotation, no "one of", no roles inside groups); a per-member handover with all
       # teammates as TRAINER would put each teacher in two parallel instances at once.
       # Workaround: the handover is per team, and each teacher records the borrowed record in
       # TransferNote.borrowedFrom.
@@ -327,18 +327,18 @@ processes:
           whether and where the technique worked. The note is posted to the library.
         goals: [G_adapt]
         modality: IN_PERSON
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         forEach: people(LEARNER)
         duration: 60min
         timeout: 75min                   # stop; the team reviews what is there
         resources: [genaiAssistant, courseManuals, readingLevelGuide, makingOfTemplate]
-        uses: filter(r in course.techniqueLibrary where r.activity == @writeMakingOf and not (learner in r.authors))
+        uses: filter(r in course.techniqueLibrary where r.activity == @writeMakingOf and not (member in r.authors))
         outputs:
           - { name: adaptedMaterial, type: LearningMaterial }
           - { name: note,            type: TransferNote }
         effects:
-          - learner.borrowedMaterial = $output.adaptedMaterial
-          - learner.transferNote = $output.note
+          - member.borrowedMaterial = $output.adaptedMaterial
+          - member.transferNote = $output.note
           - course.techniqueLibrary += $output.note
 
       # 3. Teams review their members' materials, teams in parallel (detailed in teamReview).
@@ -357,7 +357,7 @@ processes:
       #    then everyone writes the justification (forEach block, §7.4).
       - forEach: people(LEARNER)
         sequence:
-          - if: learner.reviewNotes.revisionsNeeded
+          - if: member.reviewNotes.revisionsNeeded
             then:
               - activity: reviseMaterials
                 type: EXERCISE
@@ -365,18 +365,18 @@ processes:
                   The teacher revises both materials after the review.
                 goals: [G_adapt]
                 modality: IN_PERSON
-                performers: { LEARNER: learner }
+                performers: { LEARNER: member }
                 duration: 15min
                 resources: [genaiAssistant, reviewChecklist]
-                uses: [learner.ownMaterial, learner.borrowedMaterial, learner.reviewNotes]
+                uses: [member.ownMaterial, member.borrowedMaterial, member.reviewNotes]
                 outputs:
                   - { name: revisedOwn,      type: LearningMaterial,
-                      previous: learner.ownMaterial }        # linked to the version it revises
+                      previous: member.ownMaterial }        # linked to the version it revises
                   - { name: revisedBorrowed, type: LearningMaterial,
-                      previous: learner.borrowedMaterial }
+                      previous: member.borrowedMaterial }
                 effects:             # artifacts are immutable: the state points to the latest version
-                  - learner.ownMaterial = $output.revisedOwn
-                  - learner.borrowedMaterial = $output.revisedBorrowed
+                  - member.ownMaterial = $output.revisedOwn
+                  - member.borrowedMaterial = $output.revisedBorrowed
 
           - activity: justify
             type: EXERCISE
@@ -385,13 +385,13 @@ processes:
               the limits of the transfer (including where the borrowed technique failed).
             goals: [G_justify]
             modality: IN_PERSON
-            performers: { LEARNER: learner }
+            performers: { LEARNER: member }
             duration: 10min
             resources: [makingOfTemplate]
-            uses: [learner.ownMaterial, learner.borrowedMaterial, learner.reviewNotes, learner.transferNote]
+            uses: [member.ownMaterial, member.borrowedMaterial, member.reviewNotes, member.transferNote]
             outputs: [ { name: writtenJustification, type: Justification } ]
             effects:
-              - learner.justification = $output.writtenJustification
+              - member.justification = $output.writtenJustification
 
       # 5. What transfers: update the school's library.
       - activity: updateTechniqueLibrary
@@ -427,16 +427,16 @@ processes:
           One author at a time: the teammates review the author's materials.
         goals: [G_adapt, G_justify]
         modality: IN_PERSON
-        with: { author: learner }
+        with: { author: member }
         performers:
-          LEARNER:  learner                                          # the author
-          TRAINER:  filter(p in people(LEARNER) where p != learner)  # the teammates review
+          LEARNER:  member                                          # the author
+          TRAINER:  filter(p in people(LEARNER) where p != member)  # the teammates review
           OBSERVER: people(OBSERVER)
         forEach: people(LEARNER)
         concurrency: SEQUENTIAL          # reviews within one team run one after the other
         duration: 20min
         effects:
-          - learner.reviewNotes = $output.revisions
+          - member.reviewNotes = $output.revisions
 
   # =======================================================================================
   # Review of one author's materials. Its people come from reviewMaterials' performers:

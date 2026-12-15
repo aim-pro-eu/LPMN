@@ -195,7 +195,7 @@ create containment sequence in RepeatBlock type Sequence [1..1]
 create containment do in Handler type Activity [0..1]
 
 # 4. Containments - state, outputs, artifacts, services, adaptation
-create containment learner in StateSchema type Attribute [0..*]
+create containment member in StateSchema type Attribute [0..*]
 create containment group in StateSchema type Attribute [0..*]
 create containment course in StateSchema type Attribute [0..*]
 create containment given in Output type AttributeValue [0..*]

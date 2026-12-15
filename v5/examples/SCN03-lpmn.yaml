@@ -114,7 +114,7 @@ artifactTypes:
       - { name: revised,    type: Bool }        # written after feedback
 
 state:
-  learner:
+  member:
     - { name: careerChanger, type: Bool,               provided: true, default: false }  # from enrolment
     - { name: aiExperience,  type: String | null,      provided: true }                  # NONE / SOME / REGULAR
     - { name: segmentPlan,   type: SegmentPlan | null }   # current plan of the 10-minute segment
@@ -224,12 +224,12 @@ processes:
           differentiated questions might be needed) and tries the AI tool on it.
         modality: IN_PERSON
         forEach: people(LEARNER)
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         duration: 30min
         resources: [aiClassroomAssistant]
         outputs: [ { name: firstPlan, type: SegmentPlan } ]
         effects:
-          - learner.segmentPlan = $output.firstPlan
+          - member.segmentPlan = $output.firstPlan
 
       - activity: microteaching_1
         calls: microteachingCycle
@@ -254,14 +254,14 @@ processes:
           refines the segment with the AI tool for a new decision point.
         modality: IN_PERSON
         forEach: people(LEARNER)
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         duration: 25min
-        uses: learner.decisionLog
+        uses: member.decisionLog
         resources: [aiClassroomAssistant, decisionLogTemplate]
         goals: [G_reconsider]
         outputs: [ { name: revisedPlan, type: SegmentPlan } ]
         effects:
-          - learner.segmentPlan = $output.revisedPlan
+          - member.segmentPlan = $output.revisedPlan
 
       - activity: microteachingN
         calls: microteachingCycle
@@ -292,17 +292,17 @@ processes:
       - forEach: people(LEARNER)         # learner = the trainee planned for
         concurrency: SEQUENTIAL          # one tutor: trainees in turn, planning included
         sequence:
-          - if: learner.segmentPlan == null
+          - if: member.segmentPlan == null
             then:
               - activity: planWithTutor
                 type: FEEDBACK
                 modality: IN_PERSON
-                performers: { TRAINER: people(TRAINER), LEARNER: learner }
+                performers: { TRAINER: people(TRAINER), LEARNER: member }
                 duration: 10min
                 resources: [aiClassroomAssistant]
                 outputs: [ { name: tutoredPlan, type: SegmentPlan } ]
                 effects:
-                  - learner.segmentPlan = $output.tutoredPlan
+                  - member.segmentPlan = $output.tutoredPlan
 
           - activity: prepareDecisionPoints
             type: STUDY
@@ -316,11 +316,11 @@ processes:
             modality: IN_PERSON
             performers: [TRAINER]                       # learner is not a performer here
             duration: 2min
-            uses: learner.segmentPlan
+            uses: member.segmentPlan
             resources: [aiClassroomAssistant, pupilRoleCards]
             outputs:
               - { name: point, type: DecisionPoint,
-                  given: { trainee: learner, pointSession: course.session } }   # the tutor fills in the rest
+                  given: { trainee: member, pointSession: course.session } }   # the tutor fills in the rest
             effects:
               - course.decisionPoints += $output.point
 
@@ -336,17 +336,17 @@ processes:
         forEach: people(LEARNER)         # learner = the trainee, who plays TRAINER
         concurrency: SEQUENTIAL          # trainees teach in turn; the others are pupils
         performers:
-          TRAINER:  learner                                        # the trainee teaches
-          LEARNER:  filter(p in people(LEARNER) where p != learner)  # the peers act as pupils
+          TRAINER:  member                                        # the trainee teaches
+          LEARNER:  filter(p in people(LEARNER) where p != member)  # the peers act as pupils
           OBSERVER: people(TRAINER)                                # the tutor observes
-        with: { traineePlan: learner.segmentPlan }                 # the trainee's plan
+        with: { traineePlan: member.segmentPlan }                 # the trainee's plan
         duration: 30min
         goals: [G_justify]
         effects:
-          - learner.lastDecision = $output.turnDecision
-          - learner.decisionLog = $output.log
+          - member.lastDecision = $output.turnDecision
+          - member.decisionLog = $output.log
           - course.decisionLogs += $output.log
-          - learner.mastery[@D07_justify] = max(learner.mastery[@D07_justify], $output.justificationScore)
+          - member.mastery[@D07_justify] = max(member.mastery[@D07_justify], $output.justificationScore)
 
       # 3. Reconsider the decision after feedback.
       - activity: reconsiderDecision
@@ -356,16 +356,16 @@ processes:
           or change it, and why, written into a revised decision log.
         modality: IN_PERSON
         forEach: people(LEARNER)
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         duration: 10min
         # The feedback given in the turn is oral, so only the log is listed. Written feedback
-        # notes would be added with a set literal: [learner.decisionLog, learner.feedbackNotes].
-        uses: learner.decisionLog
+        # notes would be added with a set literal: [member.decisionLog, member.feedbackNotes].
+        uses: member.decisionLog
         resources: [decisionLogTemplate]
         goals: [G_reconsider]
         outputs: [ { name: revisedLog, type: DecisionLog, given: { logSession: course.session } } ]
         effects:
-          - learner.decisionLog = $output.revisedLog
+          - member.decisionLog = $output.revisedLog
           - course.decisionLogs += $output.revisedLog
 
       # 4. The tutor measures the reconsideration.
@@ -378,18 +378,18 @@ processes:
         modality: IN_PERSON
         forEach: people(LEARNER)
         concurrency: SEQUENTIAL          # one tutor, one trainee at a time
-        performers: { TRAINER: people(TRAINER), LEARNER: learner }
+        performers: { TRAINER: people(TRAINER), LEARNER: member }
         duration: 5min
-        uses: learner.decisionLog
+        uses: member.decisionLog
         resources: [decisionLogTemplate, feedbackGuide]
         outputs: [ { name: reconsiderScore, type: Real } ]
         effects:
-          - learner.mastery[@D07_reconsider] = max(learner.mastery[@D07_reconsider], $output.reconsiderScore)
+          - member.mastery[@D07_reconsider] = max(member.mastery[@D07_reconsider], $output.reconsiderScore)
 
   # =======================================================================================
   # One trainee's turn. Its people come from teachSegment's performers:
   # people(TRAINER) = the trainee who teaches, people(LEARNER) = the peers as pupils,
-  # people(OBSERVER) = the tutor. `learner` is not available here (§7.4).
+  # people(OBSERVER) = the tutor. `member` is not available here (§7.4).
   # =======================================================================================
   - process: teachingSegment
     title: "10-minute segment with an AI decision point, decision log and feedback"
@@ -526,7 +526,7 @@ processes:
       # Only if no decision was taken with the live tool (it misbehaved or stalled). As an
       # onTimeout `do` (the draft-3 model) this activity was reachable only through the
       # timeout, and it ran even when a decision had already been handed in before time ran
-      # out. An `if` block needs no `learner` here: liveSegment runs for one trainee.
+      # out. An `if` block needs no `member` here: liveSegment runs for one trainee.
       - if: process.liveDecision == null
         then:
           - activity: decideWithSuggestionCard

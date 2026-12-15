@@ -28,7 +28,7 @@
 #
 # Design notes:
 # - The gallery walk is a `forEach` block (§7.4). In each lecturer's run, an `if` on
-#   `learner.toolCard == null` writes the missing card first, then the walk follows; the
+#   `member.toolCard == null` writes the missing card first, then the walk follows; the
 #   others walk at once.
 # - The one real jump is a retry: formTeams retries itself when its `ensure` fails.
 # - No `parallel` block: the steps run one after the other (cards → gallery walk → team
@@ -121,7 +121,7 @@ artifactTypes:
       - { name: changed,   type: Bool }          # the evidence changed (true) or confirmed (false) the choice
 
 state:
-  learner:
+  member:
     - { name: discipline, type: String, provided: true }   # from enrolment; for mixed teams
     - { name: toolCard,   type: ToolCard | null }          # the lecturer's tool card
     - { name: rationale,  type: Rationale | null }         # own final choice and rationale
@@ -187,13 +187,13 @@ processes:
         # At the completion timeout, a card started but not handed in stops as on its own
         # timeout and reaches the board as it is (§7.4); only a lecturer with no card at all
         # writes one at the workshop. The same holds for writeRationale's completion timeout.
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         duration: 30min
         resources: [toolCardTemplate, toolCardBoard]
         goals: [G_criteria]
         outputs: [ { name: postedCard, type: ToolCard } ]
         effects:
-          - learner.toolCard = $output.postedCard
+          - member.toolCard = $output.postedCard
           - course.board += $output.postedCard
 
       # 2. The in-person workshop.
@@ -212,14 +212,14 @@ processes:
         modality: ONLINE_ASYNC
         forEach: people(LEARNER)
         completion: { timeout: 7d }
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         duration: 30min
         uses: [course.board, course.cardNotes, "collect([g.matrix, g.defence] for g in course.groups)"]   # all the shared evidence
         resources: [selectionMatrix, toolCardBoard, institutionalGuidance]
         goals: [G_justify]
         outputs: [ { name: writtenRationale, type: Rationale } ]
         effects:
-          - learner.rationale = $output.writtenRationale
+          - member.rationale = $output.writtenRationale
 
       # 4. The facilitator assesses each rationale handed in.
       - activity: assessRationale
@@ -231,13 +231,13 @@ processes:
         modality: ONLINE_ASYNC
         # Only who handed one in: a filtered forEach is enough for a single step.
         forEach: filter(l in people(LEARNER) where l.rationale != null)
-        performers: { TRAINER: people(TRAINER), LEARNER: learner }
+        performers: { TRAINER: people(TRAINER), LEARNER: member }
         duration: 10min
-        uses: learner.rationale
+        uses: member.rationale
         resources: [selectionMatrix, institutionalGuidance]
         outputs: [ { name: justificationScore, type: Real } ]
         effects:
-          - learner.mastery[@D09_justify] = max(learner.mastery[@D09_justify], $output.justificationScore)
+          - member.mastery[@D09_justify] = max(member.mastery[@D09_justify], $output.justificationScore)
 
   # =======================================================================================
   # The workshop session.
@@ -267,17 +267,17 @@ processes:
       #    with the facilitator, then walks; the others walk at once (forEach block, §7.4).
       - forEach: people(LEARNER)
         sequence:
-          - if: learner.toolCard == null
+          - if: member.toolCard == null
             then:
               - activity: writeCardNow
                 type: EXERCISE
                 modality: IN_PERSON
-                performers: { TRAINER: people(TRAINER), LEARNER: learner }
+                performers: { TRAINER: people(TRAINER), LEARNER: member }
                 duration: 10min
                 resources: [toolCardTemplate, toolCardBoard]
                 outputs: [ { name: workshopCard, type: ToolCard } ]
                 effects:
-                  - learner.toolCard = $output.workshopCard
+                  - member.toolCard = $output.workshopCard
                   - course.board += $output.workshopCard
 
           - activity: galleryWalk
@@ -286,9 +286,9 @@ processes:
               Lecturers walk the tool cards, add questions and counter-evidence, and mark claims
               whose source is weak (e.g. vendor claims only).
             modality: IN_PERSON
-            performers: { LEARNER: learner }
+            performers: { LEARNER: member }
             duration: 20min
-            uses: filter(c in course.board where not (learner in c.authors))   # the colleagues' cards
+            uses: filter(c in course.board where not (member in c.authors))   # the colleagues' cards
             resources: [toolCardBoard]
             goals: [G_criteria]
             outputs: [ { name: notes, type: Set<CardNote> } ]   # one artifact per note
@@ -300,7 +300,7 @@ processes:
         type: GROUP_FORMATION
         description: >-
           The academic developer forms two teams (more for a large cohort), each mixing the
-          four disciplines (learner.discipline), and gives each team its challenger
+          four disciplines (member.discipline), and gives each team its challenger
           (group.challenger): with two teams each challenges the other, with more they form a
           ring.
         modality: IN_PERSON
@@ -409,7 +409,7 @@ processes:
       - update: shareTeamScore
         forEach: filter(l in people(LEARNER) where size(l.groups) > 0)
         effects:
-          - learner.mastery[@D09_criteria] = max(learner.mastery[@D09_criteria], avg(g.criteriaScore for g in learner.groups))
+          - member.mastery[@D09_criteria] = max(member.mastery[@D09_criteria], avg(g.criteriaScore for g in member.groups))
 
   # =======================================================================================
   # One team's defence. Its people come from defendChoice's performers:

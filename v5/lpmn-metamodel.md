@@ -43,7 +43,7 @@ LPMN models learning processes (courses, workshops, exercises, assessments), in 
 | R1 | **Hierarchy**: an activity can be detailed in another process, which receives data from it and returns results to it | `Activity.calls`, `Process.inputs` and `outputs` (§4, §5.2) |
 | R2 | **Real-time adaptation**: abstract activities defined by goals and constraints, realised at runtime. A failed prerequisite triggers a remediation path that may rejoin the main flow at a different point | `AdaptationSpec` (§10), `Prerequisite` and `Handler` (§5.5, §6.4) |
 | R3 | **Roles and participants**: who does what. `TRAINER`, `LEARNER` and model-defined roles are interchangeable among people. Software agents are not roles: an activity declares which agents it needs | `Role`, `Activity.performers`, `ForEachBlock` (§5.4, §7), `AgentProfile` (§7) |
-| R4 | **Tools, resources and artifacts**: material and tools used by activities, external services, and the artifacts that learners and trainers produce | `Resource`, `Service` (§9), `ArtifactType` (§8) |
+| R4 | **Tools, resources and artifacts**: material and tools used by activities, external services, and the artifacts that members produce | `Resource`, `Service` (§9), `ArtifactType` (§8) |
 
 ### 1.2 Principles
 
@@ -76,7 +76,7 @@ Model ── declares ──► Role, Competence, Goal, Strategy, ArtifactType, 
 - **Instance**: one execution of an activity.
 - **Run**: one execution of the sequence of a `ForEachBlock`, for one element of its `forEach`.
 - **Iteration**: one execution of the sequence of a `RepeatBlock`.
-- **Per-learner / per-group node**: a node inside a `ForEachBlock` whose `forEach` ranges over people / over groups. Inside it, `learner` / `group` is the element of the run.
+- **Per-member / per-group node**: a node inside a `ForEachBlock` whose `forEach` ranges over people / over groups. Inside it, `member` / `group` is the element of the run.
 - **Block**: an `IfBlock`, `ParallelBlock`, `ChoiceBlock`, `ForEachBlock` or `RepeatBlock`. A **branch** is one of the labelled sequences of a `ParallelBlock` or `ChoiceBlock`.
 - **Course state**: the state shared by everyone in one execution of the root process, read and written as `course.*`.
 - **Artifact**: something produced during an activity (a draft, a tool card, a decision log), recorded with its producers and referenced from state.
@@ -139,7 +139,7 @@ abstract class Element {
 
 **Expressions** are values of the primitive type `Expression`: texts in the expression language, pure, terminating and statically typed. Every attribute of type `Expression` states, in its comment, the type its value must have (§11); the validator checks it. The grammar, functions and null rules are in the [expression language](lpmn-expressions.md).
 
-**State paths** are values of the primitive type `StatePath`, e.g. `learner.lastScore`, `learner.mastery[@sql_select]`, `course.board`. They name a location in the state that an effect can write and an agent can be allowed to read or write: a root (`learner`, `group`, `course`, `process`), one attribute, and for `mastery` an optional competence.
+**State paths** are values of the primitive type `StatePath`, e.g. `member.lastScore`, `member.mastery[@sql_select]`, `course.board`. They name a location in the state that an effect can write and an agent can be allowed to read or write: a root (`member`, `group`, `course`, `process`), one attribute, and for `mastery` an optional competence.
 
 ---
 
@@ -181,7 +181,7 @@ class RoleCardinality {
 
 - **People by role.** The people of a process are grouped by role. `roles` says how many each role needs. For the root process the people are given when it is started; for a process run by an activity (`calls`, `adaptive`) they are that activity instance's performers, role by role.
 - **Goals and strategies** say what the process teaches and how. They do not change how it runs; they inform authors, reviewers and generators, and constrain generated fragments (§10).
-- **Inputs** are named, typed data the process receives from the activity that calls it, read-only inside the process. A called process does not see the caller's `learner` or `group`: what it needs is passed as an input.
+- **Inputs** are named, typed data the process receives from the activity that calls it, read-only inside the process. A called process does not see the caller's `member` or `group`: what it needs is passed as an input.
 - **Outputs** are named, typed results that effects inside the process write as `process.<name>`. When the process ends they become the calling activity's `$output.<name>`. An output never written keeps its default.
 - **Single entry and exit.** A process starts with the first node of its sequence and ends after the last. There are no start or end events.
 
@@ -252,7 +252,7 @@ An **activity** is a learning step. Whether it is a module of a course or a sing
 | `adaptive: { ... }` | the activity's `outputs`, or with `fallback` the fallback process's, returned by the fragment | personalised practice |
 | `invokes: <service>` | the service's outputs | export grades to the LMS |
 
-- **Type.** `activityType` says what kind of learning step it is. `ASSESSMENT` and `FEEDBACK` are where learners are measured and their state updated; `APPROVAL` is a human check of a decision made by an agent; `GROUP_FORMATION` creates groups.
+- **Type.** `activityType` says what kind of learning step it is. `ASSESSMENT` and `FEEDBACK` are where members are measured and their state updated; `APPROVAL` is a human check of a decision made by an agent; `GROUP_FORMATION` creates groups.
 - **People and agents.** `performers` binds each role to people. `agents` lists the agent profiles whose agents the activity needs: with performers, the agents assist them; without, the agents do the activity.
 - **Time.** `duration` is the expected time; `timeout` is a limit that stops the instance. For `calls` and `adaptive` both cover the whole called process or fragment.
 - **Goals.** For a plain activity, `goals` documents what it works towards. For an adaptive activity, they are the goals the fragment must work towards and, by default, its stop condition.
@@ -305,7 +305,7 @@ class ForEachBlock extends Block {
   concurrency: EConcurrency = PARALLEL
   orderBy: Expression?                    // only with SEQUENTIAL: ascending order of the runs; none = by name
   completion: CompletionCondition?        // none = every run
-  sequence: Sequence                      // ≥ 1 node; learner or group is the element of the run
+  sequence: Sequence                      // ≥ 1 node; member or group is the element of the run
 }
 
 enum EConcurrency { PARALLEL, SEQUENTIAL }
@@ -335,7 +335,7 @@ Five blocks, one per way of composing sequences:
 
 - **`IfBlock`.** A two-way decision. A many-way decision is an `IfBlock` in the `else` of another: the first condition that holds wins. A decision never blocks: an empty `else` runs nothing.
 - **`ChoiceBlock`.** Only people choose, and a choice is only a choice: it has no output, no effect and no duration. When choosing is work (weighing evidence, writing a justification) or an agent chooses, the model uses an activity with an output and an `IfBlock` on it.
-- **`ForEachBlock`.** The only way to repeat over people or groups. Inside it, `learner` (over people) or `group` (over groups) is the element of the run, for every node, conditions included, whatever role the element plays in an activity. `concurrency` says whether runs go together or in turn; `completion` lets the block end before every run has.
+- **`ForEachBlock`.** The only way to repeat over people or groups. Inside it, `member` (over people) or `group` (over groups) is the element of the run, for every node, conditions included, whatever role the element plays in an activity. `concurrency` says whether runs go together or in turn; `completion` lets the block end before every run has.
 - **`RepeatBlock`.** A loop that is always bounded; each iteration starts its sequence afresh.
 
 ### 5.5 Handlers
@@ -379,13 +379,13 @@ enum EBloomLevel { REMEMBER, UNDERSTAND, APPLY, ANALYZE, EVALUATE, CREATE }
 class Strategy extends Element {}         // a named teaching approach, explained in description
 ```
 
-A **competence** is something that can be learned. Every learner has a **mastery** level in [0, 1] per competence, built into the learner state. A **goal** is a target mastery level for one competence; a goal is *reached* by a learner whose mastery is at least the target. A **strategy** is a teaching approach (worked examples, peer learning, flipped classroom) that a process implements.
+A **competence** is something that can be learned. Every member has a **mastery** level in [0, 1] per competence, built into the member state. A **goal** is a target mastery level for one competence; a goal is *reached* by a member whose mastery is at least the target. A **strategy** is a teaching approach (worked examples, peer learning, flipped classroom) that a process implements.
 
 ### 6.2 State schema and attributes
 
 ```typescript
 class StateSchema {
-  learner: Attribute[]                    // one copy per learner, in addition to the built-in mastery
+  member: Attribute[]                    // one copy per member, in addition to the built-in mastery
   group: Attribute[]                      // one copy per group, in addition to the built-in members
   course: Attribute[]                     // one copy shared by everyone in the root process instance
 }
@@ -403,11 +403,11 @@ class Attribute extends NamedField {      // state, artifact attribute, process 
 
 The **state** is declared explicitly, in three scopes, so that the validator catches typos and type errors, the CPN translation gets its token types, and generators and agents know what they may read and write.
 
-- **Learner state**: one copy per person, holding `mastery` plus the declared attributes. Read and written as `learner.<name>` inside a per-learner node, and as `h.<name>` on any person `h`.
+- **Member state**: one copy per person, holding `mastery` plus the declared attributes. Read and written as `member.<name>` inside a per-member node, and as `h.<name>` on any person `h`.
 - **Group state**: one copy per group, holding `members` plus the declared attributes. A group attribute of type `Group` or `Set<Group>` is a **relation between groups** (which team challenges which).
 - **Course state**: one shared copy, read and written as `course.<name>`.
 
-A **provided** attribute holds a fact known before the process runs and not the process's to change (a learner's programme, whether they are a mentor, the time available for the course). The runtime gives its value; no effect and no agent may write it.
+A **provided** attribute holds a fact known before the process runs and not the process's to change (a member's programme, whether they are a mentor, the time available for the course). The runtime gives its value; no effect and no agent may write it.
 
 ### 6.3 Outputs
 
@@ -463,9 +463,9 @@ class AgentProfile extends Element {
 
 `TRAINER` and `LEARNER` are part of every model: the notation never declares them, and a tool adds them to `Model.roles` (in Jjodel, two `Role` instances with these names).
 
-A **role** is the responsibility a person has in one activity. Roles have no built-in behaviour: they say who is bound to an activity and passed to a called process. They are interchangeable among people: a learner can be the `TRAINER` of a peer review. A person plays at most one role in an activity instance.
+A **role** is the responsibility a person has in one activity. Roles have no built-in behaviour: they say who is bound to an activity and passed to a called process. They are interchangeable among people: a member can be the `TRAINER` of a peer review. A person plays at most one role in an activity instance.
 
-An **agent profile** describes a kind of software agent (an AI tutor, a grader, a fragment generator) and what it is allowed to do. An activity lists the profiles it needs; at runtime the engine assigns one agent of each. A path in `reads` or `writes` covers everything below it (`learner.mastery` covers `learner.mastery[@sql_select]`); `learner.*` and `group.*` paths apply only to the learners and groups the agent is working for. How agents interact with people is up to the agents and the engine.
+An **agent profile** describes a kind of software agent (an AI tutor, a grader, a fragment generator) and what it is allowed to do. An activity lists the profiles it needs; at runtime the engine assigns one agent of each. A path in `reads` or `writes` covers everything below it (`member.mastery` covers `member.mastery[@sql_select]`); `member.*` and `group.*` paths apply only to the members and groups the agent is working for. How agents interact with people is up to the agents and the engine.
 
 ---
 
@@ -566,7 +566,7 @@ AgentProfile, Prerequisite
 
 - **Optional.** An attribute with `optional` set may be `null`. In the notation it is written `T | null`.
 - **Promotions.** `Int → Real`; `T → Set<T>` where a set is expected (one person where people are expected, one element added to a set); every artifact type → `Artifact`.
-- **Built-in navigation.** A `Human` has its learner state (`mastery`, the `learner` attributes) and `groups` (the groups of `course.groups` it is a member of). A `Group` has `members` and the `group` attributes. An artifact has the built-in attributes of §8 and those of its type.
+- **Built-in navigation.** A `Human` has its member state (`mastery`, the `member` attributes) and `groups` (the groups of `course.groups` it is a member of). A `Group` has `members` and the `group` attributes. An artifact has the built-in attributes of §8 and those of its type.
 
 Operators and functions are in the [expression language](lpmn-expressions.md#3-types-and-operators).
 
@@ -581,7 +581,7 @@ A model is valid if it satisfies every rule below. The validator applies them to
 - Every element has a name that is an identifier (`[A-Za-z_][A-Za-z0-9_]*`). Names are unique in the whole model, across every kind of element: processes, nodes, roles, attributes and outputs included. Branch labels are unique within their block.
 - Role names are in capitals. `TRAINER` and `LEARNER` are predefined and are not declared again.
 - Artifact type names are in PascalCase and do not clash with a built-in type name.
-- No group attribute is named `members`; no learner attribute is named `mastery` or `groups`; no artifact type attribute is named `authors`, `activity`, `createdAt` or `previous`.
+- No group attribute is named `members`; no member attribute is named `mastery` or `groups`; no artifact type attribute is named `authors`, `activity`, `createdAt` or `previous`.
 - No type is a set of sets.
 
 ### 12.2 Processes and flow
@@ -590,7 +590,7 @@ A model is valid if it satisfies every rule below. The validator applies them to
 - A `ParallelBlock` has at least two branches, each with at least one node.
 - A `ChoiceBlock` has at least two branches and a `by` of type `Set<Human>`. It has `timeout` if and only if it has `defaultBranch`, and `defaultBranch` is the label of one of its branches.
 - A `ForEachBlock`'s `forEach` has type `Set<Human>` or `Set<Group>`; its sequence has at least one node. `orderBy` appears only with `concurrency: SEQUENTIAL` and has an ordered type (`Int`, `Real`, `Duration`, `Timestamp`, `String`). A `CompletionCondition` has exactly one attribute.
-- Inside a `ForEachBlock` over people, no `ForEachBlock` ranges over people; inside one over groups, none ranges over groups. So `learner` and `group` are each bound at most once. (A block over `group.members` inside a block over groups binds both.)
+- Inside a `ForEachBlock` over people, no `ForEachBlock` ranges over people; inside one over groups, none ranges over groups. So `member` and `group` are each bound at most once. (A block over `group.members` inside a block over groups binds both.)
 - A `RepeatBlock` has `maxIterations` ≥ 1 and a sequence of at least one node.
 - A `Wait` has exactly one of `after` and `at`.
 - No cycle of `Activity.calls` references (no recursion).
@@ -618,7 +618,7 @@ A model is valid if it satisfies every rule below. The validator applies them to
 - An expression in `given` or `previous` does not read its own output. `ensure` may read every output of the activity.
 - An `Effect` with `ADD` has a target of a set type.
 - No `Effect` targets a provided attribute, and no agent profile lists one in `writes`.
-- An effect target `learner.*` appears only in per-learner nodes (and in the `do` of their handlers); `group.*` only in per-group nodes; `process.<name>` only for an output of the enclosing process. A `course.*` target is allowed anywhere.
+- An effect target `member.*` appears only in per-member nodes (and in the `do` of their handlers); `group.*` only in per-group nodes; `process.<name>` only for an output of the enclosing process. A `course.*` target is allowed anywhere.
 - Inside a `ForEachBlock` with `PARALLEL` concurrency, an effect on `process.*` uses `ADD`.
 - *(warning)* Inside a `ForEachBlock` with `PARALLEL` concurrency, an effect `SET`s a `course.*` path: concurrent runs overwrite each other.
 - Every process output is optional or has a default value.

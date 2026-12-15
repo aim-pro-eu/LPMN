@@ -22,7 +22,7 @@ JjEL has no recursion and no expression type checker. The following rules are th
 
 - the full `calls` acyclicity check (only direct self-calls are checked here);
 - `jumpTo` targets (same process, branch, repeat and forEach scoping);
-- `learner.*` and `group.*` targets only in per-learner and per-group nodes, and the nesting of forEach blocks over people or groups;
+- `member.*` and `group.*` targets only in per-member and per-group nodes, and the nesting of forEach blocks over people or groups;
 - `ADD` only on set-typed targets;
 - `PARALLEL` forEach blocks using `ADD` on `process.*`;
 - every rule that needs expression types (§12.4 `Set<Human>` bindings, argument value types, §12.8);

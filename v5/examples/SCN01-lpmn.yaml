@@ -81,7 +81,7 @@ artifactTypes:
       - { name: fictionalDataOnly,     type: Bool }     # scenario constraint: no real customer details
 
 state:
-  learner:
+  member:
     - { name: movesCard,   type: MovesCard | null }
     - { name: firstPrompt, type: BusinessPrompt | null }   # the learner's own business prompt
   group:                                                   # pairs
@@ -167,13 +167,13 @@ processes:
                 of the showcase.
               modality: IN_PERSON
               forEach: people(LEARNER)
-              performers: { LEARNER: learner }
+              performers: { LEARNER: member }
               duration: 50min
               resources: [promptMovesCard]
               goals: [G_identify]
               outputs: [ { name: card, type: MovesCard } ]
               effects:
-                - learner.movesCard = $output.card
+                - member.movesCard = $output.card
 
       # 3. Pairs for the annotation exercise.
       - activity: formPairs
@@ -231,7 +231,7 @@ processes:
       - update: shareAnnotationScore
         forEach: filter(l in people(LEARNER) where size(l.groups) > 0)
         effects:
-          - learner.mastery[@D04_choices] = max(learner.mastery[@D04_choices], avg(g.annotationScore for g in learner.groups))
+          - member.mastery[@D04_choices] = max(member.mastery[@D04_choices], avg(g.annotationScore for g in member.groups))
 
       # 6. Doing: each learner writes a prompt for a task from their own business.
       # After the second recap, a learner who still fails the prerequisite writes a prompt anyway
@@ -244,13 +244,13 @@ processes:
           fictional customer details only, and improves it using the moves on the card.
         modality: IN_PERSON
         forEach: people(LEARNER)
-        performers: { LEARNER: learner }
+        performers: { LEARNER: member }
         duration: 25min
         resources: [genaiAssistant, promptMovesCard, fictionalCustomers]
-        uses: learner.movesCard
+        uses: member.movesCard
         goals: [G_construct]
         requires:
-          - if: learner.mastery[@D04_choices] >= 0.4
+          - if: member.mastery[@D04_choices] >= 0.4
             goal: G_identify
         onUnmet:
           do:                                # short one-to-one recap before writing
@@ -260,19 +260,19 @@ processes:
               A coach walks the learner back through the prompt moves on the learner's own card
               using the payment-reminder example, then checks the learner can name them.
             modality: IN_PERSON
-            performers: { TRAINER: people(TRAINER), LEARNER: learner }
+            performers: { TRAINER: people(TRAINER), LEARNER: member }
             duration: 5min
             resources: [promptMovesCard]
-            uses: learner.movesCard
+            uses: member.movesCard
             outputs: [ { name: recapScore, type: Real } ]
             effects:
-              - learner.mastery[@D04_choices] = max(learner.mastery[@D04_choices], $output.recapScore)
+              - member.mastery[@D04_choices] = max(member.mastery[@D04_choices], $output.recapScore)
           jumpTo: writeOwnPrompt           # retry: the prerequisite is checked again
           maxAttempts: 2
           exhausted: PROCEED                 # after two recaps, write the prompt anyway
         outputs: [ { name: prompt, type: BusinessPrompt } ]
         effects:
-          - learner.firstPrompt = $output.prompt
+          - member.firstPrompt = $output.prompt
           - course.prompts += $output.prompt
 
       # 7. Each learner, in turn, presents the prompt and explains two choices: measures both goals.
@@ -286,16 +286,16 @@ processes:
         forEach: filter(l in people(LEARNER) where l.firstPrompt != null)   # only who has a prompt
         concurrency: SEQUENTIAL              # one learner at a time in front of the coaches
         performers: { TRAINER: people(TRAINER), PEER_OWNER: people(PEER_OWNER),
-                      LEARNER: learner }
+                      LEARNER: member }
         duration: 5min
         resources: [promptMovesCard]
-        uses: learner.firstPrompt
+        uses: member.firstPrompt
         outputs:
           - { name: promptScore,  type: Real }
           - { name: choicesScore, type: Real }
         effects:
-          - learner.mastery[@D04_construct] = max(learner.mastery[@D04_construct], $output.promptScore)
-          - learner.mastery[@D04_choices] = max(learner.mastery[@D04_choices], $output.choicesScore)
+          - member.mastery[@D04_construct] = max(member.mastery[@D04_construct], $output.promptScore)
+          - member.mastery[@D04_choices] = max(member.mastery[@D04_choices], $output.choicesScore)
 
       # 8. Close the evening together.
       - activity: wrapUp
