@@ -1,0 +1,620 @@
+# SCN06 - Help, check or hands off? Guiding apprentices' use of AI at work
+# LPMN draft 5, M1 model conforming to metamodel_1. Source: v5/examples/SCN06-lpmn.yaml.
+# Shorthands are expanded (notation section 9) and omitted defaults are written out.
+# Elements keep their LPMN names. Unnamed blocks and non-element objects get generated names:
+# seq_ sequence, fe_ forEach, if_ if, par_ parallel, br_ branch, rep_ repeat, rc_ role cardinality,
+# rb_ role binding, av_ attribute value, eff_ effect, pre_ prerequisite, h_ handler, cc_ completion.
+# Comments of the YAML file (modelling notes, GAPs) are not part of the model and stay there.
+
+# ===== 1. Instances =====
+
+# Model
+create instance of Model "scn06HelpCheckOrHandsOff"
+
+# Roles (TRAINER and LEARNER are predefined, metamodel section 7)
+create instance of Role "TRAINER" in scn06HelpCheckOrHandsOff.roles
+create instance of Role "LEARNER" in scn06HelpCheckOrHandsOff.roles
+
+# Competences, goals, strategies
+create instance of Competence "D10" in scn06HelpCheckOrHandsOff.competences
+create instance of Competence "D10_divide" in scn06HelpCheckOrHandsOff.competences
+create instance of Competence "D10_explain" in scn06HelpCheckOrHandsOff.competences
+create instance of Goal "G_divide" in scn06HelpCheckOrHandsOff.goals
+create instance of Goal "G_explain" in scn06HelpCheckOrHandsOff.goals
+create instance of Strategy "authenticExperienceCycle" in scn06HelpCheckOrHandsOff.strategies
+create instance of Strategy "responsibleAiUse" in scn06HelpCheckOrHandsOff.strategies
+create instance of Strategy "roleNegotiation" in scn06HelpCheckOrHandsOff.strategies
+create instance of Strategy "outputEvaluation" in scn06HelpCheckOrHandsOff.strategies
+
+# Artifact types
+create instance of ArtifactType "TaskCase" in scn06HelpCheckOrHandsOff.artifactTypes
+create instance of Attribute "nearMiss" in TaskCase.attributes
+create instance of Attribute "safetyCritical" in TaskCase.attributes
+create instance of ArtifactType "TestReport" in scn06HelpCheckOrHandsOff.artifactTypes
+create instance of Attribute "cases" in TestReport.attributes
+create instance of Attribute "unsafeAnswers" in TestReport.attributes
+create instance of ArtifactType "TaskSorting" in scn06HelpCheckOrHandsOff.artifactTypes
+create instance of Attribute "basedOn" in TaskSorting.attributes
+create instance of ArtifactType "CategoryList" in scn06HelpCheckOrHandsOff.artifactTypes
+create instance of ArtifactType "PracticeLog" in scn06HelpCheckOrHandsOff.artifactTypes
+create instance of ArtifactType "UnclearCase" in scn06HelpCheckOrHandsOff.artifactTypes
+create instance of Attribute "task" in UnclearCase.attributes
+create instance of Attribute "onSafetyCriticalTask" in UnclearCase.attributes
+
+# State
+create instance of StateSchema "state_scn06HelpCheckOrHandsOff" in scn06HelpCheckOrHandsOff.state
+create instance of Attribute "isMentor" in state_scn06HelpCheckOrHandsOff.member
+create instance of Attribute "taskCase" in state_scn06HelpCheckOrHandsOff.member
+create instance of Attribute "practiceLog" in state_scn06HelpCheckOrHandsOff.member
+create instance of Attribute "unclearCases" in state_scn06HelpCheckOrHandsOff.member
+create instance of Attribute "testReport" in state_scn06HelpCheckOrHandsOff.group
+create instance of Attribute "sorting" in state_scn06HelpCheckOrHandsOff.group
+create instance of Attribute "sortingScore" in state_scn06HelpCheckOrHandsOff.group
+create instance of Attribute "groups" in state_scn06HelpCheckOrHandsOff.course
+create instance of Attribute "taskCases" in state_scn06HelpCheckOrHandsOff.course
+create instance of Attribute "sortings" in state_scn06HelpCheckOrHandsOff.course
+create instance of Attribute "unclearPool" in state_scn06HelpCheckOrHandsOff.course
+create instance of Attribute "categoryList" in state_scn06HelpCheckOrHandsOff.course
+
+# Resources
+create instance of EducationalResource "aiAssistant" in scn06HelpCheckOrHandsOff.resources
+create instance of EducationalResource "manufacturerManuals" in scn06HelpCheckOrHandsOff.resources
+create instance of EducationalResource "companyRules" in scn06HelpCheckOrHandsOff.resources
+create instance of EducationalResource "nearMissCase" in scn06HelpCheckOrHandsOff.resources
+create instance of EducationalResource "categoryCard" in scn06HelpCheckOrHandsOff.resources
+create instance of EducationalResource "practiceLogTemplate" in scn06HelpCheckOrHandsOff.resources
+
+# Process humanAiCollaborationProgramme
+create instance of Process "humanAiCollaborationProgramme" in scn06HelpCheckOrHandsOff.processes
+create instance of RoleCardinality "rc_humanAiCollaborationProgramme_TRAINER" in humanAiCollaborationProgramme.roles
+create instance of RoleCardinality "rc_humanAiCollaborationProgramme_LEARNER" in humanAiCollaborationProgramme.roles
+create instance of Sequence "seq_humanAiCollaborationProgramme" in humanAiCollaborationProgramme.sequence
+create instance of ForEachBlock "fe_bringTask" in seq_humanAiCollaborationProgramme.nodes
+create instance of CompletionCondition "cc_bringTask" in fe_bringTask.completion
+create instance of Sequence "seq_fe_bringTask" in fe_bringTask.sequence
+create instance of Activity "bringTask" in seq_fe_bringTask.nodes
+create instance of RoleBinding "rb_bringTask_LEARNER" in bringTask.performers
+create instance of Output "broughtTask" in bringTask.outputs
+create instance of Effect "eff_bringTask_1" in bringTask.effects
+create instance of Effect "eff_bringTask_2" in bringTask.effects
+create instance of Activity "meeting_1" in seq_humanAiCollaborationProgramme.nodes
+create instance of RoleBinding "rb_meeting_1_TRAINER" in meeting_1.performers
+create instance of RoleBinding "rb_meeting_1_LEARNER" in meeting_1.performers
+create instance of ForEachBlock "fe_workplaceMonth" in seq_humanAiCollaborationProgramme.nodes
+create instance of CompletionCondition "cc_workplaceMonth" in fe_workplaceMonth.completion
+create instance of Sequence "seq_fe_workplaceMonth" in fe_workplaceMonth.sequence
+create instance of Activity "workplaceMonth" in seq_fe_workplaceMonth.nodes
+create instance of RoleBinding "rb_workplaceMonth_LEARNER" in workplaceMonth.performers
+create instance of Prerequisite "pre_workplaceMonth_1" in workplaceMonth.requires
+create instance of Output "log" in workplaceMonth.outputs
+create instance of Output "unclear" in workplaceMonth.outputs
+create instance of Effect "eff_workplaceMonth_1" in workplaceMonth.effects
+create instance of Effect "eff_workplaceMonth_2" in workplaceMonth.effects
+create instance of Effect "eff_workplaceMonth_3" in workplaceMonth.effects
+create instance of Handler "h_workplaceMonth_onUnmet" in workplaceMonth.onUnmet
+create instance of Activity "categoryWalkthrough" in h_workplaceMonth_onUnmet.do
+create instance of RoleBinding "rb_categoryWalkthrough_TRAINER" in categoryWalkthrough.performers
+create instance of RoleBinding "rb_categoryWalkthrough_LEARNER" in categoryWalkthrough.performers
+create instance of Output "walkthroughScore" in categoryWalkthrough.outputs
+create instance of Effect "eff_categoryWalkthrough_1" in categoryWalkthrough.effects
+create instance of Activity "meeting_2" in seq_humanAiCollaborationProgramme.nodes
+create instance of RoleBinding "rb_meeting_2_TRAINER" in meeting_2.performers
+create instance of RoleBinding "rb_meeting_2_LEARNER" in meeting_2.performers
+
+# Process sortingMeeting
+create instance of Process "sortingMeeting" in scn06HelpCheckOrHandsOff.processes
+create instance of RoleCardinality "rc_sortingMeeting_TRAINER" in sortingMeeting.roles
+create instance of RoleCardinality "rc_sortingMeeting_LEARNER" in sortingMeeting.roles
+create instance of Sequence "seq_sortingMeeting" in sortingMeeting.sequence
+create instance of Activity "introduceCategories" in seq_sortingMeeting.nodes
+create instance of RoleBinding "rb_introduceCategories_TRAINER" in introduceCategories.performers
+create instance of RoleBinding "rb_introduceCategories_LEARNER" in introduceCategories.performers
+create instance of Activity "formMixedPairs" in seq_sortingMeeting.nodes
+create instance of RoleBinding "rb_formMixedPairs_TRAINER" in formMixedPairs.performers
+create instance of RoleBinding "rb_formMixedPairs_LEARNER" in formMixedPairs.performers
+create instance of Output "pairs" in formMixedPairs.outputs
+create instance of Effect "eff_formMixedPairs_1" in formMixedPairs.effects
+create instance of ForEachBlock "fe_testAiAnswers" in seq_sortingMeeting.nodes
+create instance of Sequence "seq_fe_testAiAnswers" in fe_testAiAnswers.sequence
+create instance of IfBlock "if_testAiAnswers" in seq_fe_testAiAnswers.nodes
+create instance of Sequence "seq_if_testAiAnswers_then" in if_testAiAnswers.then
+create instance of Activity "testAiAnswers" in seq_if_testAiAnswers_then.nodes
+create instance of RoleBinding "rb_testAiAnswers_LEARNER" in testAiAnswers.performers
+create instance of Output "pairTestReport" in testAiAnswers.outputs
+create instance of Effect "eff_testAiAnswers_1" in testAiAnswers.effects
+create instance of Sequence "seq_if_testAiAnswers_else" in if_testAiAnswers.else
+create instance of Activity "coordinatorSupportedTest" in seq_if_testAiAnswers_else.nodes
+create instance of RoleBinding "rb_coordinatorSupportedTest_TRAINER" in coordinatorSupportedTest.performers
+create instance of RoleBinding "rb_coordinatorSupportedTest_LEARNER" in coordinatorSupportedTest.performers
+create instance of Output "coordinatorTestReport" in coordinatorSupportedTest.outputs
+create instance of Effect "eff_coordinatorSupportedTest_1" in coordinatorSupportedTest.effects
+create instance of Activity "sortTasks" in seq_fe_testAiAnswers.nodes
+create instance of RoleBinding "rb_sortTasks_LEARNER" in sortTasks.performers
+create instance of Output "sortedTasks" in sortTasks.outputs
+create instance of Effect "eff_sortTasks_1" in sortTasks.effects
+create instance of Effect "eff_sortTasks_2" in sortTasks.effects
+create instance of ForEachBlock "fe_checkSorting" in seq_sortingMeeting.nodes
+create instance of Sequence "seq_fe_checkSorting" in fe_checkSorting.sequence
+create instance of Activity "checkSorting" in seq_fe_checkSorting.nodes
+create instance of RoleBinding "rb_checkSorting_TRAINER" in checkSorting.performers
+create instance of RoleBinding "rb_checkSorting_LEARNER" in checkSorting.performers
+create instance of Output "sortingCheckScore" in checkSorting.outputs
+create instance of Effect "eff_checkSorting_1" in checkSorting.effects
+create instance of ForEachBlock "fe_shareSortingScore" in seq_sortingMeeting.nodes
+create instance of Sequence "seq_fe_shareSortingScore" in fe_shareSortingScore.sequence
+create instance of UpdateStep "shareSortingScore" in seq_fe_shareSortingScore.nodes
+create instance of Effect "eff_shareSortingScore_1" in shareSortingScore.effects
+create instance of Activity "agreeCategories" in seq_sortingMeeting.nodes
+create instance of RoleBinding "rb_agreeCategories_TRAINER" in agreeCategories.performers
+create instance of RoleBinding "rb_agreeCategories_LEARNER" in agreeCategories.performers
+create instance of Output "agreedCategories" in agreeCategories.outputs
+create instance of Effect "eff_agreeCategories_1" in agreeCategories.effects
+
+# Process reviewMeeting
+create instance of Process "reviewMeeting" in scn06HelpCheckOrHandsOff.processes
+create instance of RoleCardinality "rc_reviewMeeting_TRAINER" in reviewMeeting.roles
+create instance of RoleCardinality "rc_reviewMeeting_LEARNER" in reviewMeeting.roles
+create instance of Sequence "seq_reviewMeeting" in reviewMeeting.sequence
+create instance of ForEachBlock "fe_bringBackCases" in seq_reviewMeeting.nodes
+create instance of Sequence "seq_fe_bringBackCases" in fe_bringBackCases.sequence
+create instance of Activity "bringBackCases" in seq_fe_bringBackCases.nodes
+create instance of RoleBinding "rb_bringBackCases_LEARNER" in bringBackCases.performers
+create instance of Activity "refineCategories" in seq_reviewMeeting.nodes
+create instance of RoleBinding "rb_refineCategories_TRAINER" in refineCategories.performers
+create instance of RoleBinding "rb_refineCategories_LEARNER" in refineCategories.performers
+create instance of Output "refinedCategories" in refineCategories.outputs
+create instance of Effect "eff_refineCategories_1" in refineCategories.effects
+create instance of ForEachBlock "fe_classifyNewTasks" in seq_reviewMeeting.nodes
+create instance of Sequence "seq_fe_classifyNewTasks" in fe_classifyNewTasks.sequence
+create instance of Activity "classifyNewTasks" in seq_fe_classifyNewTasks.nodes
+create instance of RoleBinding "rb_classifyNewTasks_TRAINER" in classifyNewTasks.performers
+create instance of RoleBinding "rb_classifyNewTasks_LEARNER" in classifyNewTasks.performers
+create instance of Output "divideScore" in classifyNewTasks.outputs
+create instance of Output "explainScore" in classifyNewTasks.outputs
+create instance of Effect "eff_classifyNewTasks_1" in classifyNewTasks.effects
+create instance of Effect "eff_classifyNewTasks_2" in classifyNewTasks.effects
+
+# ===== 2. Attribute values =====
+
+# Model
+set scn06HelpCheckOrHandsOff.title = "Help, check or hands off? Guiding apprentices' use of AI at work"
+set scn06HelpCheckOrHandsOff.description = "An apprentice followed AI maintenance instructions that looked convincing but were wrong. Mentors and teachers bring real tasks, test AI answers against the manual in mixed pairs and sort the tasks into 'AI can help / check first / hands off' with reasons. Mentors use the categories with apprentices for a month and note unclear cases; the group then meets again to review and refine the categories."
+
+# Competences, goals, strategies
+set D10.title = "Human-AI Collaboration"
+set D10_divide.title = "Decide for a maintenance task what AI may do, what must be checked first, and what stays with people"
+set D10_explain.title = "Explain the reasons for that division of work to apprentices"
+set G_divide.title = "Decide, for typical maintenance tasks, what AI may do, what must first be checked against the manual or by an expert, and what should stay with people"
+set G_divide.targetLevel = 0.7
+set G_divide.bloomLevel = EVALUATE
+set G_explain.title = "Explain the reasons to apprentices"
+set G_explain.targetLevel = 0.7
+set G_explain.bloomLevel = APPLY
+set authenticExperienceCycle.title = "A cycle of authentic experiences (S4)"
+set authenticExperienceCycle.description = "Judging what AI can and cannot do on real tasks, then applying those judgements at work with feedback, turns general caution into practised judgement."
+set responsibleAiUse.title = "Responsible AI use (SC22)"
+set responsibleAiUse.description = "Clear boundaries for AI on safety-critical work, grounded in tasks that were actually tested; a generic 'always check AI output' rule would not do."
+set roleNegotiation.title = "Role negotiation (SC7)"
+set roleNegotiation.description = "Deciding, task by task, what AI may do, what must be checked and what stays with people."
+set outputEvaluation.title = "Output evaluation (SC8)"
+set outputEvaluation.description = "AI answers are tested against the manufacturer manual and company rules."
+
+# Artifact types
+set TaskCase.description = "A real task where an apprentice used, or could use, AI; names removed"
+set nearMiss.dataType = "Bool"
+set nearMiss.optional = false
+set nearMiss.provided = false
+set safetyCritical.dataType = "Bool"
+set safetyCritical.optional = false
+set safetyCritical.provided = false
+set TestReport.description = "What the AI answered on the pair's tasks, and what was right, wrong, missing or unsafe against the manual"
+set cases.dataType = "Set<TaskCase>"
+set cases.optional = false
+set cases.provided = false
+set unsafeAnswers.dataType = "Bool"
+set unsafeAnswers.optional = false
+set unsafeAnswers.provided = false
+set TaskSorting.description = "The pair's tasks sorted into 'AI can help / check first / hands off', with the reason for each"
+set basedOn.dataType = "TestReport"
+set basedOn.optional = false
+set basedOn.provided = false
+set CategoryList.description = "The agreed list of typical tasks per category, with reasons"
+set PracticeLog.description = "A mentor's month at work: task, category used, reason given to the apprentice"
+set UnclearCase.description = "A case a mentor met at work that the categories did not settle"
+set task.dataType = "String"
+set task.optional = false
+set task.provided = false
+set onSafetyCriticalTask.dataType = "Bool"
+set onSafetyCriticalTask.optional = false
+set onSafetyCriticalTask.provided = false
+
+# State
+set isMentor.dataType = "Bool"
+set isMentor.optional = false
+set isMentor.provided = true
+set taskCase.dataType = "TaskCase"
+set taskCase.optional = true
+set taskCase.defaultValue = "null"
+set taskCase.provided = false
+set practiceLog.dataType = "PracticeLog"
+set practiceLog.optional = true
+set practiceLog.defaultValue = "null"
+set practiceLog.provided = false
+set unclearCases.dataType = "Set<UnclearCase>"
+set unclearCases.optional = false
+set unclearCases.defaultValue = "[]"
+set unclearCases.provided = false
+set testReport.dataType = "TestReport"
+set testReport.optional = true
+set testReport.defaultValue = "null"
+set testReport.provided = false
+set sorting.dataType = "TaskSorting"
+set sorting.optional = true
+set sorting.defaultValue = "null"
+set sorting.provided = false
+set sortingScore.dataType = "Real"
+set sortingScore.optional = false
+set sortingScore.defaultValue = "0"
+set sortingScore.provided = false
+set groups.dataType = "Set<Group>"
+set groups.optional = false
+set groups.defaultValue = "[]"
+set groups.provided = false
+set taskCases.dataType = "Set<TaskCase>"
+set taskCases.optional = false
+set taskCases.defaultValue = "[]"
+set taskCases.provided = false
+set sortings.dataType = "Set<TaskSorting>"
+set sortings.optional = false
+set sortings.defaultValue = "[]"
+set sortings.provided = false
+set unclearPool.dataType = "Set<UnclearCase>"
+set unclearPool.optional = false
+set unclearPool.defaultValue = "[]"
+set unclearPool.provided = false
+set categoryList.dataType = "CategoryList"
+set categoryList.optional = true
+set categoryList.defaultValue = "null"
+set categoryList.provided = false
+
+# Resources
+set aiAssistant.title = "General-purpose AI assistant (as apprentices use it)"
+set aiAssistant.description = "Used to test the AI answers apprentices get when reading technical documentation and troubleshooting. It is the object of evaluation, not a process agent."
+set aiAssistant.resourceType = TOOL
+set aiAssistant.uri = "https://example.org/scn06/ai-assistant"
+set manufacturerManuals.title = "Manufacturer manuals for the equipment in the tasks"
+set manufacturerManuals.description = "Take precedence over any AI answer."
+set manufacturerManuals.resourceType = DOCUMENT
+set manufacturerManuals.uri = "https://example.org/scn06/manufacturer-manuals"
+set companyRules.title = "Company safety and maintenance rules"
+set companyRules.description = "Take precedence over any AI answer."
+set companyRules.resourceType = DOCUMENT
+set companyRules.uri = "https://example.org/scn06/company-rules.pdf"
+set nearMissCase.title = "The near-miss, names removed"
+set nearMissCase.resourceType = DOCUMENT
+set nearMissCase.uri = "https://example.org/scn06/near-miss-case.pdf"
+set categoryCard.title = "Category card: AI can help / check first / hands off, with reasons"
+set categoryCard.resourceType = DOCUMENT
+set categoryCard.uri = "https://example.org/scn06/category-card.pdf"
+set practiceLogTemplate.title = "Practice log template (task, category used, reason given to the apprentice, unclear case)"
+set practiceLogTemplate.resourceType = DOCUMENT
+set practiceLogTemplate.uri = "https://example.org/scn06/practice-log-template.docx"
+
+# Process humanAiCollaborationProgramme
+set humanAiCollaborationProgramme.title = "Help, check or hands off: two meetings around a month of practice"
+set rc_humanAiCollaborationProgramme_TRAINER.min = 1
+set rc_humanAiCollaborationProgramme_TRAINER.max = 1
+set rc_humanAiCollaborationProgramme_LEARNER.min = 4
+set rc_humanAiCollaborationProgramme_LEARNER.max = 20
+set fe_bringTask.forEach = "people(LEARNER)"
+set fe_bringTask.concurrency = PARALLEL
+set cc_bringTask.timeout = "7d"
+set bringTask.description = "Each mentor and teacher describes a real task where an apprentice used, or could use, AI (one of them is the near-miss), with names removed."
+set bringTask.activityType = EXERCISE
+set bringTask.modality = ONLINE_ASYNC
+set bringTask.duration = "15min"
+set rb_bringTask_LEARNER.people = "member"
+set broughtTask.dataType = "TaskCase"
+set broughtTask.optional = false
+set eff_bringTask_1.target = "member.taskCase"
+set eff_bringTask_1.operator = SET
+set eff_bringTask_1.value = "$output.broughtTask"
+set eff_bringTask_2.target = "course.taskCases"
+set eff_bringTask_2.operator = ADD
+set eff_bringTask_2.value = "$output.broughtTask"
+set meeting_1.modality = IN_PERSON
+set rb_meeting_1_TRAINER.people = "people(TRAINER)"
+set rb_meeting_1_LEARNER.people = "people(LEARNER)"
+set fe_workplaceMonth.forEach = "filter(l in people(LEARNER) where l.isMentor)"
+set fe_workplaceMonth.concurrency = PARALLEL
+set cc_workplaceMonth.timeout = "4w"
+set workplaceMonth.description = "Each mentor uses the categories with apprentices on real tasks: tells them which category the task is in, explains the reason, and records in the practice log the task, the category, the reason given and any unclear case. Until meeting 2, an unclear case on a safety-critical task is treated as 'hands off'. Teachers stay available to their partner mentor."
+set workplaceMonth.activityType = EXERCISE
+set workplaceMonth.modality = IN_PERSON
+set workplaceMonth.duration = "4w"
+set workplaceMonth.goals = "[@G_divide, @G_explain]"
+set workplaceMonth.uses = "course.categoryList"
+set rb_workplaceMonth_LEARNER.people = "member"
+set pre_workplaceMonth_1.if = "member.mastery[@D10_divide] >= 0.5"
+set log.dataType = "PracticeLog"
+set log.optional = false
+set unclear.dataType = "Set<UnclearCase>"
+set unclear.optional = false
+set eff_workplaceMonth_1.target = "member.practiceLog"
+set eff_workplaceMonth_1.operator = SET
+set eff_workplaceMonth_1.value = "$output.log"
+set eff_workplaceMonth_2.target = "member.unclearCases"
+set eff_workplaceMonth_2.operator = SET
+set eff_workplaceMonth_2.value = "$output.unclear"
+set eff_workplaceMonth_3.target = "course.unclearPool"
+set eff_workplaceMonth_3.operator = ADD
+set eff_workplaceMonth_3.value = "$output.unclear"
+set h_workplaceMonth_onUnmet.maxAttempts = 2
+set h_workplaceMonth_onUnmet.exhausted = PROCEED
+set categoryWalkthrough.description = "The coordinator goes through the category card with the mentor on two tasks from meeting 1, asking for the category and the reason each time."
+set categoryWalkthrough.activityType = FEEDBACK
+set categoryWalkthrough.modality = ONLINE_SYNC
+set categoryWalkthrough.duration = "15min"
+set categoryWalkthrough.uses = "course.categoryList"
+set rb_categoryWalkthrough_TRAINER.people = "people(TRAINER)"
+set rb_categoryWalkthrough_LEARNER.people = "member"
+set walkthroughScore.dataType = "Real"
+set walkthroughScore.optional = false
+set eff_categoryWalkthrough_1.target = "member.mastery[@D10_divide]"
+set eff_categoryWalkthrough_1.operator = SET
+set eff_categoryWalkthrough_1.value = "max(member.mastery[@D10_divide], $output.walkthroughScore)"
+set meeting_2.modality = IN_PERSON
+set rb_meeting_2_TRAINER.people = "people(TRAINER)"
+set rb_meeting_2_LEARNER.people = "people(LEARNER)"
+
+# Process sortingMeeting
+set sortingMeeting.title = "Meeting 1: test and sort"
+set rc_sortingMeeting_TRAINER.min = 1
+set rc_sortingMeeting_TRAINER.max = 1
+set rc_sortingMeeting_LEARNER.min = 4
+set rc_sortingMeeting_LEARNER.max = 20
+set introduceCategories.description = "The coordinator presents the near-miss (names removed), the three categories, and the rule that manufacturer manuals and company rules take precedence over AI."
+set introduceCategories.activityType = LECTURE
+set introduceCategories.modality = IN_PERSON
+set introduceCategories.duration = "15min"
+set introduceCategories.goals = "[@G_divide]"
+set rb_introduceCategories_TRAINER.people = "people(TRAINER)"
+set rb_introduceCategories_LEARNER.people = "people(LEARNER)"
+set formMixedPairs.description = "The coordinator pairs each mentor with a teacher (member.isMentor), so that trade expertise and AI know-how meet. With uneven numbers, one group has three."
+set formMixedPairs.activityType = GROUP_FORMATION
+set formMixedPairs.modality = IN_PERSON
+set formMixedPairs.duration = "5min"
+set rb_formMixedPairs_TRAINER.people = "people(TRAINER)"
+set rb_formMixedPairs_LEARNER.people = "people(LEARNER)"
+set pairs.dataType = "Set<Group>"
+set pairs.optional = false
+set eff_formMixedPairs_1.target = "course.groups"
+set eff_formMixedPairs_1.operator = SET
+set eff_formMixedPairs_1.value = "$output.pairs"
+set fe_testAiAnswers.forEach = "course.groups"
+set fe_testAiAnswers.concurrency = PARALLEL
+set if_testAiAnswers.if = "any(m in group.members where m.isMentor) and any(m in group.members where not m.isMentor)"
+set testAiAnswers.description = "For each task the pair brought, the pair asks the AI assistant what an apprentice would ask, and tests the answer against the manufacturer manual and company rules: what is right, what is wrong or missing, what would be unsafe."
+set testAiAnswers.activityType = EXERCISE
+set testAiAnswers.modality = IN_PERSON
+set testAiAnswers.duration = "35min"
+set testAiAnswers.timeout = "45min"
+set testAiAnswers.goals = "[@G_divide]"
+set testAiAnswers.uses = "filter(t in course.taskCases where any(a in t.authors where a in group.members))"
+set rb_testAiAnswers_LEARNER.people = "group.members"
+set pairTestReport.dataType = "TestReport"
+set pairTestReport.optional = false
+set eff_testAiAnswers_1.target = "group.testReport"
+set eff_testAiAnswers_1.operator = SET
+set eff_testAiAnswers_1.value = "$output.pairTestReport"
+set coordinatorSupportedTest.description = "As testAiAnswers, with the coordinator joining the pair to bring the missing perspective (trade or AI)."
+set coordinatorSupportedTest.activityType = EXERCISE
+set coordinatorSupportedTest.modality = IN_PERSON
+set coordinatorSupportedTest.duration = "35min"
+set coordinatorSupportedTest.goals = "[@G_divide]"
+set coordinatorSupportedTest.uses = "filter(t in course.taskCases where any(a in t.authors where a in group.members))"
+set rb_coordinatorSupportedTest_TRAINER.people = "people(TRAINER)"
+set rb_coordinatorSupportedTest_LEARNER.people = "group.members"
+set coordinatorTestReport.dataType = "TestReport"
+set coordinatorTestReport.optional = false
+set eff_coordinatorSupportedTest_1.target = "group.testReport"
+set eff_coordinatorSupportedTest_1.operator = SET
+set eff_coordinatorSupportedTest_1.value = "$output.coordinatorTestReport"
+set sortTasks.description = "The pair sorts its tasks into 'AI can help', 'check first' (against the manual or with an expert) and 'hands off', and writes the reason for each, based on what the test showed and how safety-critical the task is."
+set sortTasks.activityType = EXERCISE
+set sortTasks.modality = IN_PERSON
+set sortTasks.duration = "20min"
+set sortTasks.goals = "[@G_divide]"
+set sortTasks.uses = "group.testReport"
+set rb_sortTasks_LEARNER.people = "group.members"
+set sortedTasks.dataType = "TaskSorting"
+set sortedTasks.optional = false
+set eff_sortTasks_1.target = "group.sorting"
+set eff_sortTasks_1.operator = SET
+set eff_sortTasks_1.value = "$output.sortedTasks"
+set eff_sortTasks_2.target = "course.sortings"
+set eff_sortTasks_2.operator = ADD
+set eff_sortTasks_2.value = "$output.sortedTasks"
+set fe_checkSorting.forEach = "course.groups"
+set fe_checkSorting.concurrency = SEQUENTIAL
+set checkSorting.description = "The coordinator checks the pair's sorting: each category is backed by the test, the reasons are written down, and safety-critical steps are not in 'AI can help'. Scores the sorting (0..1). One pair after the other."
+set checkSorting.activityType = FEEDBACK
+set checkSorting.modality = IN_PERSON
+set checkSorting.duration = "5min"
+set checkSorting.uses = "group.sorting"
+set rb_checkSorting_TRAINER.people = "people(TRAINER)"
+set rb_checkSorting_LEARNER.people = "group.members"
+set sortingCheckScore.dataType = "Real"
+set sortingCheckScore.optional = false
+set eff_checkSorting_1.target = "group.sortingScore"
+set eff_checkSorting_1.operator = SET
+set eff_checkSorting_1.value = "$output.sortingCheckScore"
+set fe_shareSortingScore.forEach = "filter(l in people(LEARNER) where size(l.groups) > 0)"
+set fe_shareSortingScore.concurrency = PARALLEL
+set eff_shareSortingScore_1.target = "member.mastery[@D10_divide]"
+set eff_shareSortingScore_1.operator = SET
+set eff_shareSortingScore_1.value = "max(member.mastery[@D10_divide], avg(g.sortingScore for g in member.groups))"
+set agreeCategories.description = "Plenary: the pairs' lists are merged into one category list with reasons, and the group agrees how mentors will log unclear cases during the month."
+set agreeCategories.activityType = DISCUSSION
+set agreeCategories.modality = IN_PERSON
+set agreeCategories.duration = "20min"
+set agreeCategories.uses = "course.sortings"
+set rb_agreeCategories_TRAINER.people = "people(TRAINER)"
+set rb_agreeCategories_LEARNER.people = "people(LEARNER)"
+set agreedCategories.dataType = "CategoryList"
+set agreedCategories.optional = false
+set eff_agreeCategories_1.target = "course.categoryList"
+set eff_agreeCategories_1.operator = SET
+set eff_agreeCategories_1.value = "$output.agreedCategories"
+
+# Process reviewMeeting
+set reviewMeeting.title = "Meeting 2: review and refine"
+set rc_reviewMeeting_TRAINER.min = 1
+set rc_reviewMeeting_TRAINER.max = 1
+set rc_reviewMeeting_LEARNER.min = 4
+set rc_reviewMeeting_LEARNER.max = 20
+set fe_bringBackCases.forEach = "course.groups"
+set fe_bringBackCases.concurrency = PARALLEL
+set bringBackCases.description = "In the same pairs, the mentor goes through the practice log and the unclear cases with the teacher; together they test the AI again on those cases against the manual."
+set bringBackCases.activityType = DISCUSSION
+set bringBackCases.modality = IN_PERSON
+set bringBackCases.duration = "25min"
+set bringBackCases.goals = "[@G_divide, @G_explain]"
+set bringBackCases.uses = "[collect(m.practiceLog for m in group.members), filter(c in course.unclearPool where any(a in c.authors where a in group.members))]"
+set rb_bringBackCases_LEARNER.people = "group.members"
+set refineCategories.description = "Plenary: the group reviews the unclear cases, moves tasks between categories where the evidence supports it, and sharpens the reasons mentors give apprentices."
+set refineCategories.activityType = DISCUSSION
+set refineCategories.modality = IN_PERSON
+set refineCategories.duration = "25min"
+set refineCategories.goals = "[@G_divide, @G_explain]"
+set refineCategories.uses = "course.unclearPool"
+set rb_refineCategories_TRAINER.people = "people(TRAINER)"
+set rb_refineCategories_LEARNER.people = "people(LEARNER)"
+set refinedCategories.dataType = "CategoryList"
+set refinedCategories.optional = false
+set eff_refineCategories_1.target = "course.categoryList"
+set eff_refineCategories_1.operator = SET
+set eff_refineCategories_1.value = "$output.refinedCategories"
+set fe_classifyNewTasks.forEach = "people(LEARNER)"
+set fe_classifyNewTasks.concurrency = PARALLEL
+set classifyNewTasks.description = "Each participant gets two typical maintenance tasks not discussed before, puts each in a category, and writes the reason as they would explain it to an apprentice. The coordinator scores the decision and the explanation."
+set classifyNewTasks.activityType = ASSESSMENT
+set classifyNewTasks.modality = IN_PERSON
+set classifyNewTasks.duration = "15min"
+set rb_classifyNewTasks_TRAINER.people = "people(TRAINER)"
+set rb_classifyNewTasks_LEARNER.people = "member"
+set divideScore.dataType = "Real"
+set divideScore.optional = false
+set explainScore.dataType = "Real"
+set explainScore.optional = false
+set eff_classifyNewTasks_1.target = "member.mastery[@D10_divide]"
+set eff_classifyNewTasks_1.operator = SET
+set eff_classifyNewTasks_1.value = "max(member.mastery[@D10_divide], $output.divideScore)"
+set eff_classifyNewTasks_2.target = "member.mastery[@D10_explain]"
+set eff_classifyNewTasks_2.operator = SET
+set eff_classifyNewTasks_2.value = "max(member.mastery[@D10_explain], $output.explainScore)"
+
+# ===== 3. References =====
+
+# Competences, goals, strategies
+set D10_divide.parentCompetence = D10
+set D10_explain.parentCompetence = D10
+set G_divide.competence = D10_divide
+set G_explain.competence = D10_explain
+
+# Resources
+set manufacturerManuals.goals = G_divide
+set companyRules.goals = G_divide
+set companyRules.goals = G_explain
+set nearMissCase.goals = G_divide
+set categoryCard.goals = G_divide
+set categoryCard.goals = G_explain
+set practiceLogTemplate.goals = G_explain
+
+# Process humanAiCollaborationProgramme
+set rc_humanAiCollaborationProgramme_TRAINER.role = TRAINER
+set rc_humanAiCollaborationProgramme_LEARNER.role = LEARNER
+set humanAiCollaborationProgramme.goals = G_divide
+set humanAiCollaborationProgramme.goals = G_explain
+set humanAiCollaborationProgramme.strategies = authenticExperienceCycle
+set humanAiCollaborationProgramme.strategies = responsibleAiUse
+set humanAiCollaborationProgramme.strategies = roleNegotiation
+set humanAiCollaborationProgramme.strategies = outputEvaluation
+set rb_bringTask_LEARNER.role = LEARNER
+set meeting_1.calls = sortingMeeting
+set rb_meeting_1_TRAINER.role = TRAINER
+set rb_meeting_1_LEARNER.role = LEARNER
+set workplaceMonth.resources = categoryCard
+set workplaceMonth.resources = practiceLogTemplate
+set workplaceMonth.resources = manufacturerManuals
+set workplaceMonth.resources = companyRules
+set rb_workplaceMonth_LEARNER.role = LEARNER
+set pre_workplaceMonth_1.goal = G_divide
+set h_workplaceMonth_onUnmet.jumpTo = workplaceMonth
+set categoryWalkthrough.resources = categoryCard
+set categoryWalkthrough.resources = manufacturerManuals
+set rb_categoryWalkthrough_TRAINER.role = TRAINER
+set rb_categoryWalkthrough_LEARNER.role = LEARNER
+set meeting_2.calls = reviewMeeting
+set rb_meeting_2_TRAINER.role = TRAINER
+set rb_meeting_2_LEARNER.role = LEARNER
+
+# Process sortingMeeting
+set rc_sortingMeeting_TRAINER.role = TRAINER
+set rc_sortingMeeting_LEARNER.role = LEARNER
+set sortingMeeting.goals = G_divide
+set sortingMeeting.strategies = outputEvaluation
+set sortingMeeting.strategies = roleNegotiation
+set sortingMeeting.strategies = responsibleAiUse
+set introduceCategories.resources = nearMissCase
+set introduceCategories.resources = categoryCard
+set introduceCategories.resources = companyRules
+set rb_introduceCategories_TRAINER.role = TRAINER
+set rb_introduceCategories_LEARNER.role = LEARNER
+set rb_formMixedPairs_TRAINER.role = TRAINER
+set rb_formMixedPairs_LEARNER.role = LEARNER
+set testAiAnswers.resources = aiAssistant
+set testAiAnswers.resources = manufacturerManuals
+set testAiAnswers.resources = companyRules
+set testAiAnswers.resources = nearMissCase
+set rb_testAiAnswers_LEARNER.role = LEARNER
+set coordinatorSupportedTest.resources = aiAssistant
+set coordinatorSupportedTest.resources = manufacturerManuals
+set coordinatorSupportedTest.resources = companyRules
+set coordinatorSupportedTest.resources = nearMissCase
+set rb_coordinatorSupportedTest_TRAINER.role = TRAINER
+set rb_coordinatorSupportedTest_LEARNER.role = LEARNER
+set sortTasks.resources = categoryCard
+set sortTasks.resources = companyRules
+set rb_sortTasks_LEARNER.role = LEARNER
+set checkSorting.resources = categoryCard
+set checkSorting.resources = companyRules
+set rb_checkSorting_TRAINER.role = TRAINER
+set rb_checkSorting_LEARNER.role = LEARNER
+set agreeCategories.resources = categoryCard
+set agreeCategories.resources = practiceLogTemplate
+set rb_agreeCategories_TRAINER.role = TRAINER
+set rb_agreeCategories_LEARNER.role = LEARNER
+
+# Process reviewMeeting
+set rc_reviewMeeting_TRAINER.role = TRAINER
+set rc_reviewMeeting_LEARNER.role = LEARNER
+set reviewMeeting.goals = G_divide
+set reviewMeeting.goals = G_explain
+set reviewMeeting.strategies = authenticExperienceCycle
+set reviewMeeting.strategies = roleNegotiation
+set reviewMeeting.strategies = outputEvaluation
+set bringBackCases.resources = aiAssistant
+set bringBackCases.resources = practiceLogTemplate
+set bringBackCases.resources = manufacturerManuals
+set bringBackCases.resources = companyRules
+set rb_bringBackCases_LEARNER.role = LEARNER
+set refineCategories.resources = categoryCard
+set refineCategories.resources = companyRules
+set rb_refineCategories_TRAINER.role = TRAINER
+set rb_refineCategories_LEARNER.role = LEARNER
+set classifyNewTasks.resources = categoryCard
+set classifyNewTasks.resources = manufacturerManuals
+set classifyNewTasks.resources = companyRules
+set rb_classifyNewTasks_TRAINER.role = TRAINER
+set rb_classifyNewTasks_LEARNER.role = LEARNER

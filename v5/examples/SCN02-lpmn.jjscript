@@ -1,0 +1,590 @@
+# SCN02 - Would you have sent it? Checking AI-drafted replies
+# LPMN draft 5, M1 model conforming to metamodel_1. Source: v5/examples/SCN02-lpmn.yaml.
+# Shorthands are expanded (notation section 9) and omitted defaults are written out.
+# Elements keep their LPMN names. Unnamed blocks and non-element objects get generated names:
+# seq_ sequence, fe_ forEach, if_ if, par_ parallel, br_ branch, rep_ repeat, rc_ role cardinality,
+# rb_ role binding, av_ attribute value, eff_ effect, pre_ prerequisite, h_ handler, cc_ completion.
+# Comments of the YAML file (modelling notes, GAPs) are not part of the model and stay there.
+
+# ===== 1. Instances =====
+
+# Model
+create instance of Model "scn02CheckingAiDraftedReplies"
+
+# Roles (TRAINER and LEARNER are predefined, metamodel section 7)
+create instance of Role "TRAINER" in scn02CheckingAiDraftedReplies.roles
+create instance of Role "LEARNER" in scn02CheckingAiDraftedReplies.roles
+create instance of Role "MODERATOR" in scn02CheckingAiDraftedReplies.roles
+create instance of Role "DATA_PROTECTION_LEAD" in scn02CheckingAiDraftedReplies.roles
+
+# Competences, goals, strategies
+create instance of Competence "D05" in scn02CheckingAiDraftedReplies.competences
+create instance of Competence "D05_errors" in scn02CheckingAiDraftedReplies.competences
+create instance of Competence "D05_evaluate" in scn02CheckingAiDraftedReplies.competences
+create instance of Competence "D05_uncertainty" in scn02CheckingAiDraftedReplies.competences
+create instance of Goal "G_errors" in scn02CheckingAiDraftedReplies.goals
+create instance of Goal "G_evaluate" in scn02CheckingAiDraftedReplies.goals
+create instance of Goal "G_uncertainty" in scn02CheckingAiDraftedReplies.goals
+create instance of Strategy "reflectivePractice" in scn02CheckingAiDraftedReplies.strategies
+create instance of Strategy "reflectiveDiscussion" in scn02CheckingAiDraftedReplies.strategies
+create instance of Strategy "outputEvaluation" in scn02CheckingAiDraftedReplies.strategies
+
+# Artifact types
+create instance of ArtifactType "StaffCase" in scn02CheckingAiDraftedReplies.artifactTypes
+create instance of Attribute "customerType" in StaffCase.attributes
+create instance of Attribute "nearlySent" in StaffCase.attributes
+create instance of ArtifactType "CaseSet" in scn02CheckingAiDraftedReplies.artifactTypes
+create instance of Attribute "caseCount" in CaseSet.attributes
+create instance of Attribute "fineDrafts" in CaseSet.attributes
+create instance of ArtifactType "ReviewProtocol" in scn02CheckingAiDraftedReplies.artifactTypes
+create instance of Attribute "casesReviewed" in ReviewProtocol.attributes
+create instance of Attribute "namedErrorTypes" in ReviewProtocol.attributes
+create instance of ArtifactType "DataCheck" in scn02CheckingAiDraftedReplies.artifactTypes
+create instance of Attribute "casesWithPersonalData" in DataCheck.attributes
+create instance of ArtifactType "SendChecklist" in scn02CheckingAiDraftedReplies.artifactTypes
+create instance of Attribute "version" in SendChecklist.attributes
+create instance of Attribute "coveredErrorTypes" in SendChecklist.attributes
+create instance of ArtifactType "DraftEvaluation" in scn02CheckingAiDraftedReplies.artifactTypes
+create instance of Attribute "verdict" in DraftEvaluation.attributes
+create instance of Attribute "uncertaintyStated" in DraftEvaluation.attributes
+
+# State
+create instance of StateSchema "state_scn02CheckingAiDraftedReplies" in scn02CheckingAiDraftedReplies.state
+create instance of Attribute "department" in state_scn02CheckingAiDraftedReplies.member
+create instance of Attribute "teamLeader" in state_scn02CheckingAiDraftedReplies.member
+create instance of Attribute "dataProtectionLead" in state_scn02CheckingAiDraftedReplies.member
+create instance of Attribute "ownCase" in state_scn02CheckingAiDraftedReplies.member
+create instance of Attribute "evaluation" in state_scn02CheckingAiDraftedReplies.member
+create instance of Attribute "protocol" in state_scn02CheckingAiDraftedReplies.group
+create instance of Attribute "verdictScore" in state_scn02CheckingAiDraftedReplies.group
+create instance of Attribute "groups" in state_scn02CheckingAiDraftedReplies.course
+create instance of Attribute "ownCases" in state_scn02CheckingAiDraftedReplies.course
+create instance of Attribute "caseSet" in state_scn02CheckingAiDraftedReplies.course
+create instance of Attribute "errorTypes" in state_scn02CheckingAiDraftedReplies.course
+create instance of Attribute "dataCheck" in state_scn02CheckingAiDraftedReplies.course
+create instance of Attribute "sendChecklist" in state_scn02CheckingAiDraftedReplies.course
+create instance of Attribute "evaluations" in state_scn02CheckingAiDraftedReplies.course
+
+# Resources
+create instance of EducationalResource "aiAssistant" in scn02CheckingAiDraftedReplies.resources
+create instance of EducationalResource "currentRegulations" in scn02CheckingAiDraftedReplies.resources
+create instance of EducationalResource "companyPolicy" in scn02CheckingAiDraftedReplies.resources
+create instance of EducationalResource "reflectionProtocol" in scn02CheckingAiDraftedReplies.resources
+create instance of EducationalResource "checklistTemplate" in scn02CheckingAiDraftedReplies.resources
+create instance of EducationalResource "freshDrafts" in scn02CheckingAiDraftedReplies.resources
+
+# Process checkingAiDraftedReplies
+create instance of Process "checkingAiDraftedReplies" in scn02CheckingAiDraftedReplies.processes
+create instance of RoleCardinality "rc_checkingAiDraftedReplies_TRAINER" in checkingAiDraftedReplies.roles
+create instance of RoleCardinality "rc_checkingAiDraftedReplies_LEARNER" in checkingAiDraftedReplies.roles
+create instance of Sequence "seq_checkingAiDraftedReplies" in checkingAiDraftedReplies.sequence
+create instance of ForEachBlock "fe_submitOwnCase" in seq_checkingAiDraftedReplies.nodes
+create instance of CompletionCondition "cc_submitOwnCase" in fe_submitOwnCase.completion
+create instance of Sequence "seq_fe_submitOwnCase" in fe_submitOwnCase.sequence
+create instance of Activity "submitOwnCase" in seq_fe_submitOwnCase.nodes
+create instance of RoleBinding "rb_submitOwnCase_LEARNER" in submitOwnCase.performers
+create instance of Output "anonymisedCase" in submitOwnCase.outputs
+create instance of Effect "eff_submitOwnCase_1" in submitOwnCase.effects
+create instance of Effect "eff_submitOwnCase_2" in submitOwnCase.effects
+create instance of Activity "buildCaseSet" in seq_checkingAiDraftedReplies.nodes
+create instance of RoleBinding "rb_buildCaseSet_TRAINER" in buildCaseSet.performers
+create instance of Output "builtCaseSet" in buildCaseSet.outputs
+create instance of Effect "eff_buildCaseSet_1" in buildCaseSet.effects
+create instance of Activity "formMixedGroups" in seq_checkingAiDraftedReplies.nodes
+create instance of RoleBinding "rb_formMixedGroups_TRAINER" in formMixedGroups.performers
+create instance of RoleBinding "rb_formMixedGroups_LEARNER" in formMixedGroups.performers
+create instance of Output "mixedGroups" in formMixedGroups.outputs
+create instance of Effect "eff_formMixedGroups_1" in formMixedGroups.effects
+create instance of Handler "h_formMixedGroups_onError" in formMixedGroups.onError
+create instance of ParallelBlock "par_reviewCases" in seq_checkingAiDraftedReplies.nodes
+create instance of Branch "br_par_reviewCases_1" in par_reviewCases.branches
+create instance of Sequence "seq_br_par_reviewCases_1" in br_par_reviewCases_1.sequence
+create instance of ForEachBlock "fe_reviewCases" in seq_br_par_reviewCases_1.nodes
+create instance of Sequence "seq_fe_reviewCases" in fe_reviewCases.sequence
+create instance of Activity "reviewCases" in seq_fe_reviewCases.nodes
+create instance of RoleBinding "rb_reviewCases_MODERATOR" in reviewCases.performers
+create instance of RoleBinding "rb_reviewCases_LEARNER" in reviewCases.performers
+create instance of Output "groupProtocol" in reviewCases.outputs
+create instance of Output "groupErrorTypes" in reviewCases.outputs
+create instance of Effect "eff_reviewCases_1" in reviewCases.effects
+create instance of Effect "eff_reviewCases_2" in reviewCases.effects
+create instance of ForEachBlock "fe_checkGroupVerdicts" in seq_br_par_reviewCases_1.nodes
+create instance of Sequence "seq_fe_checkGroupVerdicts" in fe_checkGroupVerdicts.sequence
+create instance of Activity "checkGroupVerdicts" in seq_fe_checkGroupVerdicts.nodes
+create instance of RoleBinding "rb_checkGroupVerdicts_TRAINER" in checkGroupVerdicts.performers
+create instance of RoleBinding "rb_checkGroupVerdicts_LEARNER" in checkGroupVerdicts.performers
+create instance of Output "verdictCheckScore" in checkGroupVerdicts.outputs
+create instance of Effect "eff_checkGroupVerdicts_1" in checkGroupVerdicts.effects
+create instance of ForEachBlock "fe_shareVerdictScore" in seq_br_par_reviewCases_1.nodes
+create instance of Sequence "seq_fe_shareVerdictScore" in fe_shareVerdictScore.sequence
+create instance of UpdateStep "shareVerdictScore" in seq_fe_shareVerdictScore.nodes
+create instance of Effect "eff_shareVerdictScore_1" in shareVerdictScore.effects
+create instance of Branch "br_par_reviewCases_2" in par_reviewCases.branches
+create instance of Sequence "seq_br_par_reviewCases_2" in br_par_reviewCases_2.sequence
+create instance of IfBlock "if_promptDataCheck" in seq_br_par_reviewCases_2.nodes
+create instance of Sequence "seq_if_promptDataCheck_then" in if_promptDataCheck.then
+create instance of Activity "promptDataCheck" in seq_if_promptDataCheck_then.nodes
+create instance of RoleBinding "rb_promptDataCheck_DATA_PROTECTION_LEAD" in promptDataCheck.performers
+create instance of Output "leadPromptFindings" in promptDataCheck.outputs
+create instance of Effect "eff_promptDataCheck_1" in promptDataCheck.effects
+create instance of Sequence "seq_if_promptDataCheck_else" in if_promptDataCheck.else
+create instance of Activity "facilitatorDataCheck" in seq_if_promptDataCheck_else.nodes
+create instance of RoleBinding "rb_facilitatorDataCheck_TRAINER" in facilitatorDataCheck.performers
+create instance of Output "facilitatorPromptFindings" in facilitatorDataCheck.outputs
+create instance of Effect "eff_facilitatorDataCheck_1" in facilitatorDataCheck.effects
+create instance of Activity "agreeChecklist" in seq_checkingAiDraftedReplies.nodes
+create instance of RoleBinding "rb_agreeChecklist_TRAINER" in agreeChecklist.performers
+create instance of RoleBinding "rb_agreeChecklist_LEARNER" in agreeChecklist.performers
+create instance of Output "checklist" in agreeChecklist.outputs
+create instance of Effect "eff_agreeChecklist_1" in agreeChecklist.effects
+create instance of Wait "twoWeeksLater" in seq_checkingAiDraftedReplies.nodes
+create instance of ForEachBlock "fe_applyChecklistAlone" in seq_checkingAiDraftedReplies.nodes
+create instance of CompletionCondition "cc_applyChecklistAlone" in fe_applyChecklistAlone.completion
+create instance of Sequence "seq_fe_applyChecklistAlone" in fe_applyChecklistAlone.sequence
+create instance of Activity "applyChecklistAlone" in seq_fe_applyChecklistAlone.nodes
+create instance of RoleBinding "rb_applyChecklistAlone_LEARNER" in applyChecklistAlone.performers
+create instance of Prerequisite "pre_applyChecklistAlone_1" in applyChecklistAlone.requires
+create instance of Output "freshDraftEvaluation" in applyChecklistAlone.outputs
+create instance of Effect "eff_applyChecklistAlone_1" in applyChecklistAlone.effects
+create instance of Effect "eff_applyChecklistAlone_2" in applyChecklistAlone.effects
+create instance of Handler "h_applyChecklistAlone_onUnmet" in applyChecklistAlone.onUnmet
+create instance of Activity "checklistWalkthrough" in h_applyChecklistAlone_onUnmet.do
+create instance of RoleBinding "rb_checklistWalkthrough_TRAINER" in checklistWalkthrough.performers
+create instance of RoleBinding "rb_checklistWalkthrough_LEARNER" in checklistWalkthrough.performers
+create instance of Output "walkthroughScore" in checklistWalkthrough.outputs
+create instance of Effect "eff_checklistWalkthrough_1" in checklistWalkthrough.effects
+create instance of ForEachBlock "fe_assessEvaluation" in seq_checkingAiDraftedReplies.nodes
+create instance of Sequence "seq_fe_assessEvaluation" in fe_assessEvaluation.sequence
+create instance of Activity "assessEvaluation" in seq_fe_assessEvaluation.nodes
+create instance of RoleBinding "rb_assessEvaluation_TRAINER" in assessEvaluation.performers
+create instance of RoleBinding "rb_assessEvaluation_LEARNER" in assessEvaluation.performers
+create instance of Output "evaluationScore" in assessEvaluation.outputs
+create instance of Output "uncertaintyScore" in assessEvaluation.outputs
+create instance of Effect "eff_assessEvaluation_1" in assessEvaluation.effects
+create instance of Effect "eff_assessEvaluation_2" in assessEvaluation.effects
+create instance of Activity "reviseChecklist" in seq_checkingAiDraftedReplies.nodes
+create instance of RoleBinding "rb_reviseChecklist_TRAINER" in reviseChecklist.performers
+create instance of RoleBinding "rb_reviseChecklist_LEARNER" in reviseChecklist.performers
+create instance of Output "revisedChecklist" in reviseChecklist.outputs
+create instance of Effect "eff_reviseChecklist_1" in reviseChecklist.effects
+
+# ===== 2. Attribute values =====
+
+# Model
+set scn02CheckingAiDraftedReplies.title = "Would you have sent it? Checking AI-drafted replies"
+set scn02CheckingAiDraftedReplies.description = "Staff accept AI-drafted replies too easily and sometimes send errors to customers. Staff bring real drafts they corrected or nearly sent, groups check them against current regulations and company policy, name recurring error types and agree a 'before you send' checklist. Two weeks later each person applies the checklist alone to a fresh draft."
+
+# Roles (TRAINER and LEARNER are predefined, metamodel section 7)
+set MODERATOR.title = "Group moderator"
+set MODERATOR.description = "A team leader who moderates the group's case review and keeps the protocol"
+set DATA_PROTECTION_LEAD.title = "Data protection lead"
+set DATA_PROTECTION_LEAD.description = "The staff member responsible for data protection, checking which personal details went into the prompts. Is a learner of the process in every other activity."
+
+# Competences, goals, strategies
+set D05.title = "AI Output Evaluation"
+set D05_errors.title = "Recognise recurring error types in AI-drafted replies"
+set D05_evaluate.title = "Decide to accept, correct or reject a draft against current sources and agreed criteria"
+set D05_uncertainty.title = "Explain what remains uncertain in an evaluated draft"
+set G_errors.title = "Recognise recurring error types in AI-drafted replies"
+set G_errors.targetLevel = 0.7
+set G_errors.bloomLevel = ANALYZE
+set G_evaluate.title = "Evaluate a new AI-drafted reply against current sources and agreed criteria (accept, correct or reject)"
+set G_evaluate.targetLevel = 0.7
+set G_evaluate.bloomLevel = EVALUATE
+set G_uncertainty.title = "Explain what remains uncertain after evaluating a draft"
+set G_uncertainty.targetLevel = 0.7
+set G_uncertainty.bloomLevel = EVALUATE
+set reflectivePractice.title = "Reflective practice (S2)"
+set reflectivePractice.description = "Reflecting on real cases from several perspectives exposes errors one person missed."
+set reflectiveDiscussion.title = "Reflective discussion (SC10)"
+set reflectiveDiscussion.description = "Groups describe each case and discuss how the error was (or could have been) detected, so that the detection itself becomes explicit and reusable."
+set outputEvaluation.title = "Output evaluation (SC8)"
+set outputEvaluation.description = "AI outputs are checked against current sources and agreed criteria; the agreed criteria are then reused individually on a new output."
+
+# Artifact types
+set StaffCase.description = "An anonymised AI draft a staff member corrected or nearly sent, with the prompt that produced it and the correction made."
+set customerType.dataType = "String"
+set customerType.optional = false
+set customerType.provided = false
+set nearlySent.dataType = "Bool"
+set nearlySent.optional = false
+set nearlySent.provided = false
+set CaseSet.description = "The facilitator's case set: the staff cases, cleaned of remaining personal details, mixed with drafts that are fine. The answer key per case is part of its content."
+set caseCount.dataType = "Int"
+set caseCount.optional = false
+set caseCount.provided = false
+set fineDrafts.dataType = "Int"
+set fineDrafts.optional = false
+set fineDrafts.provided = false
+set ReviewProtocol.description = "A group's protocol: per case, the verdict (accept / correct / reject), how the error was detected or why it was missed, and what remains uncertain."
+set casesReviewed.dataType = "Int"
+set casesReviewed.optional = false
+set casesReviewed.provided = false
+set namedErrorTypes.dataType = "Set<String>"
+set namedErrorTypes.optional = false
+set namedErrorTypes.provided = false
+set DataCheck.description = "Which personal details went into the prompts behind the cases, and which should not have"
+set casesWithPersonalData.dataType = "Int"
+set casesWithPersonalData.optional = false
+set casesWithPersonalData.provided = false
+set SendChecklist.description = "The agreed 'before you send' checklist, with the sources to check for each item"
+set version.dataType = "Int"
+set version.optional = false
+set version.provided = false
+set coveredErrorTypes.dataType = "Set<String>"
+set coveredErrorTypes.optional = false
+set coveredErrorTypes.provided = false
+set DraftEvaluation.description = "A learner's individual evaluation of a fresh draft: verdict, corrections, sources checked and what remains uncertain."
+set verdict.dataType = "String"
+set verdict.optional = false
+set verdict.provided = false
+set uncertaintyStated.dataType = "Bool"
+set uncertaintyStated.optional = false
+set uncertaintyStated.provided = false
+
+# State
+set department.dataType = "String"
+set department.optional = false
+set department.provided = true
+set teamLeader.dataType = "Bool"
+set teamLeader.optional = false
+set teamLeader.defaultValue = "false"
+set teamLeader.provided = true
+set dataProtectionLead.dataType = "Bool"
+set dataProtectionLead.optional = false
+set dataProtectionLead.defaultValue = "false"
+set dataProtectionLead.provided = true
+set ownCase.dataType = "StaffCase"
+set ownCase.optional = true
+set ownCase.defaultValue = "null"
+set ownCase.provided = false
+set evaluation.dataType = "DraftEvaluation"
+set evaluation.optional = true
+set evaluation.defaultValue = "null"
+set evaluation.provided = false
+set protocol.dataType = "ReviewProtocol"
+set protocol.optional = true
+set protocol.defaultValue = "null"
+set protocol.provided = false
+set verdictScore.dataType = "Real"
+set verdictScore.optional = false
+set verdictScore.defaultValue = "0"
+set verdictScore.provided = false
+set groups.dataType = "Set<Group>"
+set groups.optional = false
+set groups.defaultValue = "[]"
+set groups.provided = false
+set ownCases.dataType = "Set<StaffCase>"
+set ownCases.optional = false
+set ownCases.defaultValue = "[]"
+set ownCases.provided = false
+set caseSet.dataType = "CaseSet"
+set caseSet.optional = true
+set caseSet.defaultValue = "null"
+set caseSet.provided = false
+set errorTypes.dataType = "Set<String>"
+set errorTypes.optional = false
+set errorTypes.defaultValue = "[]"
+set errorTypes.provided = false
+set dataCheck.dataType = "DataCheck"
+set dataCheck.optional = true
+set dataCheck.defaultValue = "null"
+set dataCheck.provided = false
+set sendChecklist.dataType = "SendChecklist"
+set sendChecklist.optional = true
+set sendChecklist.defaultValue = "null"
+set sendChecklist.provided = false
+set evaluations.dataType = "Set<DraftEvaluation>"
+set evaluations.optional = false
+set evaluations.defaultValue = "[]"
+set evaluations.provided = false
+
+# Resources
+set aiAssistant.title = "Piloted AI assistant for drafting replies"
+set aiAssistant.description = "The company's AI assistant used to draft replies to tenants' and landlords' enquiries. It is the object of evaluation, not a process agent."
+set aiAssistant.resourceType = TOOL
+set aiAssistant.uri = "https://example.org/scn02/ai-assistant"
+set currentRegulations.title = "Current letting regulations (deposits, notice periods, fees)"
+set currentRegulations.description = "Must be the version in force on the day; rules change over time."
+set currentRegulations.resourceType = DOCUMENT
+set currentRegulations.uri = "https://example.org/scn02/current-regulations.pdf"
+set companyPolicy.title = "Company policy and approved forms list"
+set companyPolicy.resourceType = DOCUMENT
+set companyPolicy.uri = "https://example.org/scn02/company-policy.pdf"
+set reflectionProtocol.title = "Case reflection protocol (what was wrong, how it was detected, what is still uncertain)"
+set reflectionProtocol.resourceType = DOCUMENT
+set reflectionProtocol.uri = "https://example.org/scn02/reflection-protocol.pdf"
+set reflectionProtocol.modality = IN_PERSON
+set checklistTemplate.title = "'Before you send' checklist template"
+set checklistTemplate.resourceType = DOCUMENT
+set checklistTemplate.uri = "https://example.org/scn02/checklist-template.docx"
+set freshDrafts.title = "Pool of fresh enquiries for the individual check"
+set freshDrafts.description = "Anonymised tenant and landlord enquiries not used in the session."
+set freshDrafts.resourceType = DATASET
+set freshDrafts.uri = "https://example.org/scn02/fresh-enquiries"
+
+# Process checkingAiDraftedReplies
+set checkingAiDraftedReplies.title = "Would you have sent it? Reflective case review and individual check"
+set rc_checkingAiDraftedReplies_TRAINER.min = 1
+set rc_checkingAiDraftedReplies_TRAINER.max = 1
+set rc_checkingAiDraftedReplies_LEARNER.min = 3
+set rc_checkingAiDraftedReplies_LEARNER.max = 30
+set fe_submitOwnCase.forEach = "people(LEARNER)"
+set fe_submitOwnCase.concurrency = PARALLEL
+set cc_submitOwnCase.timeout = "5d"
+set submitOwnCase.description = "Each staff member submits an anonymised AI draft they corrected or nearly sent, with the prompt that produced it and the correction they made."
+set submitOwnCase.activityType = EXERCISE
+set submitOwnCase.modality = ONLINE_ASYNC
+set submitOwnCase.duration = "20min"
+set rb_submitOwnCase_LEARNER.people = "member"
+set anonymisedCase.dataType = "StaffCase"
+set anonymisedCase.optional = false
+set eff_submitOwnCase_1.target = "member.ownCase"
+set eff_submitOwnCase_1.operator = SET
+set eff_submitOwnCase_1.value = "$output.anonymisedCase"
+set eff_submitOwnCase_2.target = "course.ownCases"
+set eff_submitOwnCase_2.operator = ADD
+set eff_submitOwnCase_2.value = "$output.anonymisedCase"
+set buildCaseSet.description = "The operations manager reviews the submitted cases, removes any remaining personal details from what is shown, and adds some AI drafts that are fine, so that groups must decide rather than assume every draft is wrong. Keeps an answer key per case."
+set buildCaseSet.activityType = STUDY
+set buildCaseSet.modality = ONLINE_ASYNC
+set buildCaseSet.duration = "1h"
+set buildCaseSet.uses = "course.ownCases"
+set rb_buildCaseSet_TRAINER.people = "people(TRAINER)"
+set builtCaseSet.dataType = "CaseSet"
+set builtCaseSet.optional = false
+set eff_buildCaseSet_1.target = "course.caseSet"
+set eff_buildCaseSet_1.operator = SET
+set eff_buildCaseSet_1.value = "$output.builtCaseSet"
+set formMixedGroups.description = "The facilitator forms mixed groups of customer-service and property staff (member.department), putting exactly one team leader (member.teamLeader) in each group, and as many groups as there are team leaders. The team leader moderates the group's case review (step 4, first branch)."
+set formMixedGroups.activityType = GROUP_FORMATION
+set formMixedGroups.modality = IN_PERSON
+set formMixedGroups.duration = "5min"
+set rb_formMixedGroups_TRAINER.people = "people(TRAINER)"
+set rb_formMixedGroups_LEARNER.people = "people(LEARNER)"
+set mixedGroups.dataType = "Set<Group>"
+set mixedGroups.optional = false
+set mixedGroups.ensure = "all(g in $output.mixedGroups where count(m in g.members where m.teamLeader) == 1)"
+set eff_formMixedGroups_1.target = "course.groups"
+set eff_formMixedGroups_1.operator = SET
+set eff_formMixedGroups_1.value = "$output.mixedGroups"
+set h_formMixedGroups_onError.maxAttempts = 2
+set h_formMixedGroups_onError.exhausted = FAIL
+set br_par_reviewCases_1.label = "groups review the cases"
+set fe_reviewCases.forEach = "course.groups"
+set fe_reviewCases.concurrency = PARALLEL
+set reviewCases.description = "For each case, the group describes the enquiry and the draft, checks it against the current regulations and company policy, decides accept / correct / reject, and records, following the protocol, how the error was detected (or why it was missed) and what remains uncertain. The team leader moderates and keeps the protocol."
+set reviewCases.activityType = DISCUSSION
+set reviewCases.modality = IN_PERSON
+set reviewCases.duration = "50min"
+set reviewCases.timeout = "60min"
+set reviewCases.goals = "[@G_errors, @G_evaluate, @G_uncertainty]"
+set reviewCases.uses = "course.caseSet"
+set rb_reviewCases_MODERATOR.people = "filter(m in group.members where m.teamLeader)"
+set rb_reviewCases_LEARNER.people = "filter(m in group.members where not m.teamLeader)"
+set groupProtocol.dataType = "ReviewProtocol"
+set groupProtocol.optional = false
+set groupErrorTypes.dataType = "Set<String>"
+set groupErrorTypes.optional = false
+set eff_reviewCases_1.target = "group.protocol"
+set eff_reviewCases_1.operator = SET
+set eff_reviewCases_1.value = "$output.groupProtocol"
+set eff_reviewCases_2.target = "course.errorTypes"
+set eff_reviewCases_2.operator = ADD
+set eff_reviewCases_2.value = "$output.groupErrorTypes"
+set fe_checkGroupVerdicts.forEach = "filter(g in course.groups where g.protocol != null)"
+set fe_checkGroupVerdicts.concurrency = SEQUENTIAL
+set checkGroupVerdicts.description = "The facilitator goes through the group's verdicts against the answer key, including fine drafts wrongly rejected, and scores how well the group identified the errors and how they were detected (0..1)."
+set checkGroupVerdicts.activityType = FEEDBACK
+set checkGroupVerdicts.modality = IN_PERSON
+set checkGroupVerdicts.duration = "10min"
+set checkGroupVerdicts.uses = "group.protocol"
+set rb_checkGroupVerdicts_TRAINER.people = "people(TRAINER)"
+set rb_checkGroupVerdicts_LEARNER.people = "group.members"
+set verdictCheckScore.dataType = "Real"
+set verdictCheckScore.optional = false
+set eff_checkGroupVerdicts_1.target = "group.verdictScore"
+set eff_checkGroupVerdicts_1.operator = SET
+set eff_checkGroupVerdicts_1.value = "$output.verdictCheckScore"
+set fe_shareVerdictScore.forEach = "filter(l in people(LEARNER) where any(g in l.groups where g.protocol != null))"
+set fe_shareVerdictScore.concurrency = PARALLEL
+set eff_shareVerdictScore_1.target = "member.mastery[@D05_errors]"
+set eff_shareVerdictScore_1.operator = SET
+set eff_shareVerdictScore_1.value = "max(member.mastery[@D05_errors], avg(g.verdictScore for g in filter(t in member.groups where t.protocol != null)))"
+set br_par_reviewCases_2.label = "data protection check of the prompts"
+set if_promptDataCheck.if = "any(l in people(LEARNER) where l.dataProtectionLead)"
+set promptDataCheck.description = "The colleague responsible for data protection goes through the original prompts behind the cases and records which personal details (names, addresses, deposit amounts, bank details) went into them and which should not have. Only the findings, not the prompts, are shared in the plenary."
+set promptDataCheck.activityType = STUDY
+set promptDataCheck.modality = IN_PERSON
+set promptDataCheck.duration = "15min"
+set promptDataCheck.uses = "course.ownCases"
+set rb_promptDataCheck_DATA_PROTECTION_LEAD.people = "filter(l in people(LEARNER) where l.dataProtectionLead)"
+set leadPromptFindings.dataType = "DataCheck"
+set leadPromptFindings.optional = false
+set eff_promptDataCheck_1.target = "course.dataCheck"
+set eff_promptDataCheck_1.operator = SET
+set eff_promptDataCheck_1.value = "$output.leadPromptFindings"
+set facilitatorDataCheck.description = "The facilitator goes through the original prompts and records which personal details went into them, for the plenary."
+set facilitatorDataCheck.activityType = STUDY
+set facilitatorDataCheck.modality = IN_PERSON
+set facilitatorDataCheck.duration = "15min"
+set facilitatorDataCheck.uses = "course.ownCases"
+set rb_facilitatorDataCheck_TRAINER.people = "people(TRAINER)"
+set facilitatorPromptFindings.dataType = "DataCheck"
+set facilitatorPromptFindings.optional = false
+set eff_facilitatorDataCheck_1.target = "course.dataCheck"
+set eff_facilitatorDataCheck_1.operator = SET
+set eff_facilitatorDataCheck_1.value = "$output.facilitatorPromptFindings"
+set agreeChecklist.description = "Groups report back, and the data protection lead (or the facilitator) reports the findings of the prompt check. Everyone names the recurring error types (e.g. outdated legal rule, invented form or procedure, wrong customer type, personal data in the prompt) and agrees a 'before you send' checklist with the sources to check for each item."
+set agreeChecklist.activityType = DISCUSSION
+set agreeChecklist.modality = IN_PERSON
+set agreeChecklist.duration = "30min"
+set agreeChecklist.goals = "[@G_errors, @G_evaluate]"
+set agreeChecklist.uses = "[collect(g.protocol for g in course.groups), course.dataCheck]"
+set rb_agreeChecklist_TRAINER.people = "people(TRAINER)"
+set rb_agreeChecklist_LEARNER.people = "people(LEARNER)"
+set checklist.dataType = "SendChecklist"
+set checklist.optional = false
+set eff_agreeChecklist_1.target = "course.sendChecklist"
+set eff_agreeChecklist_1.operator = SET
+set eff_agreeChecklist_1.value = "$output.checklist"
+set twoWeeksLater.after = "14d"
+set fe_applyChecklistAlone.forEach = "people(LEARNER)"
+set fe_applyChecklistAlone.concurrency = PARALLEL
+set cc_applyChecklistAlone.timeout = "3d"
+set applyChecklistAlone.description = "Each staff member takes a fresh enquiry, has the AI assistant draft a reply (without personal data in the prompt), applies the checklist alone and records: accept, correct or reject; the corrections made; the sources checked; and what remains uncertain."
+set applyChecklistAlone.activityType = EXERCISE
+set applyChecklistAlone.modality = ONLINE_ASYNC
+set applyChecklistAlone.duration = "30min"
+set applyChecklistAlone.goals = "[@G_evaluate, @G_uncertainty]"
+set applyChecklistAlone.uses = "course.sendChecklist"
+set rb_applyChecklistAlone_LEARNER.people = "member"
+set pre_applyChecklistAlone_1.if = "member.mastery[@D05_errors] >= 0.5"
+set freshDraftEvaluation.dataType = "DraftEvaluation"
+set freshDraftEvaluation.optional = false
+set eff_applyChecklistAlone_1.target = "member.evaluation"
+set eff_applyChecklistAlone_1.operator = SET
+set eff_applyChecklistAlone_1.value = "$output.freshDraftEvaluation"
+set eff_applyChecklistAlone_2.target = "course.evaluations"
+set eff_applyChecklistAlone_2.operator = ADD
+set eff_applyChecklistAlone_2.value = "$output.freshDraftEvaluation"
+set h_applyChecklistAlone_onUnmet.maxAttempts = 2
+set h_applyChecklistAlone_onUnmet.exhausted = PROCEED
+set checklistWalkthrough.description = "The facilitator walks the learner through the checklist on one case from the session, asking the learner to say at each item what to check and where."
+set checklistWalkthrough.activityType = FEEDBACK
+set checklistWalkthrough.modality = ONLINE_SYNC
+set checklistWalkthrough.duration = "15min"
+set checklistWalkthrough.uses = "course.sendChecklist"
+set rb_checklistWalkthrough_TRAINER.people = "people(TRAINER)"
+set rb_checklistWalkthrough_LEARNER.people = "member"
+set walkthroughScore.dataType = "Real"
+set walkthroughScore.optional = false
+set eff_checklistWalkthrough_1.target = "member.mastery[@D05_errors]"
+set eff_checklistWalkthrough_1.operator = SET
+set eff_checklistWalkthrough_1.value = "max(member.mastery[@D05_errors], $output.walkthroughScore)"
+set fe_assessEvaluation.forEach = "filter(l in people(LEARNER) where l.evaluation != null)"
+set fe_assessEvaluation.concurrency = SEQUENTIAL
+set assessEvaluation.description = "The facilitator checks the learner's verdict on the fresh draft against current sources and the checklist, and scores the decision and the explanation of what remains uncertain."
+set assessEvaluation.activityType = ASSESSMENT
+set assessEvaluation.modality = ONLINE_SYNC
+set assessEvaluation.duration = "10min"
+set assessEvaluation.uses = "member.evaluation"
+set rb_assessEvaluation_TRAINER.people = "people(TRAINER)"
+set rb_assessEvaluation_LEARNER.people = "member"
+set evaluationScore.dataType = "Real"
+set evaluationScore.optional = false
+set uncertaintyScore.dataType = "Real"
+set uncertaintyScore.optional = false
+set eff_assessEvaluation_1.target = "member.mastery[@D05_evaluate]"
+set eff_assessEvaluation_1.operator = SET
+set eff_assessEvaluation_1.value = "max(member.mastery[@D05_evaluate], $output.evaluationScore)"
+set eff_assessEvaluation_2.target = "member.mastery[@D05_uncertainty]"
+set eff_assessEvaluation_2.operator = SET
+set eff_assessEvaluation_2.value = "max(member.mastery[@D05_uncertainty], $output.uncertaintyScore)"
+set reviseChecklist.description = "Online follow-up: staff share what the checklist caught or missed on their fresh drafts, and the group updates the checklist (including any rule that has changed). The revision is a new checklist artifact; the first version is kept by the engine."
+set reviseChecklist.activityType = DISCUSSION
+set reviseChecklist.modality = ONLINE_SYNC
+set reviseChecklist.duration = "20min"
+set reviseChecklist.uses = "course.evaluations"
+set rb_reviseChecklist_TRAINER.people = "people(TRAINER)"
+set rb_reviseChecklist_LEARNER.people = "people(LEARNER)"
+set revisedChecklist.dataType = "SendChecklist"
+set revisedChecklist.optional = false
+set eff_reviseChecklist_1.target = "course.sendChecklist"
+set eff_reviseChecklist_1.operator = SET
+set eff_reviseChecklist_1.value = "$output.revisedChecklist"
+
+# ===== 3. References =====
+
+# Competences, goals, strategies
+set D05_errors.parentCompetence = D05
+set D05_evaluate.parentCompetence = D05
+set D05_uncertainty.parentCompetence = D05
+set G_errors.competence = D05_errors
+set G_evaluate.competence = D05_evaluate
+set G_uncertainty.competence = D05_uncertainty
+
+# Resources
+set aiAssistant.goals = G_evaluate
+set currentRegulations.goals = G_evaluate
+set currentRegulations.goals = G_uncertainty
+set companyPolicy.goals = G_evaluate
+set reflectionProtocol.goals = G_errors
+set reflectionProtocol.goals = G_uncertainty
+set checklistTemplate.goals = G_errors
+set checklistTemplate.goals = G_evaluate
+set freshDrafts.goals = G_evaluate
+set freshDrafts.goals = G_uncertainty
+
+# Process checkingAiDraftedReplies
+set rc_checkingAiDraftedReplies_TRAINER.role = TRAINER
+set rc_checkingAiDraftedReplies_LEARNER.role = LEARNER
+set checkingAiDraftedReplies.goals = G_errors
+set checkingAiDraftedReplies.goals = G_evaluate
+set checkingAiDraftedReplies.goals = G_uncertainty
+set checkingAiDraftedReplies.strategies = reflectivePractice
+set checkingAiDraftedReplies.strategies = reflectiveDiscussion
+set checkingAiDraftedReplies.strategies = outputEvaluation
+set submitOwnCase.resources = aiAssistant
+set rb_submitOwnCase_LEARNER.role = LEARNER
+set buildCaseSet.resources = aiAssistant
+set buildCaseSet.resources = currentRegulations
+set buildCaseSet.resources = companyPolicy
+set rb_buildCaseSet_TRAINER.role = TRAINER
+set rb_formMixedGroups_TRAINER.role = TRAINER
+set rb_formMixedGroups_LEARNER.role = LEARNER
+set h_formMixedGroups_onError.jumpTo = formMixedGroups
+set reviewCases.resources = currentRegulations
+set reviewCases.resources = companyPolicy
+set reviewCases.resources = reflectionProtocol
+set rb_reviewCases_MODERATOR.role = MODERATOR
+set rb_reviewCases_LEARNER.role = LEARNER
+set rb_checkGroupVerdicts_TRAINER.role = TRAINER
+set rb_checkGroupVerdicts_LEARNER.role = LEARNER
+set promptDataCheck.resources = companyPolicy
+set rb_promptDataCheck_DATA_PROTECTION_LEAD.role = DATA_PROTECTION_LEAD
+set facilitatorDataCheck.resources = companyPolicy
+set rb_facilitatorDataCheck_TRAINER.role = TRAINER
+set agreeChecklist.resources = checklistTemplate
+set agreeChecklist.resources = reflectionProtocol
+set rb_agreeChecklist_TRAINER.role = TRAINER
+set rb_agreeChecklist_LEARNER.role = LEARNER
+set applyChecklistAlone.resources = aiAssistant
+set applyChecklistAlone.resources = freshDrafts
+set applyChecklistAlone.resources = currentRegulations
+set applyChecklistAlone.resources = companyPolicy
+set rb_applyChecklistAlone_LEARNER.role = LEARNER
+set pre_applyChecklistAlone_1.goal = G_errors
+set h_applyChecklistAlone_onUnmet.jumpTo = applyChecklistAlone
+set checklistWalkthrough.resources = checklistTemplate
+set rb_checklistWalkthrough_TRAINER.role = TRAINER
+set rb_checklistWalkthrough_LEARNER.role = LEARNER
+set assessEvaluation.resources = currentRegulations
+set assessEvaluation.resources = companyPolicy
+set assessEvaluation.resources = checklistTemplate
+set rb_assessEvaluation_TRAINER.role = TRAINER
+set rb_assessEvaluation_LEARNER.role = LEARNER
+set reviseChecklist.resources = checklistTemplate
+set reviseChecklist.resources = currentRegulations
+set rb_reviseChecklist_TRAINER.role = TRAINER
+set rb_reviseChecklist_LEARNER.role = LEARNER

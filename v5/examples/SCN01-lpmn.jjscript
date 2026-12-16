@@ -1,18 +1,22 @@
 # SCN01 - Watching the prompts: writing a first business prompt
-# LPMN draft 5, M1 model of v5/jjodel/lpmn-metamodel.jjscript. Source: v5/examples/SCN01-lpmn.yaml.
-# Shorthands are expanded as in notation section 9: forEach on an activity or update step is a
-# ForEachBlock around it; performers [R1, R2] bind Ri to people(Ri); T | null is optional with
-# default null; goals [G] is the expression [@G]; an effect line is an Effect object.
-# Elements keep their LPMN names. Unnamed elements (parallel block, forEach blocks) and
-# non-element objects get generated names: par_, fe_, seq_, br_, rb_, rc_, eff_, pre_, h_.
+# LPMN draft 5, M1 model conforming to metamodel_1. Source: v5/examples/SCN01-lpmn.yaml.
+# Shorthands are expanded (notation section 9) and omitted defaults are written out.
+# Elements keep their LPMN names. Unnamed blocks and non-element objects get generated names:
+# seq_ sequence, fe_ forEach, if_ if, par_ parallel, br_ branch, rep_ repeat, rc_ role cardinality,
+# rb_ role binding, av_ attribute value, eff_ effect, pre_ prerequisite, h_ handler, cc_ completion.
+# Comments of the YAML file (modelling notes, GAPs) are not part of the model and stay there.
 
-# 1. Root
+# ===== 1. Instances =====
+
+# Model
 create instance of Model "scn01FirstBusinessPrompt"
 
-# 2. Roles, competences, goals, strategies
+# Roles (TRAINER and LEARNER are predefined, metamodel section 7)
 create instance of Role "TRAINER" in scn01FirstBusinessPrompt.roles
 create instance of Role "LEARNER" in scn01FirstBusinessPrompt.roles
 create instance of Role "PEER_OWNER" in scn01FirstBusinessPrompt.roles
+
+# Competences, goals, strategies
 create instance of Competence "D04" in scn01FirstBusinessPrompt.competences
 create instance of Competence "D04_choices" in scn01FirstBusinessPrompt.competences
 create instance of Competence "D04_construct" in scn01FirstBusinessPrompt.competences
@@ -21,7 +25,7 @@ create instance of Goal "G_construct" in scn01FirstBusinessPrompt.goals
 create instance of Strategy "familiarization" in scn01FirstBusinessPrompt.strategies
 create instance of Strategy "modellingAiPractices" in scn01FirstBusinessPrompt.strategies
 
-# 3. Artifact types and their attributes
+# Artifact types
 create instance of ArtifactType "DemoTranscript" in scn01FirstBusinessPrompt.artifactTypes
 create instance of Attribute "versions" in DemoTranscript.attributes
 create instance of Attribute "includesWorseningChange" in DemoTranscript.attributes
@@ -34,72 +38,60 @@ create instance of ArtifactType "BusinessPrompt" in scn01FirstBusinessPrompt.art
 create instance of Attribute "task" in BusinessPrompt.attributes
 create instance of Attribute "fictionalDataOnly" in BusinessPrompt.attributes
 
-# 4. State
-create instance of StateSchema "scn01State" in scn01FirstBusinessPrompt.state
-create instance of Attribute "movesCard" in scn01State.member
-create instance of Attribute "firstPrompt" in scn01State.member
-create instance of Attribute "annotation" in scn01State.group
-create instance of Attribute "annotationScore" in scn01State.group
-create instance of Attribute "groups" in scn01State.course
-create instance of Attribute "demoTranscript" in scn01State.course
-create instance of Attribute "prompts" in scn01State.course
+# State
+create instance of StateSchema "state_scn01FirstBusinessPrompt" in scn01FirstBusinessPrompt.state
+create instance of Attribute "movesCard" in state_scn01FirstBusinessPrompt.member
+create instance of Attribute "firstPrompt" in state_scn01FirstBusinessPrompt.member
+create instance of Attribute "annotation" in state_scn01FirstBusinessPrompt.group
+create instance of Attribute "annotationScore" in state_scn01FirstBusinessPrompt.group
+create instance of Attribute "groups" in state_scn01FirstBusinessPrompt.course
+create instance of Attribute "demoTranscript" in state_scn01FirstBusinessPrompt.course
+create instance of Attribute "prompts" in state_scn01FirstBusinessPrompt.course
 
-# 5. Resources
+# Resources
 create instance of EducationalResource "genaiAssistant" in scn01FirstBusinessPrompt.resources
 create instance of EducationalResource "promptMovesCard" in scn01FirstBusinessPrompt.resources
 create instance of EducationalResource "fictionalCustomers" in scn01FirstBusinessPrompt.resources
 
-# 6. Process, role cardinalities, main sequence
+# Process firstBusinessPromptWorkshop
 create instance of Process "firstBusinessPromptWorkshop" in scn01FirstBusinessPrompt.processes
-create instance of RoleCardinality "rc_TRAINER" in firstBusinessPromptWorkshop.roles
-create instance of RoleCardinality "rc_PEER_OWNER" in firstBusinessPromptWorkshop.roles
-create instance of RoleCardinality "rc_LEARNER" in firstBusinessPromptWorkshop.roles
-create instance of Sequence "seq_workshop" in firstBusinessPromptWorkshop.sequence
-
-# 7. Nodes 1-2: parallel block (modelling | ticking cards)
-create instance of ParallelBlock "par_modelling" in seq_workshop.nodes
-create instance of Branch "br_modelling" in par_modelling.branches
-create instance of Sequence "seq_modelling" in br_modelling.sequence
-create instance of Branch "br_ticking" in par_modelling.branches
-create instance of Sequence "seq_ticking" in br_ticking.sequence
-
-create instance of Activity "adviserLiveDemo" in seq_modelling.nodes
+create instance of RoleCardinality "rc_firstBusinessPromptWorkshop_TRAINER" in firstBusinessPromptWorkshop.roles
+create instance of RoleCardinality "rc_firstBusinessPromptWorkshop_PEER_OWNER" in firstBusinessPromptWorkshop.roles
+create instance of RoleCardinality "rc_firstBusinessPromptWorkshop_LEARNER" in firstBusinessPromptWorkshop.roles
+create instance of Sequence "seq_firstBusinessPromptWorkshop" in firstBusinessPromptWorkshop.sequence
+create instance of ParallelBlock "par_adviserLiveDemo" in seq_firstBusinessPromptWorkshop.nodes
+create instance of Branch "br_par_adviserLiveDemo_1" in par_adviserLiveDemo.branches
+create instance of Sequence "seq_br_par_adviserLiveDemo_1" in br_par_adviserLiveDemo_1.sequence
+create instance of Activity "adviserLiveDemo" in seq_br_par_adviserLiveDemo_1.nodes
 create instance of RoleBinding "rb_adviserLiveDemo_TRAINER" in adviserLiveDemo.performers
 create instance of RoleBinding "rb_adviserLiveDemo_PEER_OWNER" in adviserLiveDemo.performers
 create instance of RoleBinding "rb_adviserLiveDemo_LEARNER" in adviserLiveDemo.performers
 create instance of Output "transcript" in adviserLiveDemo.outputs
 create instance of Effect "eff_adviserLiveDemo_1" in adviserLiveDemo.effects
-
-create instance of Activity "peerOwnerShowcase" in seq_modelling.nodes
+create instance of Activity "peerOwnerShowcase" in seq_br_par_adviserLiveDemo_1.nodes
 create instance of RoleBinding "rb_peerOwnerShowcase_PEER_OWNER" in peerOwnerShowcase.performers
 create instance of RoleBinding "rb_peerOwnerShowcase_TRAINER" in peerOwnerShowcase.performers
 create instance of RoleBinding "rb_peerOwnerShowcase_LEARNER" in peerOwnerShowcase.performers
-
-# GAP (kept from the YAML): the card branch cannot be tied to the end of the modelling branch.
-create instance of ForEachBlock "fe_tickMovesCard" in seq_ticking.nodes
+create instance of Branch "br_par_adviserLiveDemo_2" in par_adviserLiveDemo.branches
+create instance of Sequence "seq_br_par_adviserLiveDemo_2" in br_par_adviserLiveDemo_2.sequence
+create instance of ForEachBlock "fe_tickMovesCard" in seq_br_par_adviserLiveDemo_2.nodes
 create instance of Sequence "seq_fe_tickMovesCard" in fe_tickMovesCard.sequence
 create instance of Activity "tickMovesCard" in seq_fe_tickMovesCard.nodes
 create instance of RoleBinding "rb_tickMovesCard_LEARNER" in tickMovesCard.performers
 create instance of Output "card" in tickMovesCard.outputs
 create instance of Effect "eff_tickMovesCard_1" in tickMovesCard.effects
-
-# 8. Node 3: pairs
-create instance of Activity "formPairs" in seq_workshop.nodes
+create instance of Activity "formPairs" in seq_firstBusinessPromptWorkshop.nodes
 create instance of RoleBinding "rb_formPairs_TRAINER" in formPairs.performers
 create instance of RoleBinding "rb_formPairs_LEARNER" in formPairs.performers
 create instance of Output "pairs" in formPairs.outputs
 create instance of Effect "eff_formPairs_1" in formPairs.effects
-
-# 9. Node 4: pairs annotate the transcript
-create instance of ForEachBlock "fe_annotateTranscript" in seq_workshop.nodes
+create instance of ForEachBlock "fe_annotateTranscript" in seq_firstBusinessPromptWorkshop.nodes
 create instance of Sequence "seq_fe_annotateTranscript" in fe_annotateTranscript.sequence
 create instance of Activity "annotateTranscript" in seq_fe_annotateTranscript.nodes
 create instance of RoleBinding "rb_annotateTranscript_LEARNER" in annotateTranscript.performers
 create instance of Output "annotatedTranscript" in annotateTranscript.outputs
 create instance of Effect "eff_annotateTranscript_1" in annotateTranscript.effects
-
-# 10. Node 5: coaches check annotations (GAP G4 kept: one pair at a time, both coaches)
-create instance of ForEachBlock "fe_checkAnnotations" in seq_workshop.nodes
+create instance of ForEachBlock "fe_checkAnnotations" in seq_firstBusinessPromptWorkshop.nodes
 create instance of Sequence "seq_fe_checkAnnotations" in fe_checkAnnotations.sequence
 create instance of Activity "checkAnnotations" in seq_fe_checkAnnotations.nodes
 create instance of RoleBinding "rb_checkAnnotations_TRAINER" in checkAnnotations.performers
@@ -107,31 +99,25 @@ create instance of RoleBinding "rb_checkAnnotations_PEER_OWNER" in checkAnnotati
 create instance of RoleBinding "rb_checkAnnotations_LEARNER" in checkAnnotations.performers
 create instance of Output "pairScore" in checkAnnotations.outputs
 create instance of Effect "eff_checkAnnotations_1" in checkAnnotations.effects
-
-# 11. Node 5b: update step, each member gets the pair score
-create instance of ForEachBlock "fe_shareAnnotationScore" in seq_workshop.nodes
+create instance of ForEachBlock "fe_shareAnnotationScore" in seq_firstBusinessPromptWorkshop.nodes
 create instance of Sequence "seq_fe_shareAnnotationScore" in fe_shareAnnotationScore.sequence
 create instance of UpdateStep "shareAnnotationScore" in seq_fe_shareAnnotationScore.nodes
 create instance of Effect "eff_shareAnnotationScore_1" in shareAnnotationScore.effects
-
-# 12. Node 6: each learner writes a prompt, with a recap handler
-create instance of ForEachBlock "fe_writeOwnPrompt" in seq_workshop.nodes
+create instance of ForEachBlock "fe_writeOwnPrompt" in seq_firstBusinessPromptWorkshop.nodes
 create instance of Sequence "seq_fe_writeOwnPrompt" in fe_writeOwnPrompt.sequence
 create instance of Activity "writeOwnPrompt" in seq_fe_writeOwnPrompt.nodes
 create instance of RoleBinding "rb_writeOwnPrompt_LEARNER" in writeOwnPrompt.performers
 create instance of Prerequisite "pre_writeOwnPrompt_1" in writeOwnPrompt.requires
+create instance of Output "prompt" in writeOwnPrompt.outputs
+create instance of Effect "eff_writeOwnPrompt_1" in writeOwnPrompt.effects
+create instance of Effect "eff_writeOwnPrompt_2" in writeOwnPrompt.effects
 create instance of Handler "h_writeOwnPrompt_onUnmet" in writeOwnPrompt.onUnmet
 create instance of Activity "recapPromptMoves" in h_writeOwnPrompt_onUnmet.do
 create instance of RoleBinding "rb_recapPromptMoves_TRAINER" in recapPromptMoves.performers
 create instance of RoleBinding "rb_recapPromptMoves_LEARNER" in recapPromptMoves.performers
 create instance of Output "recapScore" in recapPromptMoves.outputs
 create instance of Effect "eff_recapPromptMoves_1" in recapPromptMoves.effects
-create instance of Output "prompt" in writeOwnPrompt.outputs
-create instance of Effect "eff_writeOwnPrompt_1" in writeOwnPrompt.effects
-create instance of Effect "eff_writeOwnPrompt_2" in writeOwnPrompt.effects
-
-# 13. Node 7: each learner with a prompt explains two choices
-create instance of ForEachBlock "fe_explainChoices" in seq_workshop.nodes
+create instance of ForEachBlock "fe_explainChoices" in seq_firstBusinessPromptWorkshop.nodes
 create instance of Sequence "seq_fe_explainChoices" in fe_explainChoices.sequence
 create instance of Activity "explainChoices" in seq_fe_explainChoices.nodes
 create instance of RoleBinding "rb_explainChoices_TRAINER" in explainChoices.performers
@@ -141,18 +127,22 @@ create instance of Output "promptScore" in explainChoices.outputs
 create instance of Output "choicesScore" in explainChoices.outputs
 create instance of Effect "eff_explainChoices_1" in explainChoices.effects
 create instance of Effect "eff_explainChoices_2" in explainChoices.effects
-
-# 14. Node 8: wrap-up
-create instance of Activity "wrapUp" in seq_workshop.nodes
+create instance of Activity "wrapUp" in seq_firstBusinessPromptWorkshop.nodes
 create instance of RoleBinding "rb_wrapUp_TRAINER" in wrapUp.performers
 create instance of RoleBinding "rb_wrapUp_PEER_OWNER" in wrapUp.performers
 create instance of RoleBinding "rb_wrapUp_LEARNER" in wrapUp.performers
 
-# 15. Attribute values - model declarations
+# ===== 2. Attribute values =====
+
+# Model
 set scn01FirstBusinessPrompt.title = "Watching the prompts: writing a first business prompt"
 set scn01FirstBusinessPrompt.description = "Business owners want to use AI for routine customer messages (payment reminders, social media posts) but most have hardly used it. Learners watch prompting decisions being made visibly, annotate them, then build a first prompt for their own business."
+
+# Roles (TRAINER and LEARNER are predefined, metamodel section 7)
 set PEER_OWNER.title = "Peer owner"
 set PEER_OWNER.description = "A micro-business owner who already uses AI. Models her own prompting practice, failures included, and helps the adviser coach; is not assessed."
+
+# Competences, goals, strategies
 set D04.title = "AI Interaction & Prompting"
 set D04_choices.title = "Identify relevant prompting choices"
 set D04_construct.title = "Construct a first prompt for an own business task"
@@ -167,7 +157,7 @@ set familiarization.description = "Watching before doing lowers the threshold fo
 set modellingAiPractices.title = "Modelling AI practices (SC2)"
 set modellingAiPractices.description = "Experts make their prompting decisions visible (thinking aloud, weak vs improved versions, failures included); learners then reuse those decisions in a prompt of their own. A polished demo of finished outputs would build familiarity, not competence."
 
-# 16. Attribute values - artifact types
+# Artifact types
 set DemoTranscript.description = "Transcript of the adviser's live prompting session: the successive versions of the payment-reminder prompt and the AI's responses, weak and improved side by side."
 set versions.dataType = "Int"
 set versions.optional = false
@@ -194,7 +184,7 @@ set fictionalDataOnly.dataType = "Bool"
 set fictionalDataOnly.optional = false
 set fictionalDataOnly.provided = false
 
-# 17. Attribute values - state
+# State
 set movesCard.dataType = "MovesCard"
 set movesCard.optional = true
 set movesCard.defaultValue = "null"
@@ -224,34 +214,31 @@ set prompts.optional = false
 set prompts.defaultValue = "[]"
 set prompts.provided = false
 
-# 18. Attribute values - resources
+# Resources
 set genaiAssistant.title = "General-purpose generative AI chat assistant"
+set genaiAssistant.description = "Used by people during activities; it is the object of learning, not a process agent."
 set genaiAssistant.resourceType = TOOL
 set genaiAssistant.uri = "https://example.org/scn01/genai-assistant"
-set genaiAssistant.description = "Used by people during activities; it is the object of learning, not a process agent."
 set promptMovesCard.title = "'Prompt moves' tick card (blank)"
 set promptMovesCard.resourceType = DOCUMENT
 set promptMovesCard.uri = "https://example.org/scn01/prompt-moves-card.pdf"
 set promptMovesCard.modality = IN_PERSON
 set fictionalCustomers.title = "Fictional customer details sheet"
+set fictionalCustomers.description = "Only fictional customer data may be put into prompts (scenario constraint)."
 set fictionalCustomers.resourceType = DATASET
 set fictionalCustomers.uri = "https://example.org/scn01/fictional-customers.csv"
-set fictionalCustomers.description = "Only fictional customer data may be put into prompts (scenario constraint)."
 
-# 19. Attribute values - process and role cardinalities
+# Process firstBusinessPromptWorkshop
 set firstBusinessPromptWorkshop.title = "Evening workshop: a first business prompt"
-set rc_TRAINER.min = 1
-set rc_TRAINER.max = 1
-set rc_PEER_OWNER.min = 1
-set rc_PEER_OWNER.max = 1
-set rc_LEARNER.min = 2
-set rc_LEARNER.max = 12
-
-# 20. Attribute values - parallel block
-set br_modelling.label = "adviser and peer owner model their prompting"
-set br_ticking.label = "learners tick the moves on their cards"
-set adviserLiveDemo.activityType = LECTURE
+set rc_firstBusinessPromptWorkshop_TRAINER.min = 1
+set rc_firstBusinessPromptWorkshop_TRAINER.max = 1
+set rc_firstBusinessPromptWorkshop_PEER_OWNER.min = 1
+set rc_firstBusinessPromptWorkshop_PEER_OWNER.max = 1
+set rc_firstBusinessPromptWorkshop_LEARNER.min = 2
+set rc_firstBusinessPromptWorkshop_LEARNER.max = 12
+set br_par_adviserLiveDemo_1.label = "adviser and peer owner model their prompting"
 set adviserLiveDemo.description = "The adviser builds a payment-reminder prompt live, thinking aloud, and shows weak and improved versions side by side, including one change that made the output worse."
+set adviserLiveDemo.activityType = LECTURE
 set adviserLiveDemo.modality = IN_PERSON
 set adviserLiveDemo.duration = "30min"
 set adviserLiveDemo.goals = "[@G_identify]"
@@ -263,18 +250,19 @@ set transcript.optional = false
 set eff_adviserLiveDemo_1.target = "course.demoTranscript"
 set eff_adviserLiveDemo_1.operator = SET
 set eff_adviserLiveDemo_1.value = "$output.transcript"
-set peerOwnerShowcase.activityType = LECTURE
 set peerOwnerShowcase.description = "The peer owner shows her own prompts for customer messages, including ones that failed, and explains what she changed."
+set peerOwnerShowcase.activityType = LECTURE
 set peerOwnerShowcase.modality = IN_PERSON
 set peerOwnerShowcase.duration = "20min"
 set peerOwnerShowcase.goals = "[@G_identify]"
 set rb_peerOwnerShowcase_PEER_OWNER.people = "people(PEER_OWNER)"
 set rb_peerOwnerShowcase_TRAINER.people = "people(TRAINER)"
 set rb_peerOwnerShowcase_LEARNER.people = "people(LEARNER)"
+set br_par_adviserLiveDemo_2.label = "learners tick the moves on their cards"
 set fe_tickMovesCard.forEach = "people(LEARNER)"
 set fe_tickMovesCard.concurrency = PARALLEL
-set tickMovesCard.activityType = EXERCISE
 set tickMovesCard.description = "While watching the adviser and the peer owner, each learner ticks on their 'prompt moves' card every move they notice, and hands the card in at the end of the showcase."
+set tickMovesCard.activityType = EXERCISE
 set tickMovesCard.modality = IN_PERSON
 set tickMovesCard.duration = "50min"
 set tickMovesCard.goals = "[@G_identify]"
@@ -284,8 +272,6 @@ set card.optional = false
 set eff_tickMovesCard_1.target = "member.movesCard"
 set eff_tickMovesCard_1.operator = SET
 set eff_tickMovesCard_1.value = "$output.card"
-
-# 21. Attribute values - formPairs
 set formPairs.activityType = GROUP_FORMATION
 set formPairs.modality = IN_PERSON
 set formPairs.duration = "5min"
@@ -296,29 +282,25 @@ set pairs.optional = false
 set eff_formPairs_1.target = "course.groups"
 set eff_formPairs_1.operator = SET
 set eff_formPairs_1.value = "$output.pairs"
-
-# 22. Attribute values - annotateTranscript
 set fe_annotateTranscript.forEach = "course.groups"
 set fe_annotateTranscript.concurrency = PARALLEL
-set annotateTranscript.activityType = EXERCISE
 set annotateTranscript.description = "In pairs, learners mark on the transcript where each prompt move was made and why, and which change made the output worse."
+set annotateTranscript.activityType = EXERCISE
 set annotateTranscript.modality = IN_PERSON
 set annotateTranscript.duration = "20min"
 set annotateTranscript.timeout = "25min"
-set annotateTranscript.uses = "course.demoTranscript"
 set annotateTranscript.goals = "[@G_identify]"
+set annotateTranscript.uses = "course.demoTranscript"
 set rb_annotateTranscript_LEARNER.people = "group.members"
 set annotatedTranscript.dataType = "AnnotatedTranscript"
 set annotatedTranscript.optional = false
 set eff_annotateTranscript_1.target = "group.annotation"
 set eff_annotateTranscript_1.operator = SET
 set eff_annotateTranscript_1.value = "$output.annotatedTranscript"
-
-# 23. Attribute values - checkAnnotations
 set fe_checkAnnotations.forEach = "course.groups"
 set fe_checkAnnotations.concurrency = SEQUENTIAL
-set checkAnnotations.activityType = FEEDBACK
 set checkAnnotations.description = "The coaches go through the pair's annotations, correct misread moves and score how many relevant prompting choices the pair identified (0..1)."
+set checkAnnotations.activityType = FEEDBACK
 set checkAnnotations.modality = IN_PERSON
 set checkAnnotations.duration = "5min"
 set checkAnnotations.uses = "group.annotation"
@@ -330,29 +312,33 @@ set pairScore.optional = false
 set eff_checkAnnotations_1.target = "group.annotationScore"
 set eff_checkAnnotations_1.operator = SET
 set eff_checkAnnotations_1.value = "$output.pairScore"
-
-# 24. Attribute values - shareAnnotationScore
 set fe_shareAnnotationScore.forEach = "filter(l in people(LEARNER) where size(l.groups) > 0)"
 set fe_shareAnnotationScore.concurrency = PARALLEL
 set eff_shareAnnotationScore_1.target = "member.mastery[@D04_choices]"
 set eff_shareAnnotationScore_1.operator = SET
 set eff_shareAnnotationScore_1.value = "max(member.mastery[@D04_choices], avg(g.annotationScore for g in member.groups))"
-
-# 25. Attribute values - writeOwnPrompt and its recap handler
 set fe_writeOwnPrompt.forEach = "people(LEARNER)"
 set fe_writeOwnPrompt.concurrency = PARALLEL
-set writeOwnPrompt.activityType = EXERCISE
 set writeOwnPrompt.description = "Each learner writes a prompt for a routine message of their own business (e.g. a payment reminder or a social media post), tries it with the AI assistant using fictional customer details only, and improves it using the moves on the card."
+set writeOwnPrompt.activityType = EXERCISE
 set writeOwnPrompt.modality = IN_PERSON
 set writeOwnPrompt.duration = "25min"
-set writeOwnPrompt.uses = "member.movesCard"
 set writeOwnPrompt.goals = "[@G_construct]"
+set writeOwnPrompt.uses = "member.movesCard"
 set rb_writeOwnPrompt_LEARNER.people = "member"
 set pre_writeOwnPrompt_1.if = "member.mastery[@D04_choices] >= 0.4"
+set prompt.dataType = "BusinessPrompt"
+set prompt.optional = false
+set eff_writeOwnPrompt_1.target = "member.firstPrompt"
+set eff_writeOwnPrompt_1.operator = SET
+set eff_writeOwnPrompt_1.value = "$output.prompt"
+set eff_writeOwnPrompt_2.target = "course.prompts"
+set eff_writeOwnPrompt_2.operator = ADD
+set eff_writeOwnPrompt_2.value = "$output.prompt"
 set h_writeOwnPrompt_onUnmet.maxAttempts = 2
 set h_writeOwnPrompt_onUnmet.exhausted = PROCEED
-set recapPromptMoves.activityType = FEEDBACK
 set recapPromptMoves.description = "A coach walks the learner back through the prompt moves on the learner's own card using the payment-reminder example, then checks the learner can name them."
+set recapPromptMoves.activityType = FEEDBACK
 set recapPromptMoves.modality = IN_PERSON
 set recapPromptMoves.duration = "5min"
 set recapPromptMoves.uses = "member.movesCard"
@@ -363,20 +349,10 @@ set recapScore.optional = false
 set eff_recapPromptMoves_1.target = "member.mastery[@D04_choices]"
 set eff_recapPromptMoves_1.operator = SET
 set eff_recapPromptMoves_1.value = "max(member.mastery[@D04_choices], $output.recapScore)"
-set prompt.dataType = "BusinessPrompt"
-set prompt.optional = false
-set eff_writeOwnPrompt_1.target = "member.firstPrompt"
-set eff_writeOwnPrompt_1.operator = SET
-set eff_writeOwnPrompt_1.value = "$output.prompt"
-set eff_writeOwnPrompt_2.target = "course.prompts"
-set eff_writeOwnPrompt_2.operator = ADD
-set eff_writeOwnPrompt_2.value = "$output.prompt"
-
-# 26. Attribute values - explainChoices
 set fe_explainChoices.forEach = "filter(l in people(LEARNER) where l.firstPrompt != null)"
 set fe_explainChoices.concurrency = SEQUENTIAL
-set explainChoices.activityType = ASSESSMENT
 set explainChoices.description = "The learner shows their prompt and explains two prompting choices they made and why. The adviser scores the prompt (fit for the task, fictional data only) and the explanation of the choices; the peer owner adds comments."
+set explainChoices.activityType = ASSESSMENT
 set explainChoices.modality = IN_PERSON
 set explainChoices.duration = "5min"
 set explainChoices.uses = "member.firstPrompt"
@@ -393,10 +369,8 @@ set eff_explainChoices_1.value = "max(member.mastery[@D04_construct], $output.pr
 set eff_explainChoices_2.target = "member.mastery[@D04_choices]"
 set eff_explainChoices_2.operator = SET
 set eff_explainChoices_2.value = "max(member.mastery[@D04_choices], $output.choicesScore)"
-
-# 27. Attribute values - wrapUp
-set wrapUp.activityType = DISCUSSION
 set wrapUp.description = "Plenary: a few learners share their prompt; the group lists the moves that helped most and agrees how each will keep using their first prompt at work."
+set wrapUp.activityType = DISCUSSION
 set wrapUp.modality = IN_PERSON
 set wrapUp.duration = "15min"
 set wrapUp.uses = "course.prompts"
@@ -404,25 +378,27 @@ set rb_wrapUp_TRAINER.people = "people(TRAINER)"
 set rb_wrapUp_PEER_OWNER.people = "people(PEER_OWNER)"
 set rb_wrapUp_LEARNER.people = "people(LEARNER)"
 
-# 28. Plain references - declarations
+# ===== 3. References =====
+
+# Competences, goals, strategies
 set D04_choices.parentCompetence = D04
 set D04_construct.parentCompetence = D04
 set G_identify.competence = D04_choices
 set G_construct.competence = D04_construct
+
+# Resources
 set genaiAssistant.goals = G_construct
 set promptMovesCard.goals = G_identify
 set fictionalCustomers.goals = G_construct
 
-# 29. Plain references - process
+# Process firstBusinessPromptWorkshop
+set rc_firstBusinessPromptWorkshop_TRAINER.role = TRAINER
+set rc_firstBusinessPromptWorkshop_PEER_OWNER.role = PEER_OWNER
+set rc_firstBusinessPromptWorkshop_LEARNER.role = LEARNER
 set firstBusinessPromptWorkshop.goals = G_identify
 set firstBusinessPromptWorkshop.goals = G_construct
 set firstBusinessPromptWorkshop.strategies = familiarization
 set firstBusinessPromptWorkshop.strategies = modellingAiPractices
-set rc_TRAINER.role = TRAINER
-set rc_PEER_OWNER.role = PEER_OWNER
-set rc_LEARNER.role = LEARNER
-
-# 30. Plain references - activities
 set adviserLiveDemo.resources = genaiAssistant
 set adviserLiveDemo.resources = fictionalCustomers
 set rb_adviserLiveDemo_TRAINER.role = TRAINER

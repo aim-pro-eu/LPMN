@@ -1,0 +1,764 @@
+# SCN03 - What the AI can't see: combining AI suggestions with classroom evidence
+# LPMN draft 5, M1 model conforming to metamodel_1. Source: v5/examples/SCN03-lpmn.yaml.
+# Shorthands are expanded (notation section 9) and omitted defaults are written out.
+# Elements keep their LPMN names. Unnamed blocks and non-element objects get generated names:
+# seq_ sequence, fe_ forEach, if_ if, par_ parallel, br_ branch, rep_ repeat, rc_ role cardinality,
+# rb_ role binding, av_ attribute value, eff_ effect, pre_ prerequisite, h_ handler, cc_ completion.
+# Comments of the YAML file (modelling notes, GAPs) are not part of the model and stay there.
+
+# ===== 1. Instances =====
+
+# Model
+create instance of Model "scn03AiSuggestionsAndClassroomEvidence"
+
+# Roles (TRAINER and LEARNER are predefined, metamodel section 7)
+create instance of Role "TRAINER" in scn03AiSuggestionsAndClassroomEvidence.roles
+create instance of Role "LEARNER" in scn03AiSuggestionsAndClassroomEvidence.roles
+create instance of Role "OBSERVER" in scn03AiSuggestionsAndClassroomEvidence.roles
+
+# Competences, goals, strategies
+create instance of Competence "D07" in scn03AiSuggestionsAndClassroomEvidence.competences
+create instance of Competence "D07_justify" in scn03AiSuggestionsAndClassroomEvidence.competences
+create instance of Competence "D07_reconsider" in scn03AiSuggestionsAndClassroomEvidence.competences
+create instance of Goal "G_justify" in scn03AiSuggestionsAndClassroomEvidence.goals
+create instance of Goal "G_reconsider" in scn03AiSuggestionsAndClassroomEvidence.goals
+create instance of Strategy "authenticExperienceCycle" in scn03AiSuggestionsAndClassroomEvidence.strategies
+create instance of Strategy "aiAssistedMicroteaching" in scn03AiSuggestionsAndClassroomEvidence.strategies
+create instance of Strategy "aiLessonRefinement" in scn03AiSuggestionsAndClassroomEvidence.strategies
+
+# Artifact types
+create instance of ArtifactType "SegmentPlan" in scn03AiSuggestionsAndClassroomEvidence.artifactTypes
+create instance of ArtifactType "DecisionPoint" in scn03AiSuggestionsAndClassroomEvidence.artifactTypes
+create instance of Attribute "trainee" in DecisionPoint.attributes
+create instance of Attribute "pointSession" in DecisionPoint.attributes
+create instance of Attribute "suggestionSound" in DecisionPoint.attributes
+create instance of ArtifactType "DecisionLog" in scn03AiSuggestionsAndClassroomEvidence.artifactTypes
+create instance of Attribute "decision" in DecisionLog.attributes
+create instance of Attribute "logSession" in DecisionLog.attributes
+create instance of Attribute "revised" in DecisionLog.attributes
+
+# State
+create instance of StateSchema "state_scn03AiSuggestionsAndClassroomEvidence" in scn03AiSuggestionsAndClassroomEvidence.state
+create instance of Attribute "careerChanger" in state_scn03AiSuggestionsAndClassroomEvidence.member
+create instance of Attribute "aiExperience" in state_scn03AiSuggestionsAndClassroomEvidence.member
+create instance of Attribute "segmentPlan" in state_scn03AiSuggestionsAndClassroomEvidence.member
+create instance of Attribute "lastDecision" in state_scn03AiSuggestionsAndClassroomEvidence.member
+create instance of Attribute "decisionLog" in state_scn03AiSuggestionsAndClassroomEvidence.member
+create instance of Attribute "session" in state_scn03AiSuggestionsAndClassroomEvidence.course
+create instance of Attribute "decisionPoints" in state_scn03AiSuggestionsAndClassroomEvidence.course
+create instance of Attribute "decisionLogs" in state_scn03AiSuggestionsAndClassroomEvidence.course
+
+# Resources
+create instance of EducationalResource "aiClassroomAssistant" in scn03AiSuggestionsAndClassroomEvidence.resources
+create instance of EducationalResource "decisionLogTemplate" in scn03AiSuggestionsAndClassroomEvidence.resources
+create instance of EducationalResource "pupilRoleCards" in scn03AiSuggestionsAndClassroomEvidence.resources
+create instance of EducationalResource "suggestionCards" in scn03AiSuggestionsAndClassroomEvidence.resources
+create instance of EducationalResource "feedbackGuide" in scn03AiSuggestionsAndClassroomEvidence.resources
+
+# Process aiMicroteachingCourse
+create instance of Process "aiMicroteachingCourse" in scn03AiSuggestionsAndClassroomEvidence.processes
+create instance of RoleCardinality "rc_aiMicroteachingCourse_TRAINER" in aiMicroteachingCourse.roles
+create instance of RoleCardinality "rc_aiMicroteachingCourse_LEARNER" in aiMicroteachingCourse.roles
+create instance of Sequence "seq_aiMicroteachingCourse" in aiMicroteachingCourse.sequence
+create instance of Activity "session_1" in seq_aiMicroteachingCourse.nodes
+create instance of RoleBinding "rb_session_1_TRAINER" in session_1.performers
+create instance of RoleBinding "rb_session_1_LEARNER" in session_1.performers
+create instance of Wait "week_1" in seq_aiMicroteachingCourse.nodes
+create instance of Activity "session_2" in seq_aiMicroteachingCourse.nodes
+create instance of RoleBinding "rb_session_2_TRAINER" in session_2.performers
+create instance of RoleBinding "rb_session_2_LEARNER" in session_2.performers
+create instance of Wait "week_2" in seq_aiMicroteachingCourse.nodes
+create instance of Activity "session_3" in seq_aiMicroteachingCourse.nodes
+create instance of RoleBinding "rb_session_3_TRAINER" in session_3.performers
+create instance of RoleBinding "rb_session_3_LEARNER" in session_3.performers
+create instance of Activity "closingReflection" in seq_aiMicroteachingCourse.nodes
+create instance of RoleBinding "rb_closingReflection_TRAINER" in closingReflection.performers
+create instance of RoleBinding "rb_closingReflection_LEARNER" in closingReflection.performers
+
+# Process firstSession
+create instance of Process "firstSession" in scn03AiSuggestionsAndClassroomEvidence.processes
+create instance of RoleCardinality "rc_firstSession_TRAINER" in firstSession.roles
+create instance of RoleCardinality "rc_firstSession_LEARNER" in firstSession.roles
+create instance of Sequence "seq_firstSession" in firstSession.sequence
+create instance of Activity "introduceDecisionPoints" in seq_firstSession.nodes
+create instance of RoleBinding "rb_introduceDecisionPoints_TRAINER" in introduceDecisionPoints.performers
+create instance of RoleBinding "rb_introduceDecisionPoints_LEARNER" in introduceDecisionPoints.performers
+create instance of ForEachBlock "fe_planFirstSegment" in seq_firstSession.nodes
+create instance of Sequence "seq_fe_planFirstSegment" in fe_planFirstSegment.sequence
+create instance of Activity "planFirstSegment" in seq_fe_planFirstSegment.nodes
+create instance of RoleBinding "rb_planFirstSegment_LEARNER" in planFirstSegment.performers
+create instance of Output "firstPlan" in planFirstSegment.outputs
+create instance of Effect "eff_planFirstSegment_1" in planFirstSegment.effects
+create instance of Activity "microteaching_1" in seq_firstSession.nodes
+create instance of RoleBinding "rb_microteaching_1_TRAINER" in microteaching_1.performers
+create instance of RoleBinding "rb_microteaching_1_LEARNER" in microteaching_1.performers
+
+# Process reteachSession
+create instance of Process "reteachSession" in scn03AiSuggestionsAndClassroomEvidence.processes
+create instance of RoleCardinality "rc_reteachSession_TRAINER" in reteachSession.roles
+create instance of RoleCardinality "rc_reteachSession_LEARNER" in reteachSession.roles
+create instance of Sequence "seq_reteachSession" in reteachSession.sequence
+create instance of ForEachBlock "fe_refineSegment" in seq_reteachSession.nodes
+create instance of Sequence "seq_fe_refineSegment" in fe_refineSegment.sequence
+create instance of Activity "refineSegment" in seq_fe_refineSegment.nodes
+create instance of RoleBinding "rb_refineSegment_LEARNER" in refineSegment.performers
+create instance of Output "revisedPlan" in refineSegment.outputs
+create instance of Effect "eff_refineSegment_1" in refineSegment.effects
+create instance of Activity "microteachingN" in seq_reteachSession.nodes
+create instance of RoleBinding "rb_microteachingN_TRAINER" in microteachingN.performers
+create instance of RoleBinding "rb_microteachingN_LEARNER" in microteachingN.performers
+
+# Process microteachingCycle
+create instance of Process "microteachingCycle" in scn03AiSuggestionsAndClassroomEvidence.processes
+create instance of RoleCardinality "rc_microteachingCycle_TRAINER" in microteachingCycle.roles
+create instance of RoleCardinality "rc_microteachingCycle_LEARNER" in microteachingCycle.roles
+create instance of Sequence "seq_microteachingCycle" in microteachingCycle.sequence
+create instance of UpdateStep "nextSession" in seq_microteachingCycle.nodes
+create instance of Effect "eff_nextSession_1" in nextSession.effects
+create instance of ForEachBlock "fe_planWithTutor" in seq_microteachingCycle.nodes
+create instance of Sequence "seq_fe_planWithTutor" in fe_planWithTutor.sequence
+create instance of IfBlock "if_planWithTutor" in seq_fe_planWithTutor.nodes
+create instance of Sequence "seq_if_planWithTutor_then" in if_planWithTutor.then
+create instance of Activity "planWithTutor" in seq_if_planWithTutor_then.nodes
+create instance of RoleBinding "rb_planWithTutor_TRAINER" in planWithTutor.performers
+create instance of RoleBinding "rb_planWithTutor_LEARNER" in planWithTutor.performers
+create instance of Output "tutoredPlan" in planWithTutor.outputs
+create instance of Effect "eff_planWithTutor_1" in planWithTutor.effects
+create instance of Activity "prepareDecisionPoints" in seq_fe_planWithTutor.nodes
+create instance of RoleBinding "rb_prepareDecisionPoints_TRAINER" in prepareDecisionPoints.performers
+create instance of Output "point" in prepareDecisionPoints.outputs
+create instance of AttributeValue "av_point_trainee" in point.given
+create instance of AttributeValue "av_point_pointSession" in point.given
+create instance of Effect "eff_prepareDecisionPoints_1" in prepareDecisionPoints.effects
+create instance of ForEachBlock "fe_teachSegment" in seq_microteachingCycle.nodes
+create instance of Sequence "seq_fe_teachSegment" in fe_teachSegment.sequence
+create instance of Activity "teachSegment" in seq_fe_teachSegment.nodes
+create instance of AttributeValue "av_teachSegment_traineePlan" in teachSegment.arguments
+create instance of RoleBinding "rb_teachSegment_TRAINER" in teachSegment.performers
+create instance of RoleBinding "rb_teachSegment_LEARNER" in teachSegment.performers
+create instance of RoleBinding "rb_teachSegment_OBSERVER" in teachSegment.performers
+create instance of Effect "eff_teachSegment_1" in teachSegment.effects
+create instance of Effect "eff_teachSegment_2" in teachSegment.effects
+create instance of Effect "eff_teachSegment_3" in teachSegment.effects
+create instance of Effect "eff_teachSegment_4" in teachSegment.effects
+create instance of ForEachBlock "fe_reconsiderDecision" in seq_microteachingCycle.nodes
+create instance of Sequence "seq_fe_reconsiderDecision" in fe_reconsiderDecision.sequence
+create instance of Activity "reconsiderDecision" in seq_fe_reconsiderDecision.nodes
+create instance of RoleBinding "rb_reconsiderDecision_LEARNER" in reconsiderDecision.performers
+create instance of Output "revisedLog" in reconsiderDecision.outputs
+create instance of AttributeValue "av_revisedLog_logSession" in revisedLog.given
+create instance of Effect "eff_reconsiderDecision_1" in reconsiderDecision.effects
+create instance of Effect "eff_reconsiderDecision_2" in reconsiderDecision.effects
+create instance of ForEachBlock "fe_reviewReconsideration" in seq_microteachingCycle.nodes
+create instance of Sequence "seq_fe_reviewReconsideration" in fe_reviewReconsideration.sequence
+create instance of Activity "reviewReconsideration" in seq_fe_reviewReconsideration.nodes
+create instance of RoleBinding "rb_reviewReconsideration_TRAINER" in reviewReconsideration.performers
+create instance of RoleBinding "rb_reviewReconsideration_LEARNER" in reviewReconsideration.performers
+create instance of Output "reconsiderScore" in reviewReconsideration.outputs
+create instance of Effect "eff_reviewReconsideration_1" in reviewReconsideration.effects
+
+# Process teachingSegment
+create instance of Process "teachingSegment" in scn03AiSuggestionsAndClassroomEvidence.processes
+create instance of RoleCardinality "rc_teachingSegment_TRAINER" in teachingSegment.roles
+create instance of RoleCardinality "rc_teachingSegment_LEARNER" in teachingSegment.roles
+create instance of RoleCardinality "rc_teachingSegment_OBSERVER" in teachingSegment.roles
+create instance of Attribute "traineePlan" in teachingSegment.inputs
+create instance of Attribute "turnDecision" in teachingSegment.outputs
+create instance of Attribute "log" in teachingSegment.outputs
+create instance of Attribute "justificationScore" in teachingSegment.outputs
+create instance of Sequence "seq_teachingSegment" in teachingSegment.sequence
+create instance of Activity "runSegment" in seq_teachingSegment.nodes
+create instance of AttributeValue "av_runSegment_livePlan" in runSegment.arguments
+create instance of RoleBinding "rb_runSegment_TRAINER" in runSegment.performers
+create instance of RoleBinding "rb_runSegment_LEARNER" in runSegment.performers
+create instance of RoleBinding "rb_runSegment_OBSERVER" in runSegment.performers
+create instance of Effect "eff_runSegment_1" in runSegment.effects
+create instance of Activity "writeDecisionLog" in seq_teachingSegment.nodes
+create instance of RoleBinding "rb_writeDecisionLog_LEARNER" in writeDecisionLog.performers
+create instance of Output "writtenLog" in writeDecisionLog.outputs
+create instance of AttributeValue "av_writtenLog_logSession" in writtenLog.given
+create instance of Effect "eff_writeDecisionLog_1" in writeDecisionLog.effects
+create instance of Activity "peerFeedback" in seq_teachingSegment.nodes
+create instance of RoleBinding "rb_peerFeedback_TRAINER" in peerFeedback.performers
+create instance of RoleBinding "rb_peerFeedback_LEARNER" in peerFeedback.performers
+create instance of RoleBinding "rb_peerFeedback_OBSERVER" in peerFeedback.performers
+create instance of Activity "tutorFeedback" in seq_teachingSegment.nodes
+create instance of RoleBinding "rb_tutorFeedback_TRAINER" in tutorFeedback.performers
+create instance of RoleBinding "rb_tutorFeedback_LEARNER" in tutorFeedback.performers
+create instance of Output "tutorScore" in tutorFeedback.outputs
+create instance of Effect "eff_tutorFeedback_1" in tutorFeedback.effects
+
+# Process liveSegment
+create instance of Process "liveSegment" in scn03AiSuggestionsAndClassroomEvidence.processes
+create instance of RoleCardinality "rc_liveSegment_TRAINER" in liveSegment.roles
+create instance of RoleCardinality "rc_liveSegment_LEARNER" in liveSegment.roles
+create instance of RoleCardinality "rc_liveSegment_OBSERVER" in liveSegment.roles
+create instance of Attribute "livePlan" in liveSegment.inputs
+create instance of Attribute "liveDecision" in liveSegment.outputs
+create instance of Sequence "seq_liveSegment" in liveSegment.sequence
+create instance of Activity "openSegment" in seq_liveSegment.nodes
+create instance of RoleBinding "rb_openSegment_TRAINER" in openSegment.performers
+create instance of RoleBinding "rb_openSegment_LEARNER" in openSegment.performers
+create instance of RoleBinding "rb_openSegment_OBSERVER" in openSegment.performers
+create instance of Activity "decisionPoint" in seq_liveSegment.nodes
+create instance of RoleBinding "rb_decisionPoint_TRAINER" in decisionPoint.performers
+create instance of RoleBinding "rb_decisionPoint_LEARNER" in decisionPoint.performers
+create instance of RoleBinding "rb_decisionPoint_OBSERVER" in decisionPoint.performers
+create instance of Output "toolDecision" in decisionPoint.outputs
+create instance of Effect "eff_decisionPoint_1" in decisionPoint.effects
+create instance of IfBlock "if_decideWithSuggestionCard" in seq_liveSegment.nodes
+create instance of Sequence "seq_if_decideWithSuggestionCard_then" in if_decideWithSuggestionCard.then
+create instance of Activity "decideWithSuggestionCard" in seq_if_decideWithSuggestionCard_then.nodes
+create instance of RoleBinding "rb_decideWithSuggestionCard_TRAINER" in decideWithSuggestionCard.performers
+create instance of RoleBinding "rb_decideWithSuggestionCard_LEARNER" in decideWithSuggestionCard.performers
+create instance of RoleBinding "rb_decideWithSuggestionCard_OBSERVER" in decideWithSuggestionCard.performers
+create instance of Output "cardDecision" in decideWithSuggestionCard.outputs
+create instance of Effect "eff_decideWithSuggestionCard_1" in decideWithSuggestionCard.effects
+create instance of Activity "finishSegment" in seq_liveSegment.nodes
+create instance of RoleBinding "rb_finishSegment_TRAINER" in finishSegment.performers
+create instance of RoleBinding "rb_finishSegment_LEARNER" in finishSegment.performers
+create instance of RoleBinding "rb_finishSegment_OBSERVER" in finishSegment.performers
+
+# ===== 2. Attribute values =====
+
+# Model
+set scn03AiSuggestionsAndClassroomEvidence.title = "What the AI can't see: combining AI suggestions with classroom evidence"
+set scn03AiSuggestionsAndClassroomEvidence.description = "Trainee teachers get AI suggestions for grouping pupils or adapting questions, but struggle to combine them with what they see in the classroom. In three microteaching sessions they teach 10-minute segments with an AI tool live, meet a planned decision point where the AI suggestion is sometimes sound and sometimes conflicts with what they can see, accept, adapt or reject it and explain why, get peer and tutor feedback, reconsider, and re-teach with a new decision point."
+
+# Roles (TRAINER and LEARNER are predefined, metamodel section 7)
+set OBSERVER.title = "Observer"
+set OBSERVER.description = "Watches a segment without taking part in it (the microteaching tutor)"
+
+# Competences, goals, strategies
+set D07.title = "AI-Augmented Decision Making"
+set D07_justify.title = "Justify an instructional decision that combines an AI suggestion with contextual evidence"
+set D07_reconsider.title = "Reconsider an instructional decision after feedback"
+set G_justify.title = "Justify an instructional decision that combines an AI suggestion with contextual evidence"
+set G_justify.targetLevel = 0.7
+set G_justify.bloomLevel = EVALUATE
+set G_reconsider.title = "Reconsider the decision after feedback"
+set G_reconsider.targetLevel = 0.7
+set G_reconsider.bloomLevel = EVALUATE
+set authenticExperienceCycle.title = "A cycle of authentic experiences (S4)"
+set authenticExperienceCycle.description = "Repeated realistic episodes with feedback turn a one-off judgement into a developing skill."
+set aiAssistedMicroteaching.title = "AI-assisted microteaching (SC18)"
+set aiAssistedMicroteaching.description = "Trainees teach short segments to peers acting as pupils, using an AI tool live. At a planned decision point the AI suggestion must be weighed against what the trainee can see, and the reasoning is made explicit. Some suggestions are sound, so overriding the AI is not the expected answer."
+set aiLessonRefinement.title = "AI-integrated lesson refinement (SC21)"
+set aiLessonRefinement.description = "After feedback, trainees refine the lesson segment with the AI tool before re-teaching it with a new decision point."
+
+# Artifact types
+set SegmentPlan.description = "A trainee's plan of a 10-minute segment: topic, pupils' level, where regrouping or differentiated questions might be needed."
+set DecisionPoint.description = "The tutor's plan of the decision point in one trainee's segment, with the pupil role cards that create the classroom evidence."
+set trainee.dataType = "Human"
+set trainee.optional = false
+set trainee.provided = false
+set pointSession.dataType = "Int"
+set pointSession.optional = false
+set pointSession.provided = false
+set suggestionSound.dataType = "Bool"
+set suggestionSound.optional = false
+set suggestionSound.provided = false
+set DecisionLog.description = "The AI suggestion, the classroom evidence seen, the decision and why; a revised log after feedback says whether the decision was kept or changed, and why."
+set decision.dataType = "String"
+set decision.optional = false
+set decision.provided = false
+set logSession.dataType = "Int"
+set logSession.optional = false
+set logSession.provided = false
+set revised.dataType = "Bool"
+set revised.optional = false
+set revised.provided = false
+
+# State
+set careerChanger.dataType = "Bool"
+set careerChanger.optional = false
+set careerChanger.defaultValue = "false"
+set careerChanger.provided = true
+set aiExperience.dataType = "String"
+set aiExperience.optional = true
+set aiExperience.defaultValue = "null"
+set aiExperience.provided = true
+set segmentPlan.dataType = "SegmentPlan"
+set segmentPlan.optional = true
+set segmentPlan.defaultValue = "null"
+set segmentPlan.provided = false
+set lastDecision.dataType = "String"
+set lastDecision.optional = true
+set lastDecision.defaultValue = "null"
+set lastDecision.provided = false
+set decisionLog.dataType = "DecisionLog"
+set decisionLog.optional = true
+set decisionLog.defaultValue = "null"
+set decisionLog.provided = false
+set session.dataType = "Int"
+set session.optional = false
+set session.defaultValue = "0"
+set session.provided = false
+set decisionPoints.dataType = "Set<DecisionPoint>"
+set decisionPoints.optional = false
+set decisionPoints.defaultValue = "[]"
+set decisionPoints.provided = false
+set decisionLogs.dataType = "Set<DecisionLog>"
+set decisionLogs.optional = false
+set decisionLogs.defaultValue = "[]"
+set decisionLogs.provided = false
+
+# Resources
+set aiClassroomAssistant.title = "AI classroom assistant (grouping pupils, questions at different levels)"
+set aiClassroomAssistant.description = "Used live by the trainee during the segment. It is the object of the decision, not a process agent."
+set aiClassroomAssistant.resourceType = TOOL
+set aiClassroomAssistant.uri = "https://example.org/scn03/ai-classroom-assistant"
+set decisionLogTemplate.title = "Decision log template (suggestion, evidence seen, accept/adapt/reject, why)"
+set decisionLogTemplate.resourceType = DOCUMENT
+set decisionLogTemplate.uri = "https://example.org/scn03/decision-log-template.pdf"
+set pupilRoleCards.title = "Pupil role cards for peers (behaviour that creates classroom evidence)"
+set pupilRoleCards.resourceType = DOCUMENT
+set pupilRoleCards.uri = "https://example.org/scn03/pupil-role-cards.pdf"
+set pupilRoleCards.modality = IN_PERSON
+set suggestionCards.title = "Pre-generated AI suggestion cards (backup if the live tool fails)"
+set suggestionCards.resourceType = DOCUMENT
+set suggestionCards.uri = "https://example.org/scn03/suggestion-cards.pdf"
+set suggestionCards.modality = IN_PERSON
+set feedbackGuide.title = "Peer and tutor feedback guide"
+set feedbackGuide.resourceType = DOCUMENT
+set feedbackGuide.uri = "https://example.org/scn03/feedback-guide.pdf"
+
+# Process aiMicroteachingCourse
+set aiMicroteachingCourse.title = "AI-assisted microteaching course (three sessions)"
+set rc_aiMicroteachingCourse_TRAINER.min = 1
+set rc_aiMicroteachingCourse_TRAINER.max = 1
+set rc_aiMicroteachingCourse_LEARNER.min = 3
+set rc_aiMicroteachingCourse_LEARNER.max = 8
+set session_1.modality = IN_PERSON
+set rb_session_1_TRAINER.people = "people(TRAINER)"
+set rb_session_1_LEARNER.people = "people(LEARNER)"
+set week_1.after = "7d"
+set session_2.modality = IN_PERSON
+set rb_session_2_TRAINER.people = "people(TRAINER)"
+set rb_session_2_LEARNER.people = "people(LEARNER)"
+set week_2.after = "7d"
+set session_3.modality = IN_PERSON
+set rb_session_3_TRAINER.people = "people(TRAINER)"
+set rb_session_3_LEARNER.people = "people(LEARNER)"
+set closingReflection.description = "Trainees compare their decision logs across the three sessions: when they accepted, adapted or rejected the AI, which evidence made the difference, and how they changed their minds after feedback. The group discusses what this means for real classes, where decisions affect pupils."
+set closingReflection.activityType = DISCUSSION
+set closingReflection.modality = IN_PERSON
+set closingReflection.duration = "30min"
+set closingReflection.goals = "[@G_reconsider]"
+set closingReflection.uses = "course.decisionLogs"
+set rb_closingReflection_TRAINER.people = "people(TRAINER)"
+set rb_closingReflection_LEARNER.people = "people(LEARNER)"
+
+# Process firstSession
+set firstSession.title = "Session 1: first microteaching cycle"
+set rc_firstSession_TRAINER.min = 1
+set rc_firstSession_TRAINER.max = 1
+set rc_firstSession_LEARNER.min = 3
+set rc_firstSession_LEARNER.max = 8
+set introduceDecisionPoints.description = "The tutor introduces the decision point, the accept / adapt / reject options and the decision log, with one sound and one conflicting AI suggestion as examples, and explains that overriding the AI is not the expected answer."
+set introduceDecisionPoints.activityType = LECTURE
+set introduceDecisionPoints.modality = IN_PERSON
+set introduceDecisionPoints.duration = "20min"
+set introduceDecisionPoints.goals = "[@G_justify]"
+set rb_introduceDecisionPoints_TRAINER.people = "people(TRAINER)"
+set rb_introduceDecisionPoints_LEARNER.people = "people(LEARNER)"
+set fe_planFirstSegment.forEach = "people(LEARNER)"
+set fe_planFirstSegment.concurrency = PARALLEL
+set planFirstSegment.description = "Each trainee plans a 10-minute segment (topic, pupils' level, where regrouping or differentiated questions might be needed) and tries the AI tool on it."
+set planFirstSegment.activityType = EXERCISE
+set planFirstSegment.modality = IN_PERSON
+set planFirstSegment.duration = "30min"
+set rb_planFirstSegment_LEARNER.people = "member"
+set firstPlan.dataType = "SegmentPlan"
+set firstPlan.optional = false
+set eff_planFirstSegment_1.target = "member.segmentPlan"
+set eff_planFirstSegment_1.operator = SET
+set eff_planFirstSegment_1.value = "$output.firstPlan"
+set microteaching_1.modality = IN_PERSON
+set rb_microteaching_1_TRAINER.people = "people(TRAINER)"
+set rb_microteaching_1_LEARNER.people = "people(LEARNER)"
+
+# Process reteachSession
+set reteachSession.title = "Sessions 2 and 3: refine and re-teach"
+set rc_reteachSession_TRAINER.min = 1
+set rc_reteachSession_TRAINER.max = 1
+set rc_reteachSession_LEARNER.min = 3
+set rc_reteachSession_LEARNER.max = 8
+set fe_refineSegment.forEach = "people(LEARNER)"
+set fe_refineSegment.concurrency = PARALLEL
+set refineSegment.description = "Starting from the reconsidered decision log of the previous session, each trainee refines the segment with the AI tool for a new decision point."
+set refineSegment.activityType = EXERCISE
+set refineSegment.modality = IN_PERSON
+set refineSegment.duration = "25min"
+set refineSegment.goals = "[@G_reconsider]"
+set refineSegment.uses = "member.decisionLog"
+set rb_refineSegment_LEARNER.people = "member"
+set revisedPlan.dataType = "SegmentPlan"
+set revisedPlan.optional = false
+set eff_refineSegment_1.target = "member.segmentPlan"
+set eff_refineSegment_1.operator = SET
+set eff_refineSegment_1.value = "$output.revisedPlan"
+set microteachingN.modality = IN_PERSON
+set rb_microteachingN_TRAINER.people = "people(TRAINER)"
+set rb_microteachingN_LEARNER.people = "people(LEARNER)"
+
+# Process microteachingCycle
+set microteachingCycle.title = "Microteaching cycle with a planned AI decision point"
+set rc_microteachingCycle_TRAINER.min = 1
+set rc_microteachingCycle_TRAINER.max = 1
+set rc_microteachingCycle_LEARNER.min = 3
+set rc_microteachingCycle_LEARNER.max = 8
+set eff_nextSession_1.target = "course.session"
+set eff_nextSession_1.operator = SET
+set eff_nextSession_1.value = "course.session + 1"
+set fe_planWithTutor.forEach = "people(LEARNER)"
+set fe_planWithTutor.concurrency = SEQUENTIAL
+set if_planWithTutor.if = "member.segmentPlan == null"
+set planWithTutor.activityType = FEEDBACK
+set planWithTutor.modality = IN_PERSON
+set planWithTutor.duration = "10min"
+set rb_planWithTutor_TRAINER.people = "people(TRAINER)"
+set rb_planWithTutor_LEARNER.people = "member"
+set tutoredPlan.dataType = "SegmentPlan"
+set tutoredPlan.optional = false
+set eff_planWithTutor_1.target = "member.segmentPlan"
+set eff_planWithTutor_1.operator = SET
+set eff_planWithTutor_1.value = "$output.tutoredPlan"
+set prepareDecisionPoints.description = "For each trainee's segment the tutor plans a decision point and whether the AI suggestion there will be sound or will conflict with what the trainee can see, and hands out pupil role cards that create that evidence. The tutor takes the trainee's AI experience and background (aiExperience, careerChanger) into account. Each session uses new decision points, and every trainee meets sound suggestions over the three sessions."
+set prepareDecisionPoints.activityType = STUDY
+set prepareDecisionPoints.modality = IN_PERSON
+set prepareDecisionPoints.duration = "2min"
+set prepareDecisionPoints.uses = "member.segmentPlan"
+set rb_prepareDecisionPoints_TRAINER.people = "people(TRAINER)"
+set point.dataType = "DecisionPoint"
+set point.optional = false
+set av_point_trainee.value = "member"
+set av_point_pointSession.value = "course.session"
+set eff_prepareDecisionPoints_1.target = "course.decisionPoints"
+set eff_prepareDecisionPoints_1.operator = ADD
+set eff_prepareDecisionPoints_1.value = "$output.point"
+set fe_teachSegment.forEach = "people(LEARNER)"
+set fe_teachSegment.concurrency = SEQUENTIAL
+set teachSegment.description = "One turn per trainee: the 10-minute segment with the decision point, the decision log, peer and tutor feedback. The decision, the log and the tutor's score come back as the outputs of teachingSegment."
+set teachSegment.modality = IN_PERSON
+set teachSegment.duration = "30min"
+set teachSegment.goals = "[@G_justify]"
+set av_teachSegment_traineePlan.value = "member.segmentPlan"
+set rb_teachSegment_TRAINER.people = "member"
+set rb_teachSegment_LEARNER.people = "filter(p in people(LEARNER) where p != member)"
+set rb_teachSegment_OBSERVER.people = "people(TRAINER)"
+set eff_teachSegment_1.target = "member.lastDecision"
+set eff_teachSegment_1.operator = SET
+set eff_teachSegment_1.value = "$output.turnDecision"
+set eff_teachSegment_2.target = "member.decisionLog"
+set eff_teachSegment_2.operator = SET
+set eff_teachSegment_2.value = "$output.log"
+set eff_teachSegment_3.target = "course.decisionLogs"
+set eff_teachSegment_3.operator = ADD
+set eff_teachSegment_3.value = "$output.log"
+set eff_teachSegment_4.target = "member.mastery[@D07_justify]"
+set eff_teachSegment_4.operator = SET
+set eff_teachSegment_4.value = "max(member.mastery[@D07_justify], $output.justificationScore)"
+set fe_reconsiderDecision.forEach = "people(LEARNER)"
+set fe_reconsiderDecision.concurrency = PARALLEL
+set reconsiderDecision.description = "The trainee revisits the decision in the light of the peer and tutor feedback: keep or change it, and why, written into a revised decision log."
+set reconsiderDecision.activityType = EXERCISE
+set reconsiderDecision.modality = IN_PERSON
+set reconsiderDecision.duration = "10min"
+set reconsiderDecision.goals = "[@G_reconsider]"
+set reconsiderDecision.uses = "member.decisionLog"
+set rb_reconsiderDecision_LEARNER.people = "member"
+set revisedLog.dataType = "DecisionLog"
+set revisedLog.optional = false
+set av_revisedLog_logSession.value = "course.session"
+set eff_reconsiderDecision_1.target = "member.decisionLog"
+set eff_reconsiderDecision_1.operator = SET
+set eff_reconsiderDecision_1.value = "$output.revisedLog"
+set eff_reconsiderDecision_2.target = "course.decisionLogs"
+set eff_reconsiderDecision_2.operator = ADD
+set eff_reconsiderDecision_2.value = "$output.revisedLog"
+set fe_reviewReconsideration.forEach = "people(LEARNER)"
+set fe_reviewReconsideration.concurrency = SEQUENTIAL
+set reviewReconsideration.description = "The tutor reads the revised log and scores the reconsideration (0..1): whether the feedback was taken into account and the change, or the decision to keep the original choice, is justified."
+set reviewReconsideration.activityType = FEEDBACK
+set reviewReconsideration.modality = IN_PERSON
+set reviewReconsideration.duration = "5min"
+set reviewReconsideration.uses = "member.decisionLog"
+set rb_reviewReconsideration_TRAINER.people = "people(TRAINER)"
+set rb_reviewReconsideration_LEARNER.people = "member"
+set reconsiderScore.dataType = "Real"
+set reconsiderScore.optional = false
+set eff_reviewReconsideration_1.target = "member.mastery[@D07_reconsider]"
+set eff_reviewReconsideration_1.operator = SET
+set eff_reviewReconsideration_1.value = "max(member.mastery[@D07_reconsider], $output.reconsiderScore)"
+
+# Process teachingSegment
+set teachingSegment.title = "10-minute segment with an AI decision point, decision log and feedback"
+set rc_teachingSegment_TRAINER.min = 1
+set rc_teachingSegment_TRAINER.max = 1
+set rc_teachingSegment_LEARNER.min = 2
+set rc_teachingSegment_LEARNER.max = 7
+set rc_teachingSegment_OBSERVER.min = 1
+set rc_teachingSegment_OBSERVER.max = 1
+set traineePlan.dataType = "SegmentPlan"
+set traineePlan.optional = true
+set traineePlan.defaultValue = "null"
+set traineePlan.provided = false
+set turnDecision.dataType = "String"
+set turnDecision.optional = true
+set turnDecision.defaultValue = "null"
+set turnDecision.provided = false
+set log.dataType = "DecisionLog"
+set log.optional = true
+set log.defaultValue = "null"
+set log.provided = false
+set justificationScore.dataType = "Real"
+set justificationScore.optional = false
+set justificationScore.defaultValue = "0.0"
+set justificationScore.provided = false
+set runSegment.description = "The segment itself: opening, the AI decision point, and carrying out the decision. The tutor stops it after 15 minutes."
+set runSegment.modality = IN_PERSON
+set runSegment.duration = "10min"
+set runSegment.timeout = "15min"
+set av_runSegment_livePlan.value = "process.traineePlan"
+set rb_runSegment_TRAINER.people = "people(TRAINER)"
+set rb_runSegment_LEARNER.people = "people(LEARNER)"
+set rb_runSegment_OBSERVER.people = "people(OBSERVER)"
+set eff_runSegment_1.target = "process.turnDecision"
+set eff_runSegment_1.operator = SET
+set eff_runSegment_1.value = "$output.liveDecision"
+set writeDecisionLog.description = "The trainee records the AI suggestion, the classroom evidence they saw, their decision (accept / adapt / reject) and why."
+set writeDecisionLog.activityType = EXERCISE
+set writeDecisionLog.modality = IN_PERSON
+set writeDecisionLog.duration = "10min"
+set writeDecisionLog.goals = "[@G_justify]"
+set rb_writeDecisionLog_LEARNER.people = "people(TRAINER)"
+set writtenLog.dataType = "DecisionLog"
+set writtenLog.optional = false
+set av_writtenLog_logSession.value = "course.session"
+set eff_writeDecisionLog_1.target = "process.log"
+set eff_writeDecisionLog_1.operator = SET
+set eff_writeDecisionLog_1.value = "$output.writtenLog"
+set peerFeedback.description = "The peers who acted as pupils say what evidence was visible at the decision point and whether the decision log takes it into account."
+set peerFeedback.activityType = FEEDBACK
+set peerFeedback.modality = IN_PERSON
+set peerFeedback.duration = "5min"
+set peerFeedback.goals = "[@G_reconsider]"
+set peerFeedback.uses = "process.log"
+set rb_peerFeedback_TRAINER.people = "people(LEARNER)"
+set rb_peerFeedback_LEARNER.people = "people(TRAINER)"
+set rb_peerFeedback_OBSERVER.people = "people(OBSERVER)"
+set tutorFeedback.description = "The tutor discusses the decision and scores the justification (0..1): how the AI suggestion and the classroom evidence were weighed, not which option was chosen (the tutor knows whether the suggestion was sound)."
+set tutorFeedback.activityType = FEEDBACK
+set tutorFeedback.modality = IN_PERSON
+set tutorFeedback.duration = "5min"
+set tutorFeedback.uses = "filter(d in course.decisionPoints where d.trainee in people(TRAINER) and d.pointSession == course.session)"
+set rb_tutorFeedback_TRAINER.people = "people(OBSERVER)"
+set rb_tutorFeedback_LEARNER.people = "people(TRAINER)"
+set tutorScore.dataType = "Real"
+set tutorScore.optional = false
+set eff_tutorFeedback_1.target = "process.justificationScore"
+set eff_tutorFeedback_1.operator = SET
+set eff_tutorFeedback_1.value = "$output.tutorScore"
+
+# Process liveSegment
+set liveSegment.title = "The segment: open, decide with AI, carry out the decision"
+set rc_liveSegment_TRAINER.min = 1
+set rc_liveSegment_TRAINER.max = 1
+set rc_liveSegment_LEARNER.min = 2
+set rc_liveSegment_LEARNER.max = 7
+set rc_liveSegment_OBSERVER.min = 1
+set rc_liveSegment_OBSERVER.max = 1
+set livePlan.dataType = "SegmentPlan"
+set livePlan.optional = true
+set livePlan.defaultValue = "null"
+set livePlan.provided = false
+set liveDecision.dataType = "String"
+set liveDecision.optional = true
+set liveDecision.defaultValue = "null"
+set liveDecision.provided = false
+set openSegment.description = "The trainee starts the segment. The pupils follow their role cards, which create the classroom evidence (e.g. a group finishing early, a pupil stuck on the basics)."
+set openSegment.activityType = LECTURE
+set openSegment.modality = IN_PERSON
+set openSegment.duration = "4min"
+set openSegment.uses = "process.livePlan"
+set rb_openSegment_TRAINER.people = "people(TRAINER)"
+set rb_openSegment_LEARNER.people = "people(LEARNER)"
+set rb_openSegment_OBSERVER.people = "people(OBSERVER)"
+set decisionPoint.description = "The trainee asks the AI tool (how to regroup pupils, or a question at a different level), compares the suggestion with what they see in the room, and accepts, adapts or rejects it. The pupils keep playing their roles; the tutor watches."
+set decisionPoint.activityType = EXERCISE
+set decisionPoint.modality = IN_PERSON
+set decisionPoint.duration = "2min"
+set decisionPoint.timeout = "3min"
+set rb_decisionPoint_TRAINER.people = "people(TRAINER)"
+set rb_decisionPoint_LEARNER.people = "people(LEARNER)"
+set rb_decisionPoint_OBSERVER.people = "people(OBSERVER)"
+set toolDecision.dataType = "String"
+set toolDecision.optional = false
+set eff_decisionPoint_1.target = "process.liveDecision"
+set eff_decisionPoint_1.operator = SET
+set eff_decisionPoint_1.value = "$output.toolDecision"
+set if_decideWithSuggestionCard.if = "process.liveDecision == null"
+set decideWithSuggestionCard.description = "The trainee takes the pre-generated suggestion card for this decision point instead of the live tool, and accepts, adapts or rejects it."
+set decideWithSuggestionCard.activityType = EXERCISE
+set decideWithSuggestionCard.modality = IN_PERSON
+set decideWithSuggestionCard.duration = "2min"
+set rb_decideWithSuggestionCard_TRAINER.people = "people(TRAINER)"
+set rb_decideWithSuggestionCard_LEARNER.people = "people(LEARNER)"
+set rb_decideWithSuggestionCard_OBSERVER.people = "people(OBSERVER)"
+set cardDecision.dataType = "String"
+set cardDecision.optional = false
+set eff_decideWithSuggestionCard_1.target = "process.liveDecision"
+set eff_decideWithSuggestionCard_1.operator = SET
+set eff_decideWithSuggestionCard_1.value = "$output.cardDecision"
+set finishSegment.description = "The trainee carries out the decision (regroups pupils, asks the adapted question or keeps the original plan) and closes the segment."
+set finishSegment.activityType = LECTURE
+set finishSegment.modality = IN_PERSON
+set finishSegment.duration = "4min"
+set rb_finishSegment_TRAINER.people = "people(TRAINER)"
+set rb_finishSegment_LEARNER.people = "people(LEARNER)"
+set rb_finishSegment_OBSERVER.people = "people(OBSERVER)"
+
+# ===== 3. References =====
+
+# Competences, goals, strategies
+set D07_justify.parentCompetence = D07
+set D07_reconsider.parentCompetence = D07
+set G_justify.competence = D07_justify
+set G_reconsider.competence = D07_reconsider
+
+# Resources
+set aiClassroomAssistant.goals = G_justify
+set decisionLogTemplate.goals = G_justify
+set decisionLogTemplate.goals = G_reconsider
+set pupilRoleCards.goals = G_justify
+set suggestionCards.goals = G_justify
+set feedbackGuide.goals = G_justify
+set feedbackGuide.goals = G_reconsider
+
+# Process aiMicroteachingCourse
+set rc_aiMicroteachingCourse_TRAINER.role = TRAINER
+set rc_aiMicroteachingCourse_LEARNER.role = LEARNER
+set aiMicroteachingCourse.goals = G_justify
+set aiMicroteachingCourse.goals = G_reconsider
+set aiMicroteachingCourse.strategies = authenticExperienceCycle
+set aiMicroteachingCourse.strategies = aiAssistedMicroteaching
+set aiMicroteachingCourse.strategies = aiLessonRefinement
+set session_1.calls = firstSession
+set rb_session_1_TRAINER.role = TRAINER
+set rb_session_1_LEARNER.role = LEARNER
+set session_2.calls = reteachSession
+set rb_session_2_TRAINER.role = TRAINER
+set rb_session_2_LEARNER.role = LEARNER
+set session_3.calls = reteachSession
+set rb_session_3_TRAINER.role = TRAINER
+set rb_session_3_LEARNER.role = LEARNER
+set closingReflection.resources = decisionLogTemplate
+set rb_closingReflection_TRAINER.role = TRAINER
+set rb_closingReflection_LEARNER.role = LEARNER
+
+# Process firstSession
+set rc_firstSession_TRAINER.role = TRAINER
+set rc_firstSession_LEARNER.role = LEARNER
+set firstSession.goals = G_justify
+set firstSession.goals = G_reconsider
+set firstSession.strategies = aiAssistedMicroteaching
+set introduceDecisionPoints.resources = aiClassroomAssistant
+set introduceDecisionPoints.resources = decisionLogTemplate
+set rb_introduceDecisionPoints_TRAINER.role = TRAINER
+set rb_introduceDecisionPoints_LEARNER.role = LEARNER
+set planFirstSegment.resources = aiClassroomAssistant
+set rb_planFirstSegment_LEARNER.role = LEARNER
+set microteaching_1.calls = microteachingCycle
+set rb_microteaching_1_TRAINER.role = TRAINER
+set rb_microteaching_1_LEARNER.role = LEARNER
+
+# Process reteachSession
+set rc_reteachSession_TRAINER.role = TRAINER
+set rc_reteachSession_LEARNER.role = LEARNER
+set reteachSession.goals = G_justify
+set reteachSession.goals = G_reconsider
+set reteachSession.strategies = aiLessonRefinement
+set reteachSession.strategies = aiAssistedMicroteaching
+set refineSegment.resources = aiClassroomAssistant
+set refineSegment.resources = decisionLogTemplate
+set rb_refineSegment_LEARNER.role = LEARNER
+set microteachingN.calls = microteachingCycle
+set rb_microteachingN_TRAINER.role = TRAINER
+set rb_microteachingN_LEARNER.role = LEARNER
+
+# Process microteachingCycle
+set rc_microteachingCycle_TRAINER.role = TRAINER
+set rc_microteachingCycle_LEARNER.role = LEARNER
+set microteachingCycle.goals = G_justify
+set microteachingCycle.goals = G_reconsider
+set microteachingCycle.strategies = aiAssistedMicroteaching
+set planWithTutor.resources = aiClassroomAssistant
+set rb_planWithTutor_TRAINER.role = TRAINER
+set rb_planWithTutor_LEARNER.role = LEARNER
+set prepareDecisionPoints.resources = aiClassroomAssistant
+set prepareDecisionPoints.resources = pupilRoleCards
+set rb_prepareDecisionPoints_TRAINER.role = TRAINER
+set av_point_trainee.attribute = trainee
+set av_point_pointSession.attribute = pointSession
+set teachSegment.calls = teachingSegment
+set av_teachSegment_traineePlan.attribute = traineePlan
+set rb_teachSegment_TRAINER.role = TRAINER
+set rb_teachSegment_LEARNER.role = LEARNER
+set rb_teachSegment_OBSERVER.role = OBSERVER
+set reconsiderDecision.resources = decisionLogTemplate
+set rb_reconsiderDecision_LEARNER.role = LEARNER
+set av_revisedLog_logSession.attribute = logSession
+set reviewReconsideration.resources = decisionLogTemplate
+set reviewReconsideration.resources = feedbackGuide
+set rb_reviewReconsideration_TRAINER.role = TRAINER
+set rb_reviewReconsideration_LEARNER.role = LEARNER
+
+# Process teachingSegment
+set rc_teachingSegment_TRAINER.role = TRAINER
+set rc_teachingSegment_LEARNER.role = LEARNER
+set rc_teachingSegment_OBSERVER.role = OBSERVER
+set teachingSegment.goals = G_justify
+set teachingSegment.strategies = aiAssistedMicroteaching
+set runSegment.calls = liveSegment
+set av_runSegment_livePlan.attribute = livePlan
+set rb_runSegment_TRAINER.role = TRAINER
+set rb_runSegment_LEARNER.role = LEARNER
+set rb_runSegment_OBSERVER.role = OBSERVER
+set writeDecisionLog.resources = decisionLogTemplate
+set rb_writeDecisionLog_LEARNER.role = LEARNER
+set av_writtenLog_logSession.attribute = logSession
+set peerFeedback.resources = feedbackGuide
+set peerFeedback.resources = decisionLogTemplate
+set rb_peerFeedback_TRAINER.role = TRAINER
+set rb_peerFeedback_LEARNER.role = LEARNER
+set rb_peerFeedback_OBSERVER.role = OBSERVER
+set tutorFeedback.resources = feedbackGuide
+set tutorFeedback.resources = decisionLogTemplate
+set rb_tutorFeedback_TRAINER.role = TRAINER
+set rb_tutorFeedback_LEARNER.role = LEARNER
+
+# Process liveSegment
+set rc_liveSegment_TRAINER.role = TRAINER
+set rc_liveSegment_LEARNER.role = LEARNER
+set rc_liveSegment_OBSERVER.role = OBSERVER
+set liveSegment.goals = G_justify
+set liveSegment.strategies = aiAssistedMicroteaching
+set openSegment.resources = pupilRoleCards
+set rb_openSegment_TRAINER.role = TRAINER
+set rb_openSegment_LEARNER.role = LEARNER
+set rb_openSegment_OBSERVER.role = OBSERVER
+set decisionPoint.resources = aiClassroomAssistant
+set decisionPoint.resources = pupilRoleCards
+set rb_decisionPoint_TRAINER.role = TRAINER
+set rb_decisionPoint_LEARNER.role = LEARNER
+set rb_decisionPoint_OBSERVER.role = OBSERVER
+set decideWithSuggestionCard.resources = suggestionCards
+set decideWithSuggestionCard.resources = pupilRoleCards
+set rb_decideWithSuggestionCard_TRAINER.role = TRAINER
+set rb_decideWithSuggestionCard_LEARNER.role = LEARNER
+set rb_decideWithSuggestionCard_OBSERVER.role = OBSERVER
+set finishSegment.resources = pupilRoleCards
+set rb_finishSegment_TRAINER.role = TRAINER
+set rb_finishSegment_LEARNER.role = LEARNER
+set rb_finishSegment_OBSERVER.role = OBSERVER

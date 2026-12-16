@@ -1,0 +1,698 @@
+# SCN05 - Borrow and adapt: reusing colleagues' ways of creating with AI
+# LPMN draft 5, M1 model conforming to metamodel_1. Source: v5/examples/SCN05-lpmn.yaml.
+# Shorthands are expanded (notation section 9) and omitted defaults are written out.
+# Elements keep their LPMN names. Unnamed blocks and non-element objects get generated names:
+# seq_ sequence, fe_ forEach, if_ if, par_ parallel, br_ branch, rep_ repeat, rc_ role cardinality,
+# rb_ role binding, av_ attribute value, eff_ effect, pre_ prerequisite, h_ handler, cc_ completion.
+# Comments of the YAML file (modelling notes, GAPs) are not part of the model and stay there.
+
+# ===== 1. Instances =====
+
+# Model
+create instance of Model "scn05BorrowAndAdapt"
+
+# Roles (TRAINER and LEARNER are predefined, metamodel section 7)
+create instance of Role "TRAINER" in scn05BorrowAndAdapt.roles
+create instance of Role "LEARNER" in scn05BorrowAndAdapt.roles
+create instance of Role "OBSERVER" in scn05BorrowAndAdapt.roles
+
+# Competences, goals, strategies
+create instance of Competence "D11" in scn05BorrowAndAdapt.competences
+create instance of Competence "D11_adapt" in scn05BorrowAndAdapt.competences
+create instance of Competence "D11_justify" in scn05BorrowAndAdapt.competences
+create instance of Goal "G_adapt" in scn05BorrowAndAdapt.goals
+create instance of Goal "G_justify" in scn05BorrowAndAdapt.goals
+create instance of Strategy "collaborativeDesign" in scn05BorrowAndAdapt.strategies
+create instance of Strategy "aiResourceSharing" in scn05BorrowAndAdapt.strategies
+create instance of Strategy "coCreationWithAi" in scn05BorrowAndAdapt.strategies
+
+# Artifact types
+create instance of ArtifactType "LearningMaterial" in scn05BorrowAndAdapt.artifactTypes
+create instance of Attribute "kind" in LearningMaterial.attributes
+create instance of Attribute "targetProgramme" in LearningMaterial.attributes
+create instance of Attribute "topic" in LearningMaterial.attributes
+create instance of ArtifactType "MakingOfRecord" in scn05BorrowAndAdapt.artifactTypes
+create instance of Attribute "material" in MakingOfRecord.attributes
+create instance of Attribute "technique" in MakingOfRecord.attributes
+create instance of ArtifactType "TransferNote" in scn05BorrowAndAdapt.artifactTypes
+create instance of Attribute "borrowedFrom" in TransferNote.attributes
+create instance of Attribute "worked" in TransferNote.attributes
+create instance of ArtifactType "ReviewNotes" in scn05BorrowAndAdapt.artifactTypes
+create instance of Attribute "revisionsNeeded" in ReviewNotes.attributes
+create instance of ArtifactType "Justification" in scn05BorrowAndAdapt.artifactTypes
+create instance of ArtifactType "LibraryUpdate" in scn05BorrowAndAdapt.artifactTypes
+
+# State
+create instance of StateSchema "state_scn05BorrowAndAdapt" in scn05BorrowAndAdapt.state
+create instance of Attribute "programme" in state_scn05BorrowAndAdapt.member
+create instance of Attribute "ownMaterial" in state_scn05BorrowAndAdapt.member
+create instance of Attribute "makingOf" in state_scn05BorrowAndAdapt.member
+create instance of Attribute "borrowedMaterial" in state_scn05BorrowAndAdapt.member
+create instance of Attribute "transferNote" in state_scn05BorrowAndAdapt.member
+create instance of Attribute "reviewNotes" in state_scn05BorrowAndAdapt.member
+create instance of Attribute "justification" in state_scn05BorrowAndAdapt.member
+create instance of Attribute "groups" in state_scn05BorrowAndAdapt.course
+create instance of Attribute "techniqueLibrary" in state_scn05BorrowAndAdapt.course
+
+# Resources
+create instance of EducationalResource "genaiAssistant" in scn05BorrowAndAdapt.resources
+create instance of EducationalResource "makingOfTemplate" in scn05BorrowAndAdapt.resources
+create instance of EducationalResource "courseManuals" in scn05BorrowAndAdapt.resources
+create instance of EducationalResource "readingLevelGuide" in scn05BorrowAndAdapt.resources
+create instance of EducationalResource "reviewChecklist" in scn05BorrowAndAdapt.resources
+create instance of EducationalResource "techniqueLibraryPlatform" in scn05BorrowAndAdapt.resources
+
+# Process aiContentCocreationCourse
+create instance of Process "aiContentCocreationCourse" in scn05BorrowAndAdapt.processes
+create instance of RoleCardinality "rc_aiContentCocreationCourse_TRAINER" in aiContentCocreationCourse.roles
+create instance of RoleCardinality "rc_aiContentCocreationCourse_LEARNER" in aiContentCocreationCourse.roles
+create instance of Sequence "seq_aiContentCocreationCourse" in aiContentCocreationCourse.sequence
+create instance of Activity "session_1" in seq_aiContentCocreationCourse.nodes
+create instance of RoleBinding "rb_session_1_TRAINER" in session_1.performers
+create instance of RoleBinding "rb_session_1_LEARNER" in session_1.performers
+create instance of Wait "betweenSessions" in seq_aiContentCocreationCourse.nodes
+create instance of Activity "session_2" in seq_aiContentCocreationCourse.nodes
+create instance of RoleBinding "rb_session_2_TRAINER" in session_2.performers
+create instance of RoleBinding "rb_session_2_LEARNER" in session_2.performers
+create instance of ForEachBlock "fe_assessTransfer" in seq_aiContentCocreationCourse.nodes
+create instance of Sequence "seq_fe_assessTransfer" in fe_assessTransfer.sequence
+create instance of Activity "assessTransfer" in seq_fe_assessTransfer.nodes
+create instance of RoleBinding "rb_assessTransfer_TRAINER" in assessTransfer.performers
+create instance of RoleBinding "rb_assessTransfer_LEARNER" in assessTransfer.performers
+create instance of Output "adaptScore" in assessTransfer.outputs
+create instance of Output "justifyScore" in assessTransfer.outputs
+create instance of Effect "eff_assessTransfer_1" in assessTransfer.effects
+create instance of Effect "eff_assessTransfer_2" in assessTransfer.effects
+
+# Process creationSession
+create instance of Process "creationSession" in scn05BorrowAndAdapt.processes
+create instance of RoleCardinality "rc_creationSession_TRAINER" in creationSession.roles
+create instance of RoleCardinality "rc_creationSession_LEARNER" in creationSession.roles
+create instance of Sequence "seq_creationSession" in creationSession.sequence
+create instance of Activity "introduceMakingOf" in seq_creationSession.nodes
+create instance of RoleBinding "rb_introduceMakingOf_TRAINER" in introduceMakingOf.performers
+create instance of RoleBinding "rb_introduceMakingOf_LEARNER" in introduceMakingOf.performers
+create instance of ForEachBlock "fe_createOwnWorksheet" in seq_creationSession.nodes
+create instance of Sequence "seq_fe_createOwnWorksheet" in fe_createOwnWorksheet.sequence
+create instance of Activity "createOwnWorksheet" in seq_fe_createOwnWorksheet.nodes
+create instance of RoleBinding "rb_createOwnWorksheet_LEARNER" in createOwnWorksheet.performers
+create instance of Output "worksheet" in createOwnWorksheet.outputs
+create instance of Effect "eff_createOwnWorksheet_1" in createOwnWorksheet.effects
+create instance of ForEachBlock "fe_writeMakingOf" in seq_creationSession.nodes
+create instance of Sequence "seq_fe_writeMakingOf" in fe_writeMakingOf.sequence
+create instance of Activity "writeMakingOf" in seq_fe_writeMakingOf.nodes
+create instance of RoleBinding "rb_writeMakingOf_LEARNER" in writeMakingOf.performers
+create instance of Output "record" in writeMakingOf.outputs
+create instance of Effect "eff_writeMakingOf_1" in writeMakingOf.effects
+create instance of Activity "formTeams" in seq_creationSession.nodes
+create instance of RoleBinding "rb_formTeams_TRAINER" in formTeams.performers
+create instance of RoleBinding "rb_formTeams_LEARNER" in formTeams.performers
+create instance of Output "teams" in formTeams.outputs
+create instance of Effect "eff_formTeams_1" in formTeams.effects
+create instance of ForEachBlock "fe_shareMakingOf" in seq_creationSession.nodes
+create instance of Sequence "seq_fe_shareMakingOf" in fe_shareMakingOf.sequence
+create instance of Activity "shareMakingOf" in seq_fe_shareMakingOf.nodes
+create instance of RoleBinding "rb_shareMakingOf_LEARNER" in shareMakingOf.performers
+create instance of ForEachBlock "fe_postMakingOf" in seq_creationSession.nodes
+create instance of Sequence "seq_fe_postMakingOf" in fe_postMakingOf.sequence
+create instance of UpdateStep "postMakingOf" in seq_fe_postMakingOf.nodes
+create instance of Effect "eff_postMakingOf_1" in postMakingOf.effects
+
+# Process borrowingSession
+create instance of Process "borrowingSession" in scn05BorrowAndAdapt.processes
+create instance of RoleCardinality "rc_borrowingSession_TRAINER" in borrowingSession.roles
+create instance of RoleCardinality "rc_borrowingSession_LEARNER" in borrowingSession.roles
+create instance of Sequence "seq_borrowingSession" in borrowingSession.sequence
+create instance of ForEachBlock "fe_techniqueHandover" in seq_borrowingSession.nodes
+create instance of Sequence "seq_fe_techniqueHandover" in fe_techniqueHandover.sequence
+create instance of Activity "techniqueHandover" in seq_fe_techniqueHandover.nodes
+create instance of RoleBinding "rb_techniqueHandover_LEARNER" in techniqueHandover.performers
+create instance of ForEachBlock "fe_createWithBorrowedTechnique" in seq_borrowingSession.nodes
+create instance of Sequence "seq_fe_createWithBorrowedTechnique" in fe_createWithBorrowedTechnique.sequence
+create instance of Activity "createWithBorrowedTechnique" in seq_fe_createWithBorrowedTechnique.nodes
+create instance of RoleBinding "rb_createWithBorrowedTechnique_LEARNER" in createWithBorrowedTechnique.performers
+create instance of Output "adaptedMaterial" in createWithBorrowedTechnique.outputs
+create instance of Output "note" in createWithBorrowedTechnique.outputs
+create instance of Effect "eff_createWithBorrowedTechnique_1" in createWithBorrowedTechnique.effects
+create instance of Effect "eff_createWithBorrowedTechnique_2" in createWithBorrowedTechnique.effects
+create instance of Effect "eff_createWithBorrowedTechnique_3" in createWithBorrowedTechnique.effects
+create instance of ForEachBlock "fe_reviewTeams" in seq_borrowingSession.nodes
+create instance of Sequence "seq_fe_reviewTeams" in fe_reviewTeams.sequence
+create instance of Activity "reviewTeams" in seq_fe_reviewTeams.nodes
+create instance of RoleBinding "rb_reviewTeams_LEARNER" in reviewTeams.performers
+create instance of RoleBinding "rb_reviewTeams_OBSERVER" in reviewTeams.performers
+create instance of ForEachBlock "fe_reviseMaterials" in seq_borrowingSession.nodes
+create instance of Sequence "seq_fe_reviseMaterials" in fe_reviseMaterials.sequence
+create instance of IfBlock "if_reviseMaterials" in seq_fe_reviseMaterials.nodes
+create instance of Sequence "seq_if_reviseMaterials_then" in if_reviseMaterials.then
+create instance of Activity "reviseMaterials" in seq_if_reviseMaterials_then.nodes
+create instance of RoleBinding "rb_reviseMaterials_LEARNER" in reviseMaterials.performers
+create instance of Output "revisedOwn" in reviseMaterials.outputs
+create instance of Output "revisedBorrowed" in reviseMaterials.outputs
+create instance of Effect "eff_reviseMaterials_1" in reviseMaterials.effects
+create instance of Effect "eff_reviseMaterials_2" in reviseMaterials.effects
+create instance of Activity "justify" in seq_fe_reviseMaterials.nodes
+create instance of RoleBinding "rb_justify_LEARNER" in justify.performers
+create instance of Output "writtenJustification" in justify.outputs
+create instance of Effect "eff_justify_1" in justify.effects
+create instance of Activity "updateTechniqueLibrary" in seq_borrowingSession.nodes
+create instance of RoleBinding "rb_updateTechniqueLibrary_TRAINER" in updateTechniqueLibrary.performers
+create instance of RoleBinding "rb_updateTechniqueLibrary_LEARNER" in updateTechniqueLibrary.performers
+create instance of Output "update" in updateTechniqueLibrary.outputs
+create instance of Effect "eff_updateTechniqueLibrary_1" in updateTechniqueLibrary.effects
+
+# Process teamReview
+create instance of Process "teamReview" in scn05BorrowAndAdapt.processes
+create instance of RoleCardinality "rc_teamReview_LEARNER" in teamReview.roles
+create instance of RoleCardinality "rc_teamReview_OBSERVER" in teamReview.roles
+create instance of Sequence "seq_teamReview" in teamReview.sequence
+create instance of ForEachBlock "fe_reviewMaterials" in seq_teamReview.nodes
+create instance of Sequence "seq_fe_reviewMaterials" in fe_reviewMaterials.sequence
+create instance of Activity "reviewMaterials" in seq_fe_reviewMaterials.nodes
+create instance of AttributeValue "av_reviewMaterials_author" in reviewMaterials.arguments
+create instance of RoleBinding "rb_reviewMaterials_LEARNER" in reviewMaterials.performers
+create instance of RoleBinding "rb_reviewMaterials_TRAINER" in reviewMaterials.performers
+create instance of RoleBinding "rb_reviewMaterials_OBSERVER" in reviewMaterials.performers
+create instance of Effect "eff_reviewMaterials_1" in reviewMaterials.effects
+
+# Process materialReview
+create instance of Process "materialReview" in scn05BorrowAndAdapt.processes
+create instance of RoleCardinality "rc_materialReview_TRAINER" in materialReview.roles
+create instance of RoleCardinality "rc_materialReview_LEARNER" in materialReview.roles
+create instance of RoleCardinality "rc_materialReview_OBSERVER" in materialReview.roles
+create instance of Attribute "author" in materialReview.inputs
+create instance of Attribute "revisions" in materialReview.outputs
+create instance of Sequence "seq_materialReview" in materialReview.sequence
+create instance of Activity "presentMaterials" in seq_materialReview.nodes
+create instance of RoleBinding "rb_presentMaterials_TRAINER" in presentMaterials.performers
+create instance of RoleBinding "rb_presentMaterials_LEARNER" in presentMaterials.performers
+create instance of RoleBinding "rb_presentMaterials_OBSERVER" in presentMaterials.performers
+create instance of Activity "checkMaterials" in seq_materialReview.nodes
+create instance of RoleBinding "rb_checkMaterials_TRAINER" in checkMaterials.performers
+create instance of RoleBinding "rb_checkMaterials_LEARNER" in checkMaterials.performers
+create instance of RoleBinding "rb_checkMaterials_OBSERVER" in checkMaterials.performers
+create instance of Activity "agreeRevisions" in seq_materialReview.nodes
+create instance of RoleBinding "rb_agreeRevisions_TRAINER" in agreeRevisions.performers
+create instance of RoleBinding "rb_agreeRevisions_LEARNER" in agreeRevisions.performers
+create instance of RoleBinding "rb_agreeRevisions_OBSERVER" in agreeRevisions.performers
+create instance of Output "notes" in agreeRevisions.outputs
+create instance of Effect "eff_agreeRevisions_1" in agreeRevisions.effects
+
+# ===== 2. Attribute values =====
+
+# Model
+set scn05BorrowAndAdapt.title = "Borrow and adapt: reusing colleagues' ways of creating with AI"
+set scn05BorrowAndAdapt.description = "Teachers use AI to make learning materials, but the results are often inaccurate or pitched at the wrong level, and nobody learns from each other. Each teacher creates a worksheet with AI and shares a 'making-of' record (prompts, first draft, edits, reasons), then borrows a colleague's technique to create material for a different topic and notes whether it worked. Teams review all materials for accuracy, safety, level and transparency about AI use."
+
+# Roles (TRAINER and LEARNER are predefined, metamodel section 7)
+set OBSERVER.title = "Observer"
+set OBSERVER.description = "Watches an activity and may comment; is not assessed in it"
+
+# Competences, goals, strategies
+set D11.title = "Digital Content Co-creation"
+set D11_adapt.title = "Adapt a colleague's way of working with AI to a new learning material"
+set D11_justify.title = "Justify the AI contribution, the human revisions and the limits of the transfer"
+set G_adapt.title = "Adapt a colleague's way of working with AI to a new learning material"
+set G_adapt.targetLevel = 0.7
+set G_adapt.bloomLevel = APPLY
+set G_justify.title = "Justify the AI contribution, the human revisions and the limits of the transfer"
+set G_justify.targetLevel = 0.7
+set G_justify.bloomLevel = EVALUATE
+set collaborativeDesign.title = "Collaborative design (S3)"
+set collaborativeDesign.description = "Teachers from different programmes design materials together and review each other's work."
+set aiResourceSharing.title = "AI resource & strategy sharing (SC13)"
+set aiResourceSharing.description = "Sharing the process rather than finished worksheets makes choices visible and reusable; reporting where a borrowed technique failed counts."
+set coCreationWithAi.title = "Co-creation with AI (SC15)"
+set coCreationWithAi.description = "Materials must have an identifiable AI contribution and substantive human edits."
+
+# Artifact types
+set LearningMaterial.description = "A worksheet, case description or work instruction made with AI and revised by the teacher"
+set kind.dataType = "String"
+set kind.optional = false
+set kind.provided = false
+set targetProgramme.dataType = "String"
+set targetProgramme.optional = false
+set targetProgramme.provided = false
+set topic.dataType = "String"
+set topic.optional = false
+set topic.provided = false
+set MakingOfRecord.description = "How a material was made: prompts, first AI draft, edits made and the reason for each"
+set material.dataType = "LearningMaterial"
+set material.optional = false
+set material.provided = false
+set technique.dataType = "String"
+set technique.optional = false
+set technique.provided = false
+set TransferNote.description = "Whether and where a borrowed technique worked on the new material"
+set borrowedFrom.dataType = "MakingOfRecord"
+set borrowedFrom.optional = false
+set borrowedFrom.provided = false
+set worked.dataType = "Bool"
+set worked.optional = false
+set worked.provided = false
+set ReviewNotes.description = "What the team asks the author to revise before the materials are used with learners"
+set revisionsNeeded.dataType = "Bool"
+set revisionsNeeded.optional = false
+set revisionsNeeded.provided = false
+set Justification.description = "The AI contribution, the human revisions and the limits of the transfer"
+set LibraryUpdate.description = "Which techniques transferred across programmes, which did not, and why"
+
+# State
+set programme.dataType = "String"
+set programme.optional = false
+set programme.provided = true
+set ownMaterial.dataType = "LearningMaterial"
+set ownMaterial.optional = true
+set ownMaterial.defaultValue = "null"
+set ownMaterial.provided = false
+set makingOf.dataType = "MakingOfRecord"
+set makingOf.optional = true
+set makingOf.defaultValue = "null"
+set makingOf.provided = false
+set borrowedMaterial.dataType = "LearningMaterial"
+set borrowedMaterial.optional = true
+set borrowedMaterial.defaultValue = "null"
+set borrowedMaterial.provided = false
+set transferNote.dataType = "TransferNote"
+set transferNote.optional = true
+set transferNote.defaultValue = "null"
+set transferNote.provided = false
+set reviewNotes.dataType = "ReviewNotes"
+set reviewNotes.optional = true
+set reviewNotes.defaultValue = "null"
+set reviewNotes.provided = false
+set justification.dataType = "Justification"
+set justification.optional = true
+set justification.defaultValue = "null"
+set justification.provided = false
+set groups.dataType = "Set<Group>"
+set groups.optional = false
+set groups.defaultValue = "[]"
+set groups.provided = false
+set techniqueLibrary.dataType = "Set<Artifact>"
+set techniqueLibrary.optional = false
+set techniqueLibrary.defaultValue = "[]"
+set techniqueLibrary.provided = false
+
+# Resources
+set genaiAssistant.title = "Generative AI assistant"
+set genaiAssistant.description = "Used by the teachers to create materials. It is the object of co-creation, not a process agent. No identifiable learner information may go into prompts."
+set genaiAssistant.resourceType = TOOL
+set genaiAssistant.uri = "https://example.org/scn05/genai-assistant"
+set makingOfTemplate.title = "Making-of record template (prompts, first draft, edits, reasons)"
+set makingOfTemplate.resourceType = DOCUMENT
+set makingOfTemplate.uri = "https://example.org/scn05/making-of-template.docx"
+set courseManuals.title = "Course manuals and current regulations (hygiene, care, construction safety)"
+set courseManuals.resourceType = DOCUMENT
+set courseManuals.uri = "https://example.org/scn05/course-manuals"
+set readingLevelGuide.title = "Guide to learners' reading levels"
+set readingLevelGuide.resourceType = DOCUMENT
+set readingLevelGuide.uri = "https://example.org/scn05/reading-level-guide.pdf"
+set reviewChecklist.title = "Review checklist (accuracy, safety, level, transparency about AI use, no identifiable learner information)"
+set reviewChecklist.resourceType = DOCUMENT
+set reviewChecklist.uri = "https://example.org/scn05/review-checklist.pdf"
+set techniqueLibraryPlatform.title = "School's shared library of making-of records and techniques (platform)"
+set techniqueLibraryPlatform.description = "The platform; its content in the process is course.techniqueLibrary."
+set techniqueLibraryPlatform.resourceType = INTERACTIVE
+set techniqueLibraryPlatform.uri = "https://example.org/scn05/technique-library"
+
+# Process aiContentCocreationCourse
+set aiContentCocreationCourse.title = "Borrow and adapt: two half-day sessions"
+set rc_aiContentCocreationCourse_TRAINER.min = 1
+set rc_aiContentCocreationCourse_TRAINER.max = 1
+set rc_aiContentCocreationCourse_LEARNER.min = 6
+set rc_aiContentCocreationCourse_LEARNER.max = 18
+set session_1.modality = IN_PERSON
+set session_1.duration = "4h"
+set rb_session_1_TRAINER.people = "people(TRAINER)"
+set rb_session_1_LEARNER.people = "people(LEARNER)"
+set betweenSessions.after = "7d"
+set session_2.modality = IN_PERSON
+set session_2.duration = "4h"
+set rb_session_2_TRAINER.people = "people(TRAINER)"
+set rb_session_2_LEARNER.people = "people(LEARNER)"
+set fe_assessTransfer.forEach = "people(LEARNER)"
+set fe_assessTransfer.concurrency = PARALLEL
+set assessTransfer.description = "The coordinator assesses each teacher's borrowed-technique material and justification: the adaptation (accuracy, safety, level, an identifiable AI contribution with substantive human edits) and the justification (AI contribution, human revisions, limits of the transfer). A well-reported failure of the borrowed technique counts."
+set assessTransfer.activityType = ASSESSMENT
+set assessTransfer.modality = ONLINE_ASYNC
+set assessTransfer.duration = "15min"
+set assessTransfer.uses = "[member.borrowedMaterial, member.transferNote, member.justification]"
+set rb_assessTransfer_TRAINER.people = "people(TRAINER)"
+set rb_assessTransfer_LEARNER.people = "member"
+set adaptScore.dataType = "Real"
+set adaptScore.optional = false
+set justifyScore.dataType = "Real"
+set justifyScore.optional = false
+set eff_assessTransfer_1.target = "member.mastery[@D11_adapt]"
+set eff_assessTransfer_1.operator = SET
+set eff_assessTransfer_1.value = "max(member.mastery[@D11_adapt], $output.adaptScore)"
+set eff_assessTransfer_2.target = "member.mastery[@D11_justify]"
+set eff_assessTransfer_2.operator = SET
+set eff_assessTransfer_2.value = "max(member.mastery[@D11_justify], $output.justifyScore)"
+
+# Process creationSession
+set creationSession.title = "Session 1: create and record"
+set rc_creationSession_TRAINER.min = 1
+set rc_creationSession_TRAINER.max = 1
+set rc_creationSession_LEARNER.min = 6
+set rc_creationSession_LEARNER.max = 18
+set introduceMakingOf.description = "The coordinator introduces the making-of record, the review checklist and the rule that no identifiable learner information goes into prompts, with one example record (e.g. correcting an outdated hygiene rule in an AI draft)."
+set introduceMakingOf.activityType = LECTURE
+set introduceMakingOf.modality = IN_PERSON
+set introduceMakingOf.duration = "20min"
+set rb_introduceMakingOf_TRAINER.people = "people(TRAINER)"
+set rb_introduceMakingOf_LEARNER.people = "people(LEARNER)"
+set fe_createOwnWorksheet.forEach = "people(LEARNER)"
+set fe_createOwnWorksheet.concurrency = PARALLEL
+set createOwnWorksheet.description = "Each teacher creates a worksheet with AI for their own course and revises it (e.g. correcting an outdated rule, removing an invented safety step, simplifying the language)."
+set createOwnWorksheet.activityType = EXERCISE
+set createOwnWorksheet.modality = IN_PERSON
+set createOwnWorksheet.duration = "75min"
+set createOwnWorksheet.timeout = "90min"
+set createOwnWorksheet.goals = "[@G_adapt]"
+set rb_createOwnWorksheet_LEARNER.people = "member"
+set worksheet.dataType = "LearningMaterial"
+set worksheet.optional = false
+set eff_createOwnWorksheet_1.target = "member.ownMaterial"
+set eff_createOwnWorksheet_1.operator = SET
+set eff_createOwnWorksheet_1.value = "$output.worksheet"
+set fe_writeMakingOf.forEach = "people(LEARNER)"
+set fe_writeMakingOf.concurrency = PARALLEL
+set writeMakingOf.description = "The teacher writes the making-of record: prompts, first AI draft, edits made and the reason for each edit, and names the technique behind the edits. After the team discussion, the record is posted to the school's shared library."
+set writeMakingOf.activityType = EXERCISE
+set writeMakingOf.modality = IN_PERSON
+set writeMakingOf.duration = "20min"
+set writeMakingOf.goals = "[@G_justify]"
+set writeMakingOf.uses = "member.ownMaterial"
+set rb_writeMakingOf_LEARNER.people = "member"
+set record.dataType = "MakingOfRecord"
+set record.optional = false
+set eff_writeMakingOf_1.target = "member.makingOf"
+set eff_writeMakingOf_1.operator = SET
+set eff_writeMakingOf_1.value = "$output.record"
+set formTeams.description = "The coordinator forms teams of three, one teacher from each programme (member.programme), kept for session 2."
+set formTeams.activityType = GROUP_FORMATION
+set formTeams.modality = IN_PERSON
+set formTeams.duration = "5min"
+set rb_formTeams_TRAINER.people = "people(TRAINER)"
+set rb_formTeams_LEARNER.people = "people(LEARNER)"
+set teams.dataType = "Set<Group>"
+set teams.optional = false
+set eff_formTeams_1.target = "course.groups"
+set eff_formTeams_1.operator = SET
+set eff_formTeams_1.value = "$output.teams"
+set fe_shareMakingOf.forEach = "course.groups"
+set fe_shareMakingOf.concurrency = PARALLEL
+set shareMakingOf.description = "In the team, each teacher walks through their making-of record; the team names the techniques behind the edits (e.g. a 'reading level' prompt, a check against the course manual)."
+set shareMakingOf.activityType = DISCUSSION
+set shareMakingOf.modality = IN_PERSON
+set shareMakingOf.duration = "40min"
+set shareMakingOf.goals = "[@G_adapt]"
+set shareMakingOf.uses = "collect(m.makingOf for m in group.members)"
+set rb_shareMakingOf_LEARNER.people = "group.members"
+set fe_postMakingOf.forEach = "people(LEARNER)"
+set fe_postMakingOf.concurrency = PARALLEL
+set eff_postMakingOf_1.target = "course.techniqueLibrary"
+set eff_postMakingOf_1.operator = ADD
+set eff_postMakingOf_1.value = "member.makingOf"
+
+# Process borrowingSession
+set borrowingSession.title = "Session 2: borrow, create and review"
+set rc_borrowingSession_TRAINER.min = 1
+set rc_borrowingSession_TRAINER.max = 1
+set rc_borrowingSession_LEARNER.min = 6
+set rc_borrowingSession_LEARNER.max = 18
+set fe_techniqueHandover.forEach = "course.groups"
+set fe_techniqueHandover.concurrency = PARALLEL
+set techniqueHandover.description = "In the team, each teacher explains their technique from their making-of record: what it is, why it worked for them and what to watch out for. Each teacher then picks a teammate's technique to borrow."
+set techniqueHandover.activityType = FEEDBACK
+set techniqueHandover.modality = IN_PERSON
+set techniqueHandover.duration = "15min"
+set techniqueHandover.uses = "filter(r in course.techniqueLibrary where r.activity == @writeMakingOf and any(a in r.authors where a in group.members))"
+set rb_techniqueHandover_LEARNER.people = "group.members"
+set fe_createWithBorrowedTechnique.forEach = "people(LEARNER)"
+set fe_createWithBorrowedTechnique.concurrency = PARALLEL
+set createWithBorrowedTechnique.description = "The teacher uses the borrowed technique to create a new material (worksheet, case description or work instruction) for a different topic, revises it, and notes whether and where the technique worked. The note is posted to the library."
+set createWithBorrowedTechnique.activityType = EXERCISE
+set createWithBorrowedTechnique.modality = IN_PERSON
+set createWithBorrowedTechnique.duration = "60min"
+set createWithBorrowedTechnique.timeout = "75min"
+set createWithBorrowedTechnique.goals = "[@G_adapt]"
+set createWithBorrowedTechnique.uses = "filter(r in course.techniqueLibrary where r.activity == @writeMakingOf and not (member in r.authors))"
+set rb_createWithBorrowedTechnique_LEARNER.people = "member"
+set adaptedMaterial.dataType = "LearningMaterial"
+set adaptedMaterial.optional = false
+set note.dataType = "TransferNote"
+set note.optional = false
+set eff_createWithBorrowedTechnique_1.target = "member.borrowedMaterial"
+set eff_createWithBorrowedTechnique_1.operator = SET
+set eff_createWithBorrowedTechnique_1.value = "$output.adaptedMaterial"
+set eff_createWithBorrowedTechnique_2.target = "member.transferNote"
+set eff_createWithBorrowedTechnique_2.operator = SET
+set eff_createWithBorrowedTechnique_2.value = "$output.note"
+set eff_createWithBorrowedTechnique_3.target = "course.techniqueLibrary"
+set eff_createWithBorrowedTechnique_3.operator = ADD
+set eff_createWithBorrowedTechnique_3.value = "$output.note"
+set fe_reviewTeams.forEach = "course.groups"
+set fe_reviewTeams.concurrency = PARALLEL
+set reviewTeams.description = "Each team reviews the materials of its members, one author after the other. The coordinator moves between teams as an observer."
+set reviewTeams.modality = IN_PERSON
+set reviewTeams.duration = "60min"
+set reviewTeams.goals = "[@G_adapt, @G_justify]"
+set rb_reviewTeams_LEARNER.people = "group.members"
+set rb_reviewTeams_OBSERVER.people = "people(TRAINER)"
+set fe_reviseMaterials.forEach = "people(LEARNER)"
+set fe_reviseMaterials.concurrency = PARALLEL
+set if_reviseMaterials.if = "member.reviewNotes.revisionsNeeded"
+set reviseMaterials.description = "The teacher revises both materials after the review."
+set reviseMaterials.activityType = EXERCISE
+set reviseMaterials.modality = IN_PERSON
+set reviseMaterials.duration = "15min"
+set reviseMaterials.goals = "[@G_adapt]"
+set reviseMaterials.uses = "[member.ownMaterial, member.borrowedMaterial, member.reviewNotes]"
+set rb_reviseMaterials_LEARNER.people = "member"
+set revisedOwn.dataType = "LearningMaterial"
+set revisedOwn.optional = false
+set revisedOwn.previous = "member.ownMaterial"
+set revisedBorrowed.dataType = "LearningMaterial"
+set revisedBorrowed.optional = false
+set revisedBorrowed.previous = "member.borrowedMaterial"
+set eff_reviseMaterials_1.target = "member.ownMaterial"
+set eff_reviseMaterials_1.operator = SET
+set eff_reviseMaterials_1.value = "$output.revisedOwn"
+set eff_reviseMaterials_2.target = "member.borrowedMaterial"
+set eff_reviseMaterials_2.operator = SET
+set eff_reviseMaterials_2.value = "$output.revisedBorrowed"
+set justify.description = "The teacher writes a justification: the AI contribution, the human revisions and the limits of the transfer (including where the borrowed technique failed)."
+set justify.activityType = EXERCISE
+set justify.modality = IN_PERSON
+set justify.duration = "10min"
+set justify.goals = "[@G_justify]"
+set justify.uses = "[member.ownMaterial, member.borrowedMaterial, member.reviewNotes, member.transferNote]"
+set rb_justify_LEARNER.people = "member"
+set writtenJustification.dataType = "Justification"
+set writtenJustification.optional = false
+set eff_justify_1.target = "member.justification"
+set eff_justify_1.operator = SET
+set eff_justify_1.value = "$output.writtenJustification"
+set updateTechniqueLibrary.description = "Plenary: teams report which techniques transferred across programmes and which did not, and why. The coordinator adds the techniques and their limits to the shared library."
+set updateTechniqueLibrary.activityType = DISCUSSION
+set updateTechniqueLibrary.modality = IN_PERSON
+set updateTechniqueLibrary.duration = "20min"
+set updateTechniqueLibrary.uses = "filter(r in course.techniqueLibrary where r.activity == @createWithBorrowedTechnique)"
+set rb_updateTechniqueLibrary_TRAINER.people = "people(TRAINER)"
+set rb_updateTechniqueLibrary_LEARNER.people = "people(LEARNER)"
+set update.dataType = "LibraryUpdate"
+set update.optional = false
+set eff_updateTechniqueLibrary_1.target = "course.techniqueLibrary"
+set eff_updateTechniqueLibrary_1.operator = ADD
+set eff_updateTechniqueLibrary_1.value = "$output.update"
+
+# Process teamReview
+set teamReview.title = "Team review of its members' materials"
+set rc_teamReview_LEARNER.min = 2
+set rc_teamReview_LEARNER.max = 4
+set rc_teamReview_OBSERVER.min = 0
+set rc_teamReview_OBSERVER.max = 1
+set fe_reviewMaterials.forEach = "people(LEARNER)"
+set fe_reviewMaterials.concurrency = SEQUENTIAL
+set reviewMaterials.description = "One author at a time: the teammates review the author's materials."
+set reviewMaterials.modality = IN_PERSON
+set reviewMaterials.duration = "20min"
+set reviewMaterials.goals = "[@G_adapt, @G_justify]"
+set av_reviewMaterials_author.value = "member"
+set rb_reviewMaterials_LEARNER.people = "member"
+set rb_reviewMaterials_TRAINER.people = "filter(p in people(LEARNER) where p != member)"
+set rb_reviewMaterials_OBSERVER.people = "people(OBSERVER)"
+set eff_reviewMaterials_1.target = "member.reviewNotes"
+set eff_reviewMaterials_1.operator = SET
+set eff_reviewMaterials_1.value = "$output.revisions"
+
+# Process materialReview
+set materialReview.title = "Team review of one teacher's materials"
+set rc_materialReview_TRAINER.min = 1
+set rc_materialReview_TRAINER.max = 3
+set rc_materialReview_LEARNER.min = 1
+set rc_materialReview_LEARNER.max = 1
+set rc_materialReview_OBSERVER.min = 0
+set rc_materialReview_OBSERVER.max = 1
+set author.dataType = "Human"
+set author.optional = false
+set author.provided = false
+set revisions.dataType = "ReviewNotes"
+set revisions.optional = true
+set revisions.defaultValue = "null"
+set revisions.provided = false
+set presentMaterials.description = "The author shows both materials (own worksheet and borrowed-technique material) with their making-of record and the transfer note."
+set presentMaterials.activityType = DISCUSSION
+set presentMaterials.modality = IN_PERSON
+set presentMaterials.duration = "5min"
+set presentMaterials.uses = "[process.author.ownMaterial, process.author.borrowedMaterial, process.author.makingOf, process.author.transferNote]"
+set rb_presentMaterials_TRAINER.people = "people(TRAINER)"
+set rb_presentMaterials_LEARNER.people = "people(LEARNER)"
+set rb_presentMaterials_OBSERVER.people = "people(OBSERVER)"
+set checkMaterials.description = "The reviewers check the materials against the checklist: technical and safety accuracy (against the course manual), reading level, an identifiable AI contribution and substantive human edits, transparency about AI use, and no identifiable learner information."
+set checkMaterials.activityType = FEEDBACK
+set checkMaterials.modality = IN_PERSON
+set checkMaterials.duration = "10min"
+set checkMaterials.uses = "[process.author.ownMaterial, process.author.borrowedMaterial]"
+set rb_checkMaterials_TRAINER.people = "people(TRAINER)"
+set rb_checkMaterials_LEARNER.people = "people(LEARNER)"
+set rb_checkMaterials_OBSERVER.people = "people(OBSERVER)"
+set agreeRevisions.description = "Reviewers and author agree what must be revised before the materials are used with learners. The notes are returned to reviewMaterials."
+set agreeRevisions.activityType = FEEDBACK
+set agreeRevisions.modality = IN_PERSON
+set agreeRevisions.duration = "5min"
+set rb_agreeRevisions_TRAINER.people = "people(TRAINER)"
+set rb_agreeRevisions_LEARNER.people = "people(LEARNER)"
+set rb_agreeRevisions_OBSERVER.people = "people(OBSERVER)"
+set notes.dataType = "ReviewNotes"
+set notes.optional = false
+set notes.authors = "people(TRAINER)"
+set eff_agreeRevisions_1.target = "process.revisions"
+set eff_agreeRevisions_1.operator = SET
+set eff_agreeRevisions_1.value = "$output.notes"
+
+# ===== 3. References =====
+
+# Competences, goals, strategies
+set D11_adapt.parentCompetence = D11
+set D11_justify.parentCompetence = D11
+set G_adapt.competence = D11_adapt
+set G_justify.competence = D11_justify
+
+# Resources
+set makingOfTemplate.goals = G_adapt
+set makingOfTemplate.goals = G_justify
+set courseManuals.goals = G_adapt
+set readingLevelGuide.goals = G_adapt
+set reviewChecklist.goals = G_adapt
+set reviewChecklist.goals = G_justify
+set techniqueLibraryPlatform.goals = G_adapt
+set techniqueLibraryPlatform.goals = G_justify
+
+# Process aiContentCocreationCourse
+set rc_aiContentCocreationCourse_TRAINER.role = TRAINER
+set rc_aiContentCocreationCourse_LEARNER.role = LEARNER
+set aiContentCocreationCourse.goals = G_adapt
+set aiContentCocreationCourse.goals = G_justify
+set aiContentCocreationCourse.strategies = collaborativeDesign
+set aiContentCocreationCourse.strategies = aiResourceSharing
+set aiContentCocreationCourse.strategies = coCreationWithAi
+set session_1.calls = creationSession
+set rb_session_1_TRAINER.role = TRAINER
+set rb_session_1_LEARNER.role = LEARNER
+set session_2.calls = borrowingSession
+set rb_session_2_TRAINER.role = TRAINER
+set rb_session_2_LEARNER.role = LEARNER
+set assessTransfer.resources = reviewChecklist
+set assessTransfer.resources = courseManuals
+set assessTransfer.resources = readingLevelGuide
+set rb_assessTransfer_TRAINER.role = TRAINER
+set rb_assessTransfer_LEARNER.role = LEARNER
+
+# Process creationSession
+set rc_creationSession_TRAINER.role = TRAINER
+set rc_creationSession_LEARNER.role = LEARNER
+set creationSession.goals = G_adapt
+set creationSession.goals = G_justify
+set creationSession.strategies = coCreationWithAi
+set creationSession.strategies = aiResourceSharing
+set introduceMakingOf.resources = makingOfTemplate
+set introduceMakingOf.resources = reviewChecklist
+set rb_introduceMakingOf_TRAINER.role = TRAINER
+set rb_introduceMakingOf_LEARNER.role = LEARNER
+set createOwnWorksheet.resources = genaiAssistant
+set createOwnWorksheet.resources = courseManuals
+set createOwnWorksheet.resources = readingLevelGuide
+set rb_createOwnWorksheet_LEARNER.role = LEARNER
+set writeMakingOf.resources = makingOfTemplate
+set writeMakingOf.resources = techniqueLibraryPlatform
+set rb_writeMakingOf_LEARNER.role = LEARNER
+set rb_formTeams_TRAINER.role = TRAINER
+set rb_formTeams_LEARNER.role = LEARNER
+set shareMakingOf.resources = techniqueLibraryPlatform
+set shareMakingOf.resources = makingOfTemplate
+set rb_shareMakingOf_LEARNER.role = LEARNER
+
+# Process borrowingSession
+set rc_borrowingSession_TRAINER.role = TRAINER
+set rc_borrowingSession_LEARNER.role = LEARNER
+set borrowingSession.goals = G_adapt
+set borrowingSession.goals = G_justify
+set borrowingSession.strategies = aiResourceSharing
+set borrowingSession.strategies = coCreationWithAi
+set borrowingSession.strategies = collaborativeDesign
+set techniqueHandover.resources = techniqueLibraryPlatform
+set rb_techniqueHandover_LEARNER.role = LEARNER
+set createWithBorrowedTechnique.resources = genaiAssistant
+set createWithBorrowedTechnique.resources = courseManuals
+set createWithBorrowedTechnique.resources = readingLevelGuide
+set createWithBorrowedTechnique.resources = makingOfTemplate
+set rb_createWithBorrowedTechnique_LEARNER.role = LEARNER
+set reviewTeams.calls = teamReview
+set rb_reviewTeams_LEARNER.role = LEARNER
+set rb_reviewTeams_OBSERVER.role = OBSERVER
+set reviseMaterials.resources = genaiAssistant
+set reviseMaterials.resources = reviewChecklist
+set rb_reviseMaterials_LEARNER.role = LEARNER
+set justify.resources = makingOfTemplate
+set rb_justify_LEARNER.role = LEARNER
+set updateTechniqueLibrary.resources = techniqueLibraryPlatform
+set rb_updateTechniqueLibrary_TRAINER.role = TRAINER
+set rb_updateTechniqueLibrary_LEARNER.role = LEARNER
+
+# Process teamReview
+set rc_teamReview_LEARNER.role = LEARNER
+set rc_teamReview_OBSERVER.role = OBSERVER
+set teamReview.goals = G_adapt
+set teamReview.goals = G_justify
+set teamReview.strategies = collaborativeDesign
+set reviewMaterials.calls = materialReview
+set av_reviewMaterials_author.attribute = author
+set rb_reviewMaterials_LEARNER.role = LEARNER
+set rb_reviewMaterials_TRAINER.role = TRAINER
+set rb_reviewMaterials_OBSERVER.role = OBSERVER
+
+# Process materialReview
+set rc_materialReview_TRAINER.role = TRAINER
+set rc_materialReview_LEARNER.role = LEARNER
+set rc_materialReview_OBSERVER.role = OBSERVER
+set materialReview.goals = G_adapt
+set materialReview.goals = G_justify
+set materialReview.strategies = collaborativeDesign
+set presentMaterials.resources = makingOfTemplate
+set rb_presentMaterials_TRAINER.role = TRAINER
+set rb_presentMaterials_LEARNER.role = LEARNER
+set rb_presentMaterials_OBSERVER.role = OBSERVER
+set checkMaterials.resources = reviewChecklist
+set checkMaterials.resources = courseManuals
+set checkMaterials.resources = readingLevelGuide
+set rb_checkMaterials_TRAINER.role = TRAINER
+set rb_checkMaterials_LEARNER.role = LEARNER
+set rb_checkMaterials_OBSERVER.role = OBSERVER
+set agreeRevisions.resources = reviewChecklist
+set rb_agreeRevisions_TRAINER.role = TRAINER
+set rb_agreeRevisions_LEARNER.role = LEARNER
+set rb_agreeRevisions_OBSERVER.role = OBSERVER

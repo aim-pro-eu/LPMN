@@ -1,0 +1,624 @@
+# SCN04 - AI or not? Choosing a tool for student feedback
+# LPMN draft 5, M1 model conforming to metamodel_1. Source: v5/examples/SCN04-lpmn.yaml.
+# Shorthands are expanded (notation section 9) and omitted defaults are written out.
+# Elements keep their LPMN names. Unnamed blocks and non-element objects get generated names:
+# seq_ sequence, fe_ forEach, if_ if, par_ parallel, br_ branch, rep_ repeat, rc_ role cardinality,
+# rb_ role binding, av_ attribute value, eff_ effect, pre_ prerequisite, h_ handler, cc_ completion.
+# Comments of the YAML file (modelling notes, GAPs) are not part of the model and stay there.
+
+# ===== 1. Instances =====
+
+# Model
+create instance of Model "scn04ChoosingAFeedbackTool"
+
+# Roles (TRAINER and LEARNER are predefined, metamodel section 7)
+create instance of Role "TRAINER" in scn04ChoosingAFeedbackTool.roles
+create instance of Role "LEARNER" in scn04ChoosingAFeedbackTool.roles
+create instance of Role "OBSERVER" in scn04ChoosingAFeedbackTool.roles
+
+# Competences, goals, strategies
+create instance of Competence "D09" in scn04ChoosingAFeedbackTool.competences
+create instance of Competence "D09_criteria" in scn04ChoosingAFeedbackTool.competences
+create instance of Competence "D09_justify" in scn04ChoosingAFeedbackTool.competences
+create instance of Goal "G_criteria" in scn04ChoosingAFeedbackTool.goals
+create instance of Goal "G_justify" in scn04ChoosingAFeedbackTool.goals
+create instance of Strategy "collaborativeDesign" in scn04ChoosingAFeedbackTool.strategies
+create instance of Strategy "aiResourceSharing" in scn04ChoosingAFeedbackTool.strategies
+
+# Artifact types
+create instance of ArtifactType "ToolCard" in scn04ChoosingAFeedbackTool.artifactTypes
+create instance of Attribute "tool" in ToolCard.attributes
+create instance of Attribute "dataPermission" in ToolCard.attributes
+create instance of Attribute "evidenceSource" in ToolCard.attributes
+create instance of ArtifactType "CardNote" in scn04ChoosingAFeedbackTool.artifactTypes
+create instance of Attribute "card" in CardNote.attributes
+create instance of Attribute "weakSource" in CardNote.attributes
+create instance of ArtifactType "SelectionMatrix" in scn04ChoosingAFeedbackTool.artifactTypes
+create instance of Attribute "matrixChoice" in SelectionMatrix.attributes
+create instance of Attribute "noAiWeighed" in SelectionMatrix.attributes
+create instance of ArtifactType "DefenceRecord" in scn04ChoosingAFeedbackTool.artifactTypes
+create instance of Attribute "choiceKept" in DefenceRecord.attributes
+create instance of ArtifactType "Rationale" in scn04ChoosingAFeedbackTool.artifactTypes
+create instance of Attribute "ownChoice" in Rationale.attributes
+create instance of Attribute "changed" in Rationale.attributes
+
+# State
+create instance of StateSchema "state_scn04ChoosingAFeedbackTool" in scn04ChoosingAFeedbackTool.state
+create instance of Attribute "discipline" in state_scn04ChoosingAFeedbackTool.member
+create instance of Attribute "toolCard" in state_scn04ChoosingAFeedbackTool.member
+create instance of Attribute "rationale" in state_scn04ChoosingAFeedbackTool.member
+create instance of Attribute "challenger" in state_scn04ChoosingAFeedbackTool.group
+create instance of Attribute "matrix" in state_scn04ChoosingAFeedbackTool.group
+create instance of Attribute "teamChoice" in state_scn04ChoosingAFeedbackTool.group
+create instance of Attribute "defence" in state_scn04ChoosingAFeedbackTool.group
+create instance of Attribute "criteriaScore" in state_scn04ChoosingAFeedbackTool.group
+create instance of Attribute "groups" in state_scn04ChoosingAFeedbackTool.course
+create instance of Attribute "board" in state_scn04ChoosingAFeedbackTool.course
+create instance of Attribute "cardNotes" in state_scn04ChoosingAFeedbackTool.course
+
+# Resources
+create instance of EducationalResource "candidateFeedbackTools" in scn04ChoosingAFeedbackTool.resources
+create instance of EducationalResource "toolCardTemplate" in scn04ChoosingAFeedbackTool.resources
+create instance of EducationalResource "toolCardBoard" in scn04ChoosingAFeedbackTool.resources
+create instance of EducationalResource "selectionMatrix" in scn04ChoosingAFeedbackTool.resources
+create instance of EducationalResource "sampleDrafts" in scn04ChoosingAFeedbackTool.resources
+create instance of EducationalResource "institutionalGuidance" in scn04ChoosingAFeedbackTool.resources
+
+# Process toolSelectionModule
+create instance of Process "toolSelectionModule" in scn04ChoosingAFeedbackTool.processes
+create instance of RoleCardinality "rc_toolSelectionModule_TRAINER" in toolSelectionModule.roles
+create instance of RoleCardinality "rc_toolSelectionModule_LEARNER" in toolSelectionModule.roles
+create instance of Sequence "seq_toolSelectionModule" in toolSelectionModule.sequence
+create instance of ForEachBlock "fe_postToolCard" in seq_toolSelectionModule.nodes
+create instance of CompletionCondition "cc_postToolCard" in fe_postToolCard.completion
+create instance of Sequence "seq_fe_postToolCard" in fe_postToolCard.sequence
+create instance of Activity "postToolCard" in seq_fe_postToolCard.nodes
+create instance of RoleBinding "rb_postToolCard_LEARNER" in postToolCard.performers
+create instance of Output "postedCard" in postToolCard.outputs
+create instance of Effect "eff_postToolCard_1" in postToolCard.effects
+create instance of Effect "eff_postToolCard_2" in postToolCard.effects
+create instance of Activity "workshop" in seq_toolSelectionModule.nodes
+create instance of RoleBinding "rb_workshop_TRAINER" in workshop.performers
+create instance of RoleBinding "rb_workshop_LEARNER" in workshop.performers
+create instance of ForEachBlock "fe_writeRationale" in seq_toolSelectionModule.nodes
+create instance of CompletionCondition "cc_writeRationale" in fe_writeRationale.completion
+create instance of Sequence "seq_fe_writeRationale" in fe_writeRationale.sequence
+create instance of Activity "writeRationale" in seq_fe_writeRationale.nodes
+create instance of RoleBinding "rb_writeRationale_LEARNER" in writeRationale.performers
+create instance of Output "writtenRationale" in writeRationale.outputs
+create instance of Effect "eff_writeRationale_1" in writeRationale.effects
+create instance of ForEachBlock "fe_assessRationale" in seq_toolSelectionModule.nodes
+create instance of Sequence "seq_fe_assessRationale" in fe_assessRationale.sequence
+create instance of Activity "assessRationale" in seq_fe_assessRationale.nodes
+create instance of RoleBinding "rb_assessRationale_TRAINER" in assessRationale.performers
+create instance of RoleBinding "rb_assessRationale_LEARNER" in assessRationale.performers
+create instance of Output "justificationScore" in assessRationale.outputs
+create instance of Effect "eff_assessRationale_1" in assessRationale.effects
+
+# Process selectionWorkshop
+create instance of Process "selectionWorkshop" in scn04ChoosingAFeedbackTool.processes
+create instance of RoleCardinality "rc_selectionWorkshop_TRAINER" in selectionWorkshop.roles
+create instance of RoleCardinality "rc_selectionWorkshop_LEARNER" in selectionWorkshop.roles
+create instance of Sequence "seq_selectionWorkshop" in selectionWorkshop.sequence
+create instance of Activity "introduceTaskAndMatrix" in seq_selectionWorkshop.nodes
+create instance of RoleBinding "rb_introduceTaskAndMatrix_TRAINER" in introduceTaskAndMatrix.performers
+create instance of RoleBinding "rb_introduceTaskAndMatrix_LEARNER" in introduceTaskAndMatrix.performers
+create instance of ForEachBlock "fe_writeCardNow" in seq_selectionWorkshop.nodes
+create instance of Sequence "seq_fe_writeCardNow" in fe_writeCardNow.sequence
+create instance of IfBlock "if_writeCardNow" in seq_fe_writeCardNow.nodes
+create instance of Sequence "seq_if_writeCardNow_then" in if_writeCardNow.then
+create instance of Activity "writeCardNow" in seq_if_writeCardNow_then.nodes
+create instance of RoleBinding "rb_writeCardNow_TRAINER" in writeCardNow.performers
+create instance of RoleBinding "rb_writeCardNow_LEARNER" in writeCardNow.performers
+create instance of Output "workshopCard" in writeCardNow.outputs
+create instance of Effect "eff_writeCardNow_1" in writeCardNow.effects
+create instance of Effect "eff_writeCardNow_2" in writeCardNow.effects
+create instance of Activity "galleryWalk" in seq_fe_writeCardNow.nodes
+create instance of RoleBinding "rb_galleryWalk_LEARNER" in galleryWalk.performers
+create instance of Output "notes" in galleryWalk.outputs
+create instance of Effect "eff_galleryWalk_1" in galleryWalk.effects
+create instance of Activity "formTeams" in seq_selectionWorkshop.nodes
+create instance of RoleBinding "rb_formTeams_TRAINER" in formTeams.performers
+create instance of RoleBinding "rb_formTeams_LEARNER" in formTeams.performers
+create instance of Output "teams" in formTeams.outputs
+create instance of Effect "eff_formTeams_1" in formTeams.effects
+create instance of Handler "h_formTeams_onError" in formTeams.onError
+create instance of ForEachBlock "fe_compareOptions" in seq_selectionWorkshop.nodes
+create instance of Sequence "seq_fe_compareOptions" in fe_compareOptions.sequence
+create instance of Activity "compareOptions" in seq_fe_compareOptions.nodes
+create instance of RoleBinding "rb_compareOptions_LEARNER" in compareOptions.performers
+create instance of Output "filledMatrix" in compareOptions.outputs
+create instance of Effect "eff_compareOptions_1" in compareOptions.effects
+create instance of Effect "eff_compareOptions_2" in compareOptions.effects
+create instance of ForEachBlock "fe_reviseMatrix" in seq_selectionWorkshop.nodes
+create instance of Sequence "seq_fe_reviseMatrix" in fe_reviseMatrix.sequence
+create instance of RepeatBlock "rep_reviseMatrix" in seq_fe_reviseMatrix.nodes
+create instance of Sequence "seq_rep_reviseMatrix" in rep_reviseMatrix.sequence
+create instance of IfBlock "if_reviseMatrix" in seq_rep_reviseMatrix.nodes
+create instance of Sequence "seq_if_reviseMatrix_then" in if_reviseMatrix.then
+create instance of Activity "reviseMatrix" in seq_if_reviseMatrix_then.nodes
+create instance of RoleBinding "rb_reviseMatrix_LEARNER" in reviseMatrix.performers
+create instance of Output "revisedMatrix" in reviseMatrix.outputs
+create instance of Effect "eff_reviseMatrix_1" in reviseMatrix.effects
+create instance of Effect "eff_reviseMatrix_2" in reviseMatrix.effects
+create instance of Activity "defendChoice" in seq_rep_reviseMatrix.nodes
+create instance of AttributeValue "av_defendChoice_defendedMatrix" in defendChoice.arguments
+create instance of RoleBinding "rb_defendChoice_TRAINER" in defendChoice.performers
+create instance of RoleBinding "rb_defendChoice_LEARNER" in defendChoice.performers
+create instance of RoleBinding "rb_defendChoice_OBSERVER" in defendChoice.performers
+create instance of Effect "eff_defendChoice_1" in defendChoice.effects
+create instance of ForEachBlock "fe_checkTeamChoice" in seq_selectionWorkshop.nodes
+create instance of Sequence "seq_fe_checkTeamChoice" in fe_checkTeamChoice.sequence
+create instance of Activity "checkTeamChoice" in seq_fe_checkTeamChoice.nodes
+create instance of RoleBinding "rb_checkTeamChoice_TRAINER" in checkTeamChoice.performers
+create instance of RoleBinding "rb_checkTeamChoice_LEARNER" in checkTeamChoice.performers
+create instance of Output "comparisonScore" in checkTeamChoice.outputs
+create instance of Effect "eff_checkTeamChoice_1" in checkTeamChoice.effects
+create instance of ForEachBlock "fe_shareTeamScore" in seq_selectionWorkshop.nodes
+create instance of Sequence "seq_fe_shareTeamScore" in fe_shareTeamScore.sequence
+create instance of UpdateStep "shareTeamScore" in seq_fe_shareTeamScore.nodes
+create instance of Effect "eff_shareTeamScore_1" in shareTeamScore.effects
+
+# Process teamDefence
+create instance of Process "teamDefence" in scn04ChoosingAFeedbackTool.processes
+create instance of RoleCardinality "rc_teamDefence_TRAINER" in teamDefence.roles
+create instance of RoleCardinality "rc_teamDefence_LEARNER" in teamDefence.roles
+create instance of RoleCardinality "rc_teamDefence_OBSERVER" in teamDefence.roles
+create instance of Attribute "defendedMatrix" in teamDefence.inputs
+create instance of Attribute "record" in teamDefence.outputs
+create instance of Sequence "seq_teamDefence" in teamDefence.sequence
+create instance of Activity "presentChoice" in seq_teamDefence.nodes
+create instance of RoleBinding "rb_presentChoice_TRAINER" in presentChoice.performers
+create instance of RoleBinding "rb_presentChoice_LEARNER" in presentChoice.performers
+create instance of RoleBinding "rb_presentChoice_OBSERVER" in presentChoice.performers
+create instance of Activity "challengeChoice" in seq_teamDefence.nodes
+create instance of RoleBinding "rb_challengeChoice_TRAINER" in challengeChoice.performers
+create instance of RoleBinding "rb_challengeChoice_LEARNER" in challengeChoice.performers
+create instance of RoleBinding "rb_challengeChoice_OBSERVER" in challengeChoice.performers
+create instance of Output "challengeRecord" in challengeChoice.outputs
+create instance of Effect "eff_challengeChoice_1" in challengeChoice.effects
+
+# ===== 2. Attribute values =====
+
+# Model
+set scn04ChoosingAFeedbackTool.title = "AI or not? Choosing a tool for student feedback"
+set scn04ChoosingAFeedbackTool.description = "Lecturers face too many AI tools and don't know which ones are reliable or allowed for student work. They pool their experience on 'tool cards', compare options in teams for one defined feedback task with a selection matrix, defend their choice to another team, and each writes a rationale naming the shared evidence that changed or confirmed their choice. 'No AI tool' is always a valid outcome."
+
+# Roles (TRAINER and LEARNER are predefined, metamodel section 7)
+set OBSERVER.title = "Observer"
+set OBSERVER.description = "Watches a team's defence without taking part (the academic developer)"
+
+# Competences, goals, strategies
+set D09.title = "AI Tools Selection"
+set D09_criteria.title = "Compare AI tools (and no tool) against selection criteria for a defined task"
+set D09_justify.title = "Justify selecting an AI tool, or no AI tool, and explain how shared evidence influenced the choice"
+set G_criteria.title = "Compare options for a defined feedback task against the selection matrix"
+set G_criteria.targetLevel = 0.7
+set G_criteria.bloomLevel = ANALYZE
+set G_justify.title = "Justify selecting an AI tool, or no AI tool, for a defined feedback task, naming the shared evidence that influenced the choice"
+set G_justify.targetLevel = 0.7
+set G_justify.bloomLevel = EVALUATE
+set collaborativeDesign.title = "Collaborative design (S3)"
+set collaborativeDesign.description = "Teams of colleagues design a choice together for a shared, defined task."
+set aiResourceSharing.title = "AI resource & strategy sharing (SC13)"
+set aiResourceSharing.description = "Pooling colleagues' experience, failures included, widens the evidence. Sharing alone builds awareness; it builds selection competence because the cards follow selection criteria, the task is defined and choices must be justified."
+
+# Artifact types
+set ToolCard.description = "One lecturer's experience with an AI tool: strengths, failures, cost, data permission, accessibility, and the source of the evidence."
+set tool.dataType = "String"
+set tool.optional = false
+set tool.provided = false
+set dataPermission.dataType = "Bool"
+set dataPermission.optional = false
+set dataPermission.provided = false
+set evidenceSource.dataType = "String"
+set evidenceSource.optional = false
+set evidenceSource.provided = false
+set CardNote.description = "A question or counter-evidence added to a card during the gallery walk"
+set card.dataType = "ToolCard"
+set card.optional = false
+set card.provided = false
+set weakSource.dataType = "Bool"
+set weakSource.optional = false
+set weakSource.provided = false
+set SelectionMatrix.description = "A team's matrix for the task: the tools from the cards plus 'no AI tool', scored on task fit, reliability, data protection, accessibility, cost and equity."
+set matrixChoice.dataType = "String"
+set matrixChoice.optional = false
+set matrixChoice.provided = false
+set noAiWeighed.dataType = "Bool"
+set noAiWeighed.optional = false
+set noAiWeighed.provided = false
+set DefenceRecord.description = "The challenges raised against a team's choice, and its answers or concessions"
+set choiceKept.dataType = "Bool"
+set choiceKept.optional = false
+set choiceKept.provided = false
+set Rationale.description = "A lecturer's own choice for the task and a short justification against the matrix criteria, naming the shared evidence that changed or confirmed it."
+set ownChoice.dataType = "String"
+set ownChoice.optional = false
+set ownChoice.provided = false
+set changed.dataType = "Bool"
+set changed.optional = false
+set changed.provided = false
+
+# State
+set discipline.dataType = "String"
+set discipline.optional = false
+set discipline.provided = true
+set toolCard.dataType = "ToolCard"
+set toolCard.optional = true
+set toolCard.defaultValue = "null"
+set toolCard.provided = false
+set rationale.dataType = "Rationale"
+set rationale.optional = true
+set rationale.defaultValue = "null"
+set rationale.provided = false
+set challenger.dataType = "Group"
+set challenger.optional = true
+set challenger.defaultValue = "null"
+set challenger.provided = false
+set matrix.dataType = "SelectionMatrix"
+set matrix.optional = true
+set matrix.defaultValue = "null"
+set matrix.provided = false
+set teamChoice.dataType = "String"
+set teamChoice.optional = true
+set teamChoice.defaultValue = "null"
+set teamChoice.provided = false
+set defence.dataType = "DefenceRecord"
+set defence.optional = true
+set defence.defaultValue = "null"
+set defence.provided = false
+set criteriaScore.dataType = "Real"
+set criteriaScore.optional = false
+set criteriaScore.defaultValue = "0"
+set criteriaScore.provided = false
+set groups.dataType = "Set<Group>"
+set groups.optional = false
+set groups.defaultValue = "[]"
+set groups.provided = false
+set board.dataType = "Set<ToolCard>"
+set board.optional = false
+set board.defaultValue = "[]"
+set board.provided = false
+set cardNotes.dataType = "Set<CardNote>"
+set cardNotes.optional = false
+set cardNotes.defaultValue = "[]"
+set cardNotes.provided = false
+
+# Resources
+set candidateFeedbackTools.title = "Candidate AI feedback tools (institutional trial accounts)"
+set candidateFeedbackTools.description = "The tools on the cards, tried by the teams on anonymised sample drafts only. They are the object of the choice, not process agents."
+set candidateFeedbackTools.resourceType = TOOL
+set candidateFeedbackTools.uri = "https://example.org/scn04/candidate-tools"
+set toolCardTemplate.title = "Tool card template (strengths, failures, cost, data permission, accessibility, source of evidence)"
+set toolCardTemplate.resourceType = DOCUMENT
+set toolCardTemplate.uri = "https://example.org/scn04/tool-card-template.docx"
+set toolCardBoard.title = "Online board where the tool cards (course.board) are displayed"
+set toolCardBoard.resourceType = TOOL
+set toolCardBoard.uri = "https://example.org/scn04/tool-card-board"
+set selectionMatrix.title = "Selection matrix (task fit, reliability, data protection, accessibility, cost, equity), with a 'no AI' column"
+set selectionMatrix.resourceType = DOCUMENT
+set selectionMatrix.uri = "https://example.org/scn04/selection-matrix.xlsx"
+set sampleDrafts.title = "Anonymised sample drafts of student proposals"
+set sampleDrafts.description = "Only anonymised drafts may be put into a tool (student data protection)."
+set sampleDrafts.resourceType = DATASET
+set sampleDrafts.uri = "https://example.org/scn04/sample-drafts"
+set institutionalGuidance.title = "Institutional guidance on student data, licensing and accessibility"
+set institutionalGuidance.resourceType = DOCUMENT
+set institutionalGuidance.uri = "https://example.org/scn04/institutional-guidance.pdf"
+
+# Process toolSelectionModule
+set toolSelectionModule.title = "Choosing a tool for student feedback"
+set rc_toolSelectionModule_TRAINER.min = 1
+set rc_toolSelectionModule_TRAINER.max = 1
+set rc_toolSelectionModule_LEARNER.min = 6
+set rc_toolSelectionModule_LEARNER.max = 16
+set fe_postToolCard.forEach = "people(LEARNER)"
+set fe_postToolCard.concurrency = PARALLEL
+set cc_postToolCard.timeout = "7d"
+set postToolCard.description = "Each lecturer posts a tool card for a tool they have tried: strengths, failures, cost, data permission, accessibility, and the source of the evidence (own use, colleague, vendor claim)."
+set postToolCard.activityType = EXERCISE
+set postToolCard.modality = ONLINE_ASYNC
+set postToolCard.duration = "30min"
+set postToolCard.goals = "[@G_criteria]"
+set rb_postToolCard_LEARNER.people = "member"
+set postedCard.dataType = "ToolCard"
+set postedCard.optional = false
+set eff_postToolCard_1.target = "member.toolCard"
+set eff_postToolCard_1.operator = SET
+set eff_postToolCard_1.value = "$output.postedCard"
+set eff_postToolCard_2.target = "course.board"
+set eff_postToolCard_2.operator = ADD
+set eff_postToolCard_2.value = "$output.postedCard"
+set workshop.modality = IN_PERSON
+set rb_workshop_TRAINER.people = "people(TRAINER)"
+set rb_workshop_LEARNER.people = "people(LEARNER)"
+set fe_writeRationale.forEach = "people(LEARNER)"
+set fe_writeRationale.concurrency = PARALLEL
+set cc_writeRationale.timeout = "7d"
+set writeRationale.description = "Each lecturer states their own choice for the feedback task (a tool, or no AI tool) and writes a short rationale against the matrix criteria, naming the shared evidence (cards, sample-draft trials, the other team's challenges) that changed or confirmed it."
+set writeRationale.activityType = EXERCISE
+set writeRationale.modality = ONLINE_ASYNC
+set writeRationale.duration = "30min"
+set writeRationale.goals = "[@G_justify]"
+set writeRationale.uses = "[course.board, course.cardNotes, collect([g.matrix, g.defence] for g in course.groups)]"
+set rb_writeRationale_LEARNER.people = "member"
+set writtenRationale.dataType = "Rationale"
+set writtenRationale.optional = false
+set eff_writeRationale_1.target = "member.rationale"
+set eff_writeRationale_1.operator = SET
+set eff_writeRationale_1.value = "$output.writtenRationale"
+set fe_assessRationale.forEach = "filter(l in people(LEARNER) where l.rationale != null)"
+set fe_assessRationale.concurrency = PARALLEL
+set assessRationale.description = "The academic developer scores the rationale (0..1): the choice is justified against the criteria for this task, 'no AI' was weighed as an option, and the shared evidence that influenced the choice is named. Which option was chosen is not scored."
+set assessRationale.activityType = ASSESSMENT
+set assessRationale.modality = ONLINE_ASYNC
+set assessRationale.duration = "10min"
+set assessRationale.uses = "member.rationale"
+set rb_assessRationale_TRAINER.people = "people(TRAINER)"
+set rb_assessRationale_LEARNER.people = "member"
+set justificationScore.dataType = "Real"
+set justificationScore.optional = false
+set eff_assessRationale_1.target = "member.mastery[@D09_justify]"
+set eff_assessRationale_1.operator = SET
+set eff_assessRationale_1.value = "max(member.mastery[@D09_justify], $output.justificationScore)"
+
+# Process selectionWorkshop
+set selectionWorkshop.title = "Workshop: comparing options for one feedback task"
+set rc_selectionWorkshop_TRAINER.min = 1
+set rc_selectionWorkshop_TRAINER.max = 1
+set rc_selectionWorkshop_LEARNER.min = 6
+set rc_selectionWorkshop_LEARNER.max = 16
+set introduceTaskAndMatrix.description = "The academic developer defines the task (formative feedback on draft student proposals), presents the selection matrix and the institutional rules on student data, licensing and accessibility, and states that 'no AI tool' is a valid outcome."
+set introduceTaskAndMatrix.activityType = LECTURE
+set introduceTaskAndMatrix.modality = IN_PERSON
+set introduceTaskAndMatrix.duration = "15min"
+set introduceTaskAndMatrix.goals = "[@G_criteria]"
+set rb_introduceTaskAndMatrix_TRAINER.people = "people(TRAINER)"
+set rb_introduceTaskAndMatrix_LEARNER.people = "people(LEARNER)"
+set fe_writeCardNow.forEach = "people(LEARNER)"
+set fe_writeCardNow.concurrency = PARALLEL
+set if_writeCardNow.if = "member.toolCard == null"
+set writeCardNow.activityType = EXERCISE
+set writeCardNow.modality = IN_PERSON
+set writeCardNow.duration = "10min"
+set rb_writeCardNow_TRAINER.people = "people(TRAINER)"
+set rb_writeCardNow_LEARNER.people = "member"
+set workshopCard.dataType = "ToolCard"
+set workshopCard.optional = false
+set eff_writeCardNow_1.target = "member.toolCard"
+set eff_writeCardNow_1.operator = SET
+set eff_writeCardNow_1.value = "$output.workshopCard"
+set eff_writeCardNow_2.target = "course.board"
+set eff_writeCardNow_2.operator = ADD
+set eff_writeCardNow_2.value = "$output.workshopCard"
+set galleryWalk.description = "Lecturers walk the tool cards, add questions and counter-evidence, and mark claims whose source is weak (e.g. vendor claims only)."
+set galleryWalk.activityType = STUDY
+set galleryWalk.modality = IN_PERSON
+set galleryWalk.duration = "20min"
+set galleryWalk.goals = "[@G_criteria]"
+set galleryWalk.uses = "filter(c in course.board where not (member in c.authors))"
+set rb_galleryWalk_LEARNER.people = "member"
+set notes.dataType = "Set<CardNote>"
+set notes.optional = false
+set eff_galleryWalk_1.target = "course.cardNotes"
+set eff_galleryWalk_1.operator = ADD
+set eff_galleryWalk_1.value = "$output.notes"
+set formTeams.description = "The academic developer forms two teams (more for a large cohort), each mixing the four disciplines (member.discipline), and gives each team its challenger (group.challenger): with two teams each challenges the other, with more they form a ring."
+set formTeams.activityType = GROUP_FORMATION
+set formTeams.modality = IN_PERSON
+set formTeams.duration = "5min"
+set rb_formTeams_TRAINER.people = "people(TRAINER)"
+set rb_formTeams_LEARNER.people = "people(LEARNER)"
+set teams.dataType = "Set<Group>"
+set teams.optional = false
+set teams.ensure = "all(t in $output.teams where size(collect(m.discipline for m in t.members)) == size(collect(l.discipline for l in people(LEARNER))) and t.challenger != null and t.challenger != t and count(u in $output.teams where u.challenger == t) == 1)"
+set eff_formTeams_1.target = "course.groups"
+set eff_formTeams_1.operator = SET
+set eff_formTeams_1.value = "$output.teams"
+set h_formTeams_onError.maxAttempts = 3
+set h_formTeams_onError.exhausted = FAIL
+set fe_compareOptions.forEach = "course.groups"
+set fe_compareOptions.concurrency = PARALLEL
+set compareOptions.description = "Each team fills in the selection matrix for the task: the tools from the cards plus 'no AI tool', scored on task fit, reliability, data protection, accessibility, cost and equity. They try the shortlisted tools on the anonymised sample drafts and choose."
+set compareOptions.activityType = EXERCISE
+set compareOptions.modality = IN_PERSON
+set compareOptions.duration = "45min"
+set compareOptions.timeout = "55min"
+set compareOptions.goals = "[@G_criteria, @G_justify]"
+set compareOptions.uses = "course.board"
+set rb_compareOptions_LEARNER.people = "group.members"
+set filledMatrix.dataType = "SelectionMatrix"
+set filledMatrix.optional = false
+set eff_compareOptions_1.target = "group.matrix"
+set eff_compareOptions_1.operator = SET
+set eff_compareOptions_1.value = "$output.filledMatrix"
+set eff_compareOptions_2.target = "group.teamChoice"
+set eff_compareOptions_2.operator = SET
+set eff_compareOptions_2.value = "$output.filledMatrix.matrixChoice"
+set fe_reviseMatrix.forEach = "course.groups"
+set fe_reviseMatrix.concurrency = SEQUENTIAL
+set rep_reviseMatrix.until = "group.defence.choiceKept"
+set rep_reviseMatrix.maxIterations = 2
+set if_reviseMatrix.if = "group.defence != null"
+set reviseMatrix.description = "The team revises its matrix and, if needed, its choice in the light of the challenges it could not answer, before defending again."
+set reviseMatrix.activityType = EXERCISE
+set reviseMatrix.modality = IN_PERSON
+set reviseMatrix.duration = "10min"
+set reviseMatrix.goals = "[@G_justify]"
+set reviseMatrix.uses = "[group.matrix, group.defence]"
+set rb_reviseMatrix_LEARNER.people = "group.members"
+set revisedMatrix.dataType = "SelectionMatrix"
+set revisedMatrix.optional = false
+set revisedMatrix.previous = "group.matrix"
+set eff_reviseMatrix_1.target = "group.matrix"
+set eff_reviseMatrix_1.operator = SET
+set eff_reviseMatrix_1.value = "$output.revisedMatrix"
+set eff_reviseMatrix_2.target = "group.teamChoice"
+set eff_reviseMatrix_2.operator = SET
+set eff_reviseMatrix_2.value = "$output.revisedMatrix.matrixChoice"
+set defendChoice.modality = IN_PERSON
+set defendChoice.duration = "20min"
+set defendChoice.goals = "[@G_justify]"
+set av_defendChoice_defendedMatrix.value = "group.matrix"
+set rb_defendChoice_TRAINER.people = "group.members"
+set rb_defendChoice_LEARNER.people = "group.challenger.members"
+set rb_defendChoice_OBSERVER.people = "people(TRAINER)"
+set eff_defendChoice_1.target = "group.defence"
+set eff_defendChoice_1.operator = SET
+set eff_defendChoice_1.value = "$output.record"
+set fe_checkTeamChoice.forEach = "course.groups"
+set fe_checkTeamChoice.concurrency = SEQUENTIAL
+set checkTeamChoice.description = "The academic developer goes through the team's matrix and defence: were all criteria applied with evidence, was 'no AI' weighed, were data protection and licensing checked against the guidance. Scores the comparison (0..1)."
+set checkTeamChoice.activityType = FEEDBACK
+set checkTeamChoice.modality = IN_PERSON
+set checkTeamChoice.duration = "10min"
+set checkTeamChoice.uses = "[group.matrix, group.defence]"
+set rb_checkTeamChoice_TRAINER.people = "people(TRAINER)"
+set rb_checkTeamChoice_LEARNER.people = "group.members"
+set comparisonScore.dataType = "Real"
+set comparisonScore.optional = false
+set eff_checkTeamChoice_1.target = "group.criteriaScore"
+set eff_checkTeamChoice_1.operator = SET
+set eff_checkTeamChoice_1.value = "$output.comparisonScore"
+set fe_shareTeamScore.forEach = "filter(l in people(LEARNER) where size(l.groups) > 0)"
+set fe_shareTeamScore.concurrency = PARALLEL
+set eff_shareTeamScore_1.target = "member.mastery[@D09_criteria]"
+set eff_shareTeamScore_1.operator = SET
+set eff_shareTeamScore_1.value = "max(member.mastery[@D09_criteria], avg(g.criteriaScore for g in member.groups))"
+
+# Process teamDefence
+set teamDefence.title = "Defend the choice to another team"
+set rc_teamDefence_TRAINER.min = 2
+set rc_teamDefence_TRAINER.max = 8
+set rc_teamDefence_LEARNER.min = 2
+set rc_teamDefence_LEARNER.max = 8
+set rc_teamDefence_OBSERVER.min = 0
+set rc_teamDefence_OBSERVER.max = 1
+set defendedMatrix.dataType = "SelectionMatrix"
+set defendedMatrix.optional = true
+set defendedMatrix.defaultValue = "null"
+set defendedMatrix.provided = false
+set record.dataType = "DefenceRecord"
+set record.optional = true
+set record.defaultValue = "null"
+set record.provided = false
+set presentChoice.description = "The defending team presents its matrix and choice, and the evidence behind each score (cards, sample-draft trials, guidance)."
+set presentChoice.activityType = LECTURE
+set presentChoice.modality = IN_PERSON
+set presentChoice.duration = "7min"
+set presentChoice.uses = "process.defendedMatrix"
+set rb_presentChoice_TRAINER.people = "people(TRAINER)"
+set rb_presentChoice_LEARNER.people = "people(LEARNER)"
+set rb_presentChoice_OBSERVER.people = "people(OBSERVER)"
+set challengeChoice.description = "The challengers question the choice criterion by criterion (e.g. is student data leaving the institution, is the licence valid for student work, can every student use it, would 'no AI' do as well), and the defending team answers or concedes. The record of the challenges is shared evidence for everyone's rationale."
+set challengeChoice.activityType = DISCUSSION
+set challengeChoice.modality = IN_PERSON
+set challengeChoice.duration = "13min"
+set challengeChoice.uses = "[process.defendedMatrix, course.board]"
+set rb_challengeChoice_TRAINER.people = "people(TRAINER)"
+set rb_challengeChoice_LEARNER.people = "people(LEARNER)"
+set rb_challengeChoice_OBSERVER.people = "people(OBSERVER)"
+set challengeRecord.dataType = "DefenceRecord"
+set challengeRecord.optional = false
+set challengeRecord.authors = "people(TRAINER)"
+set eff_challengeChoice_1.target = "process.record"
+set eff_challengeChoice_1.operator = SET
+set eff_challengeChoice_1.value = "$output.challengeRecord"
+
+# ===== 3. References =====
+
+# Competences, goals, strategies
+set D09_criteria.parentCompetence = D09
+set D09_justify.parentCompetence = D09
+set G_criteria.competence = D09_criteria
+set G_justify.competence = D09_justify
+
+# Resources
+set candidateFeedbackTools.goals = G_criteria
+set toolCardTemplate.goals = G_criteria
+set toolCardBoard.goals = G_criteria
+set toolCardBoard.goals = G_justify
+set selectionMatrix.goals = G_criteria
+set selectionMatrix.goals = G_justify
+set sampleDrafts.goals = G_criteria
+set institutionalGuidance.goals = G_criteria
+set institutionalGuidance.goals = G_justify
+
+# Process toolSelectionModule
+set rc_toolSelectionModule_TRAINER.role = TRAINER
+set rc_toolSelectionModule_LEARNER.role = LEARNER
+set toolSelectionModule.goals = G_criteria
+set toolSelectionModule.goals = G_justify
+set toolSelectionModule.strategies = collaborativeDesign
+set toolSelectionModule.strategies = aiResourceSharing
+set postToolCard.resources = toolCardTemplate
+set postToolCard.resources = toolCardBoard
+set rb_postToolCard_LEARNER.role = LEARNER
+set workshop.calls = selectionWorkshop
+set rb_workshop_TRAINER.role = TRAINER
+set rb_workshop_LEARNER.role = LEARNER
+set writeRationale.resources = selectionMatrix
+set writeRationale.resources = toolCardBoard
+set writeRationale.resources = institutionalGuidance
+set rb_writeRationale_LEARNER.role = LEARNER
+set assessRationale.resources = selectionMatrix
+set assessRationale.resources = institutionalGuidance
+set rb_assessRationale_TRAINER.role = TRAINER
+set rb_assessRationale_LEARNER.role = LEARNER
+
+# Process selectionWorkshop
+set rc_selectionWorkshop_TRAINER.role = TRAINER
+set rc_selectionWorkshop_LEARNER.role = LEARNER
+set selectionWorkshop.goals = G_criteria
+set selectionWorkshop.goals = G_justify
+set selectionWorkshop.strategies = collaborativeDesign
+set selectionWorkshop.strategies = aiResourceSharing
+set introduceTaskAndMatrix.resources = selectionMatrix
+set introduceTaskAndMatrix.resources = institutionalGuidance
+set rb_introduceTaskAndMatrix_TRAINER.role = TRAINER
+set rb_introduceTaskAndMatrix_LEARNER.role = LEARNER
+set writeCardNow.resources = toolCardTemplate
+set writeCardNow.resources = toolCardBoard
+set rb_writeCardNow_TRAINER.role = TRAINER
+set rb_writeCardNow_LEARNER.role = LEARNER
+set galleryWalk.resources = toolCardBoard
+set rb_galleryWalk_LEARNER.role = LEARNER
+set rb_formTeams_TRAINER.role = TRAINER
+set rb_formTeams_LEARNER.role = LEARNER
+set h_formTeams_onError.jumpTo = formTeams
+set compareOptions.resources = candidateFeedbackTools
+set compareOptions.resources = selectionMatrix
+set compareOptions.resources = sampleDrafts
+set compareOptions.resources = toolCardBoard
+set compareOptions.resources = institutionalGuidance
+set rb_compareOptions_LEARNER.role = LEARNER
+set reviseMatrix.resources = selectionMatrix
+set reviseMatrix.resources = institutionalGuidance
+set rb_reviseMatrix_LEARNER.role = LEARNER
+set defendChoice.calls = teamDefence
+set av_defendChoice_defendedMatrix.attribute = defendedMatrix
+set rb_defendChoice_TRAINER.role = TRAINER
+set rb_defendChoice_LEARNER.role = LEARNER
+set rb_defendChoice_OBSERVER.role = OBSERVER
+set checkTeamChoice.resources = selectionMatrix
+set checkTeamChoice.resources = institutionalGuidance
+set rb_checkTeamChoice_TRAINER.role = TRAINER
+set rb_checkTeamChoice_LEARNER.role = LEARNER
+
+# Process teamDefence
+set rc_teamDefence_TRAINER.role = TRAINER
+set rc_teamDefence_LEARNER.role = LEARNER
+set rc_teamDefence_OBSERVER.role = OBSERVER
+set teamDefence.goals = G_justify
+set teamDefence.strategies = collaborativeDesign
+set presentChoice.resources = selectionMatrix
+set rb_presentChoice_TRAINER.role = TRAINER
+set rb_presentChoice_LEARNER.role = LEARNER
+set rb_presentChoice_OBSERVER.role = OBSERVER
+set challengeChoice.resources = selectionMatrix
+set challengeChoice.resources = toolCardBoard
+set challengeChoice.resources = institutionalGuidance
+set rb_challengeChoice_TRAINER.role = TRAINER
+set rb_challengeChoice_LEARNER.role = LEARNER
+set rb_challengeChoice_OBSERVER.role = OBSERVER
