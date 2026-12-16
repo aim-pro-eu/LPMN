@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trainer console</title>
+<link rel="stylesheet" href="style.css">
+<header>
+  <h1>Trainer console</h1>
+  <label>Course <select id="course"></select></label>
+  <span id="status"></span>
+  <span class="space"></span>
+  <span id="clock"></span>
+  <button id="skip" hidden>Skip to the next deadline</button>
+  <button id="enrol" hidden>Add a person</button>
+  <button id="new">Start a course</button>
+</header>
+<p id="offline" role="alert" hidden></p>
+<main>
+  <section id="list" aria-label="Open work"></section>
+  <section id="detail" aria-label="Selected work"></section>
+</main>
+<section id="log" aria-label="Messages" aria-live="polite"></section>
+<dialog id="dialog"></dialog>
+<script src="app.js"></script>
+</html>

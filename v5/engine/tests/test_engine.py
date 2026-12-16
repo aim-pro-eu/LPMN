@@ -301,7 +301,7 @@ class Activities(unittest.TestCase):
         self.assertEqual(eng.status, "COMPLETED")
 
     def test_done_by_all(self):
-        eng = engine("- { activity: a, type: STUDY, performers: [LEARNER] }", 2, done="all")
+        eng = engine("- { activity: a, type: STUDY, performers: [LEARNER] }", 2, completion={"activities": {"a": {"completeBy": "ALL"}}})
         i = eng.tasks("L1")[0]
         eng.done(i.id, "L1")
         self.assertEqual(eng.status, "RUNNING")
@@ -610,10 +610,10 @@ class Scenarios(unittest.TestCase):
     def test_examples(self):
         import simulate
         for path in sorted(simulate.EXAMPLES.glob("SCN0*-lpmn.yaml")):
-            model = load_model(path.read_text())
+            text = path.read_text()
             for seed in range(5):
                 with self.subTest(path.name, seed=seed):
-                    eng, status, blocked = simulate.play(path.name[:5], model, seed)
+                    eng, status, blocked = simulate.play(path.name[:5], text, seed)
                     self.assertEqual(status, "COMPLETED", blocked or eng.root.error)
 
 

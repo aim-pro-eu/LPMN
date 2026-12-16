@@ -5,7 +5,8 @@
     python3 v5/engine/simulate.py SCN04 --seed 3 --log    # one course, with its log
 
 People hand in random but well-typed work, sometimes late and sometimes not at all, so timeouts,
-remediations and retries all occur. After every course the journal is replayed and compared.
+remediations and retries all occur. Every course is played through the gateway
+(lpmn_gateway.py), and afterwards the engine and the gateway are replayed and compared.
 """
 import argparse
 import collections
@@ -13,12 +14,16 @@ import json
 import pathlib
 import random
 import sys
+from datetime import timedelta
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from lpmn_engine import Engine, Refused, load_model                         # noqa: E402
+from lpmn_engine import CourseApi, load_model                         # noqa: E402
 from lpmn_engine import model as M                                          # noqa: E402
+from lpmn_engine.state import timestamp                                     # noqa: E402
+from lpmn_gateway import Gateway, MemoryStore                               # noqa: E402
 
 EXAMPLES = pathlib.Path(__file__).resolve().parents[1] / "examples"
+START = "2027-01-11T09:00:00Z"
 L = lambda n: [f"L{i + 1}" for i in range(n)]
 
 
@@ -47,21 +52,22 @@ def cast(scenario, rng):
             {"T": {"isMentor": False}, **{p: {"isMentor": i % 2 == 0} for i, p in enumerate(L(n))}})
 
 
-def form_groups(eng, scenario, rng):
+def form_groups(eng, scenario, rng, attempt):
+    wrong = attempt < 3 and rng.random() < 0.15                              # a mistake the `ensure` catches
     learners = [h.id for h in eng.root.people["LEARNER"]]
     if scenario == "SCN02":                                                  # one team leader each
         leaders = [p for p in learners if eng.humans[p].attributes["teamLeader"]]
         teams = [[p] for p in leaders]
         for i, p in enumerate(p for p in learners if p not in leaders):
             teams[i % len(teams)].append(p)
-        if rng.random() < 0.15:                                              # a mistake the `ensure` catches
+        if wrong:
             teams[0] = teams[0][1:] or [learners[-1]]
         return [{"members": t} for t in teams]
     if scenario == "SCN04":                                                  # every discipline in each team
         k = len(learners) // 4
         teams = [learners[i * 4:i * 4 + 4] for i in range(k)]
         out = [{"label": f"team {i}", "members": t, "challenger": f"team {(i + 1) % k}"} for i, t in enumerate(teams)]
-        if rng.random() < 0.15:
+        if wrong:
             out[0].pop("challenger")
         return out
     size = 3 if scenario == "SCN05" else 2
@@ -100,53 +106,156 @@ def invent(eng, t: M.Type, instance, rng, given=()):
     return out
 
 
-def play(scenario, model, seed, check_replay=True):
-    rng = random.Random(seed)
-    eng = Engine(model)
+def deployment(model, rng):
+    """A random half of the activities is done in an LMS, the rest at the trainer's console."""
+    names = sorted({a.name for p in model.processes.values() for a in M.activities(p.sequence) if not a.calls})
+    routes = [{"activity": n, "to": "lms", "holdEarly": "1h"} for n in names if rng.random() < 0.5]
+    return json.dumps({"course": next(iter(model.processes)), "routes": routes + [{"to": "console"}], "adapters": {
+        "lms": {"grace": "2min"}, "console": {"manages": True}, "records": {"observes": ["facts", "trace"]}}})
+
+
+def play(scenario, text, seed, check_replay=True):
+    """Play one course through the gateway. The console works with ids. The LMS works with its own
+    references, links work late or not before it is done, delivers some commands late and many twice.
+    Returns engine, status, impossible work."""
+    rng, name = random.Random(seed), f"{scenario}-{seed}"
+    model = load_model(text)
+    files = text, deployment(model, rng)
+    g = Gateway(*files)
     people, data = cast(scenario, rng)
-    root = next(iter(model.processes))
-    eng.start(root, people, members=data)
-    never, blocked = set(), collections.Counter()
+    number, clock = iter(range(1, 10**9)), [timestamp(START)]
+
+    def send(adapter, type_, **rest):
+        command = {"id": f"cmd-{next(number)}", "type": type_, **rest}
+        receipt = g.submit(adapter, command, clock[0].isoformat())
+        if rng.random() < 0.3:                                               # delivered twice
+            assert g.submit(adapter, command, clock[0].isoformat()) == receipt
+        return command["id"], receipt
+
+    def expect(sent, *statuses):
+        assert sent[1]["status"] in statuses, sent
+        return sent
+
+    def ref(item): return f"{item['activity']}/{item['member'] or item['group'] or item['id']}"   # reused by retries
+
+    expect(send("console", "course.start", course=name, data={"people": people, "members": data}), "ACCEPTED")
+    for p in {p for ps in people.values() for p in ps}:
+        expect(send("lms", "person.link", data={"person": p, "ref": "user-" + p}), "ACCEPTED")
+    api = g._courses[name].api
+    eng = api.engine
+    never, blocked, sent, used = set(), collections.Counter(), {}, {}
     while eng.status == "RUNNING":
-        open_ = [i for i in eng.open_instances("PEOPLE") if i.id not in never]
-        for i in eng.open_instances():
-            assert i.waiting_for in ("PEOPLE", "PROCESS"), i.waiting_for     # no scenario uses anything else
-        if not open_ or (eng.next_timer() and rng.random() < 0.03):
-            due = eng.next_timer()
-            if due is None:
+        clock[0] += timedelta(seconds=rng.choice([0, 0, 1]))
+        g.tick(clock[0].isoformat())
+        open_ = [(a, i) for a in ("lms", "console") for i in g.work(a)["items"]]
+        assert all(i["kind"] == "PERFORM" for _, i in open_)                 # no scenario uses anything else
+        open_ = [(a, i) for a, i in open_ if i["id"] not in never]
+        due = api.next_wakeup and timestamp(api.next_wakeup)
+        if not open_ or (due and rng.random() < 0.03):
+            if g.next_wakeup is None:
                 return eng, "STUCK", blocked
-            eng.advance(due.isoformat())
+            clock[0] = max(clock[0], timestamp(g.next_wakeup))
+            g.tick(clock[0].isoformat())
             continue
-        i = rng.choice(open_)
-        node, by = eng.instances[i.id].node, rng.choice(list(i.people)).id
-        bounded = node.timeout or (eng.instances[i.id].parent and has_deadline(eng.instances[i.id]))
-        if bounded and rng.random() < 0.15:                                  # late: only a timeout ends it
-            never.add(i.id)
-        for o in node.outputs:
-            if i.id in never and rng.random() < 0.6:
+        adapter, item = rng.choice(open_)
+        instance, outputs, late = eng.instance(item["id"]), {}, False
+        if item["dueAt"] and rng.random() < 0.15:                            # only a timeout ends it
+            never.add(item["id"])
+        for o in eng.instances[item["id"]].node.outputs:
+            if item["id"] in never and rng.random() < 0.6:
                 continue
-            value = (form_groups(eng, scenario, rng) if o.type.base == "Group"
-                     else invent(eng, o.type, i, rng, o.given))
+            value = (form_groups(eng, scenario, rng, item["attempt"]) if o.type.base == "Group"
+                     else invent(eng, o.type, instance, rng, o.given))
             if value is None and not o.type.optional:
-                blocked[f"{node.name}.{o.name}: no {o.type} can be made"] += 1
-                never.add(i.id)
+                blocked[f"{item['activity']}.{o.name}: no {o.type} can be made"] += 1
+                never.add(item["id"])
                 continue
-            eng.hand_in(i.id, o.name, value, by)
-        if i.id not in never:
-            eng.done(i.id, by)
+            outputs[o.name] = value
+        by = rng.choice(item["completeBy"])
+        others = [p for ps in item["performers"].values() for p in ps if p not in item["completeBy"]]
+        if others:                                                           # not the learner's own score
+            _, refused = send(adapter, "work.complete", course=name, work={"id": item["id"]},
+                              actor={"id": rng.choice(others)}, data={"outputs": outputs})
+            assert refused.get("code") == "NOT_ALLOWED" or refused["status"] == "HELD", refused
+        type_ = "work.contribute" if item["id"] in never else "work.complete"
+        if type_ == "work.contribute" and not outputs:
+            continue
+        if adapter == "console":
+            _, receipt = expect(send(adapter, type_, course=name, work={"id": item["id"]}, actor={"id": by},
+                                     data={"outputs": outputs}), "ACCEPTED", "HELD")
+            if receipt["status"] == "HELD":                                  # the course waits for a late system
+                never.add(item["id"])
+            continue
+        my, first = ref(item), rng.random() < 0.5
+        owner = used.get(my)
+        if owner and owner != item["id"] and any(i["id"] == owner for i in g.work("lms")["items"]):
+            my = f"{my}/{item['id']}"                                        # two rounds of one activity are open
+        link = dict(course=name, work={"id": item["id"]}, data={"ref": my})
+        if first:
+            expect(send("lms", "work.link", **link), "ACCEPTED")
+        if due and due == timestamp(item["dueAt"] or START) and rng.random() < 0.05:   # on time, but arrives late
+            occurred, clock[0] = max(clock[0], due - timedelta(seconds=1)), max(clock[0], due + timedelta(seconds=90))
+        else:
+            occurred = clock[0]
+        id, receipt = send("lms", type_, work={"ref": my}, actor={"ref": "user-" + by}, occurredAt=occurred.isoformat(),
+                           data={"outputs": outputs})
+        late = occurred < clock[0]
+        if not first:
+            assert receipt["status"] == "HELD", receipt                      # known only once it is linked
+            expect(send("lms", "work.link", **link), "ACCEPTED")
+            receipt = g._entries["lms", id].receipt
+        if receipt["status"] == "HELD":
+            never.add(item["id"])
+            seen["held while a course waited"] += 1
+        used[my] = item["id"]
+        if receipt["status"] == "HELD":
+            continue
+        assert receipt["status"] == "ACCEPTED" or late and receipt["code"] == "STALE", (late, receipt)
+        seen["reached through a link"] += 1
+        seen["counted thanks to grace"] += late and receipt["status"] == "ACCEPTED"
+        if check_replay and rng.random() < 0.01:                             # the gateway restarts
+            g = Gateway(*files, MemoryStore(g._store.entries))
+            api = g._courses[name].api
+            eng = api.engine
+            seen["restarts"] += 1
     if check_replay:
-        again = Engine.replay(model, json.loads(json.dumps(eng.journal)))
-        assert [str(e) for e in again.history] == [str(e) for e in eng.history], "the replay differs"
-    assert not eng.open_instances() and not eng.open_choices(), "work left open"
+        check(api, model)
+        check_gateway(g, files)
     return eng, eng.status, blocked
 
 
-def has_deadline(frame):
-    while frame:
-        if isinstance(frame.node, M.ForEach) and frame.node.timeout:
-            return True
-        frame = frame.parent
-    return False
+seen = collections.Counter()
+
+
+def check_gateway(g, files):
+    g.tick("2099-01-01T00:00:00Z")
+    again = Gateway(*files, MemoryStore(json.loads(json.dumps(g._store.entries))))
+    for a in g.deployment.adapters:
+        feed = g.events(a, 0)
+        assert again.events(a, 0) == feed, "the gateway's replay differs"
+        assert [e["seq"] for e in feed] == list(range(1, len(feed) + 1)), "a gap in an adapter's feed"
+        opened = [e["data"]["work"]["id"] for e in feed if e["type"] == "work.opened"]
+        assert sorted(opened) == sorted(e["data"]["work"] for e in feed if e["type"] == "work.closed"), a
+        settled = [e["data"]["receipt"]["command"] for e in feed if e["type"] == "command.settled"]
+        assert len(settled) == len(set(settled)), "settled twice"
+    assert all(e.receipt["status"] != "HELD" for e in g._entries.values()), "held for ever"
+
+
+def check(api, model):
+    """What must hold after any course."""
+    feed = api.events()
+    assert [e["seq"] for e in feed] == list(range(1, len(feed) + 1)), "a gap in the feed"
+    opened = [e["data"]["work"]["id"] for e in feed if e["type"] == "work.opened"]
+    closed = [e["data"]["work"] for e in feed if e["type"] == "work.closed"]
+    assert len(opened) == len(set(opened)) and sorted(opened) == sorted(closed), "work not closed exactly once"
+    assert feed[-1]["type"] == "course.ended" and not api.work()["items"], "work left open"
+    again = CourseApi.replay(model, api.course_id, json.loads(json.dumps(api.journal)))
+    assert again.events() == feed, "the replay differs"
+    before = api.seq
+    for entry in api.journal:                                                # everything is delivered again
+        if "command" in entry:
+            api.submit(entry["command"], entry["at"])
+    assert api.seq == before, "a repeated command had an effect"
 
 
 def main():
@@ -161,28 +270,30 @@ def main():
         scenario = path.name[:5]
         if args.scenario and args.scenario != scenario:
             continue
-        model = load_model(path.read_text())
+        text = path.read_text()
+        model = load_model(text)
         seeds = [args.seed] if args.seed is not None else range(args.runs)
-        ends, seen, errors, blocked, events = (collections.Counter() for _ in range(5))
+        ends, reached, errors, blocked, events = (collections.Counter() for _ in range(5))
         nodes = {a.name for p in model.processes.values() for a in M.activities(p.sequence)}
         for seed in seeds:
-            eng, status, missing = play(scenario, model, seed)
+            eng, status, missing = play(scenario, text, seed)
             ends[status] += 1
             blocked += missing
             events.update(e.action for e in eng.history)
-            seen.update({f.instance.activity for f in eng.instances.values()})
+            reached.update({f.instance.activity for f in eng.instances.values()})
             errors.update(e.details["detail"] for e in eng.history if e.action == "EXPRESSION_ERROR")
             if eng.root.error:
                 errors[f"{eng.root.error}"] += 1
             if args.log:
                 print(*eng.history, sep="\n")
         bad += sum(n for s, n in ends.items() if s != "COMPLETED")
-        print(f"{scenario}: {dict(ends)}  activities reached {len(seen.keys() & nodes)}/{len(nodes)}  "
+        print(f"{scenario}: {dict(ends)}  activities reached {len(reached.keys() & nodes)}/{len(nodes)}  "
               f"timed out {events['ACTIVITY_TIMED_OUT']}, remediations {events['REMEDIATION_STARTED']}, "
               f"jumps {events['JUMP']}, exhausted {events['HANDLER_EXHAUSTED']}")
-        for what, table in (("never reached", nodes - seen.keys()), ("errors", errors), ("impossible", blocked)):
+        for what, table in (("never reached", nodes - reached.keys()), ("errors", errors), ("impossible", blocked)):
             if table:
                 print(f"    {what}: {dict(table) if isinstance(table, dict) else sorted(table)}")
+    print("gateway:", ", ".join(f"{n} {what}" for what, n in seen.items()))
     return 1 if bad else 0
 
 

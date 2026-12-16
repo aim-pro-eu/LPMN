@@ -1,13 +1,13 @@
 # LPMN engine prototype
 
-Executes LPMN draft-5 models with the semantics of [lpmn-runtime.md](../lpmn-runtime.md) §3. It is a pure Python library with no clock, threads, network or database, so it can later sit beside alm's `LearningService`. It is not connected to alm.
+Executes LPMN draft-5 models with the semantics of [lpmn-runtime.md](../lpmn-runtime.md) §3. It is a pure Python library with no clock, threads, network or database, so it can later sit beside alm's `LearningService`. The engine side of the [LPMN Engine API](../lpmn-api.md) is implemented on top of it. The [gateway](lpmn_gateway.py) sits between it and the adapters. The only adapter so far is a trainer console. It is not connected to alm.
 
 It needs Python 3.9+ and PyYAML.
 
 ```bash
 python3 v5/engine/simulate.py                       # the six scenarios, 50 random courses each
 python3 v5/engine/simulate.py SCN04 --seed 3 --log  # one course, with its log
-python3 -m unittest discover -s v5/engine/tests     # one test per runtime rule
+python3 -m unittest discover -s v5/engine/tests     # the runtime rules, the API, the gateway and the server
 ```
 
 ## How it works
@@ -18,29 +18,71 @@ python3 -m unittest discover -s v5/engine/tests     # one test per runtime rule
 | [model.py](lpmn_engine/model.py) | YAML loader; expands the shorthands; checks names, scopes and jumps |
 | [state.py](lpmn_engine/state.py) | runtime records; checks the type of every value that enters |
 | [engine.py](lpmn_engine/engine.py) | blocks, runs, activities, timeouts, handlers, jumps, effects |
-| [simulate.py](simulate.py) | plays the example scenarios with synthetic people |
+| [api.py](lpmn_engine/api.py) | the API: JSON commands, receipts, work items, event feed |
+| [lpmn_gateway.py](lpmn_gateway.py) | the gateway: references, early and late commands, routes, permissions, clock, storage |
+| [lpmn_server.py](lpmn_server.py) | the gateway over HTTP, for adapters |
+| [console/](console/app.js) | the trainer console, a web page without dependencies |
+| [simulate.py](simulate.py) | plays the example scenarios through the gateway, with synthetic people and a simulated LMS |
 
-The host sends commands and reads what is pending:
+A host uses it through the API. Everything that goes in or out is JSON:
 
 ```python
-eng = Engine(load_model(text))
-eng.start("main", {"TRAINER": ["T"], "LEARNER": ["L1", "L2"]}, members={...})
-task = eng.tasks("L1")[0]
-eng.hand_in(task.id, "prompt", {"task": "SOCIAL_POST", "fictionalDataOnly": True}, by="L1")
-eng.done(task.id, by="L1")
-eng.advance("7d")                       # timers fire in order
+api = CourseApi(load_model(text), "c-2027-01", completion={"default": "TRAINER"})
+api.submit({"id": "1", "type": "course.start", "data": {"process": "main", "people": {"TRAINER": ["T"], "LEARNER": ["L1"]}}},
+           at="2027-01-11T09:00:00Z")                 # → receipt
+item = api.work(performer="L1")["items"][0]
+api.submit({"id": "2", "type": "work.complete", "work": {"id": item["id"]}, "actor": {"id": "L1"},
+            "data": {"outputs": {"prompt": {"task": "SOCIAL_POST", "fictionalDataOnly": True}}}},
+           at="2027-01-11T10:00:00Z")
+api.tick("2027-01-18T09:00:00Z")                      # time has passed; due timers fire in order
+api.events(after=0)                                   # the numbered feed
 ```
 
-- **Commands:** `start`, `add_person`, `hand_in`, `done`, `choose`, `advance`, `service_succeeded`, `service_failed`, `provide_fragment`, `generation_failed`. A command is refused (`Refused`) or applied completely.
-- **Persistence:** the same commands always give the same execution, so `eng.journal` (JSON) is the saved state and `Engine.replay` restores it.
+- **Commands** are accepted completely or refused with a code. Sending one again returns the same receipt and does nothing.
+- **Who may complete work** is the `completion` policy ([API §7](../lpmn-api.md#7-deployment-file)). By default it is the activity's `TRAINER`, if it has one, otherwise any performer.
+- **Persistence:** the same commands always give the same execution, so `api.journal` (JSON) is the saved state, and `CourseApi.replay` restores the course, its receipts and its feed. Storing the journal is up to the host. If a call raises an exception instead of returning a receipt, that is a bug: discard the object and replay.
+- **In Python**, `Engine` can also be used directly (`start`, `contribute`, `complete`, `choose`, `advance`, ...), which is what the API and the runtime tests do.
 - **Jumps:** running work is a tree of scopes, and a jump cancels one subtree. This has the effect of the epochs of runtime §4.10.
+
+### The gateway
+
+Adapters do not call the engine but the gateway, which serves one model with its [deployment file](../lpmn-api.md#7-deployment-file) and any number of courses:
+
+```python
+from lpmn_gateway import FileStore, Gateway
+
+g = Gateway(model_text, deployment_text, FileStore("courses.jsonl"))
+g.submit("trainer-console", {"id": "1", "type": "course.start", "course": "c1",
+                             "data": {"people": {"TRAINER": ["T"], "LEARNER": ["L1", "L2"]}}}, at="2027-01-11T09:00:00Z")
+g.events("campus-lms")                                # what is new for this adapter
+g.work("campus-lms")                                  # its open work
+g.tick(g.next_wakeup)                                 # the host calls this when that time comes
+```
+
+- **The host** passes the time, and the name of the adapter after authenticating it.
+- **The store** is one file with every call that had an effect, written before the call returns. Opening the gateway again on it restores everything. It contains learners' work, so only its owner can read it.
+- **If a call raises an unexpected exception**, for example because the disk is full, the gateway stops answering. Open it again on its store; the adapter sends the command again.
+- **The store belongs to one model and deployment file.** Changing either while courses run is not supported, and an engine whose behaviour has changed may replay an old store differently.
+
+### The trainer console
+
+```bash
+python3 v5/engine/lpmn_server.py v5/examples/SCN01-lpmn.yaml v5/examples/deployments/SCN01-console.yaml --store scn01.jsonl --demo
+```
+
+It prints the address to open. The page starts courses, adds people, and shows the open work with a form for each. `--demo` adds a button that moves the clock to the next deadline.
+
+- **It is for one trainer, at one computer.** The trainer records the work of everyone, and chooses for whom (*Recorded for*). Whoever has the address can do the same, so learners should not get it.
+- **Names** typed in the console stay in that browser. The store has only ids, so use ids that do not identify anyone.
+- **Tokens** are in `<store>.tokens.json`. Keep both files out of git.
+- **It stops when the gateway does**, for example when the disk is full. Start it again with the same command.
 
 ## Not covered
 
 - Static type checking: a comparison of the wrong types is found only when it is evaluated. In a condition it counts as `false` and is logged as `EXPRESSION_ERROR`, so look for those.
 - The full validation of metamodel §12: use [check_v5.py](../tools/check_v5.py) too.
 - Soundness of generated fragments; constraint `strategies`.
-- An agent's `reads` and `writes`, and state changes an agent makes outside effects.
+- Enforcing an agent's `writes`. `reads` is applied: an agent's work item shows only the state its profile may read.
 - Reading or writing the whole `member.mastery` map.
 - Pausing a course, and changing the model of a running one.
 
@@ -52,7 +94,7 @@ The specification leaves these open or contradicts itself. Each needs a decision
 | --- | --- | --- |
 | 1 | Is `not null` true? Expressions §6 covers `null` only as a whole condition | `null` counts as false inside `and`, `or` and `not`, so `not null` is true |
 | 2 | `any`, `all`, `count`, `filter`, `collect` and `avg` over `null`; `size(null)` | `null` is the empty set for binders; `size(null)` is `null` |
-| 3 | Does one performer or every performer say "done"? | one; `Engine(model, done="all")` asks everyone |
+| 3 | Does one performer or every performer say "done"? | *Decided: this is engine policy, not part of LPMN.* See `completion` above |
 | 4 | Nobody is bound to an activity with performers. For a choice, an empty `by` fails | an error, `NO_PERFORMERS`, handled by `onError` |
 | 5 | `forEach` gives no one and `atLeast` is above zero: the block can never complete | the process fails |
 | 6 | `orderBy` gives `null`. Ties: by element *name* (notation §7.4) or *id* (runtime §3.3)? | `null` last; by id, with `L2` before `L10` |
@@ -60,7 +102,7 @@ The specification leaves these open or contradicts itself. Each needs a decision
 | 8 | Runtime §3.9 logs expression errors, but `ELogAction` has no action for it | logs `EXPRESSION_ERROR` |
 | 9 | `Evidence` needs `kind` and `producedBy`. Nothing in a model gives the kind, and an update step that writes mastery has no producer (SCN01, SCN02, SCN04, SCN06) | keeps neither |
 | 10 | Who has "completed" an activity in `completed(@a)`, and in which process? | its performers and its `member`, anywhere in the course |
-| 11 | Names are unique in the model, yet every fragment must return outputs with the same names | a fragment has its own names |
+| 11 | *(Not a gap: metamodel §10 says a fragment is a model of its own)* | a fragment has its own names |
 | 12 | How does a new group name another one formed with it, as `challenger` in SCN04? | by `label` |
 | 13 | An effect of an update step cannot be evaluated; an update step has no `onError` | the process fails |
 

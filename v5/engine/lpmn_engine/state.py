@@ -11,7 +11,14 @@ from .model import Field, Model, Type
 
 
 class Refused(Exception):
-    """A command the engine does not accept. The state has not changed."""
+    """A command the engine does not accept. The state has not changed.
+
+    `code` is one of v5/lpmn-api.md §4; `details` has the facts behind it, as JSON values.
+    """
+
+    def __init__(self, message: str, code: str = "INVALID_VALUE", **details):
+        super().__init__(message)
+        self.code, self.details = code, details
 
 
 @dataclass(eq=False)

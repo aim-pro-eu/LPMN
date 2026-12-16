@@ -12,6 +12,7 @@ Draft 5 makes draft 4.5 simpler to read and write, with one way to say each thin
 | [lpmn-notation.md](lpmn-notation.md) | the YAML notation, the shorthands and what they stand for, a modeling guide and a quick reference | write models |
 | [lpmn-expressions.md](lpmn-expressions.md) | the expression language: grammar, types, roots and variables, functions and binders, null rules, state paths and effect lines | write conditions, bindings and effects, or build a parser or type checker |
 | [lpmn-runtime.md](lpmn-runtime.md) | the runtime model, the execution semantics of every construct, the mapping to Coloured Petri Nets | build engines, simulators or verifiers |
+| [lpmn-api.md](lpmn-api.md) | *(proposal)* a system-neutral API between an engine and external systems | want to connect an engine to an LMS, an agent or alm |
 | [simplification-plan.md](simplification-plan.md) | the analysis of draft 4 and the decisions behind draft 5 | want to know why |
 | [examples/](examples/) | the six Rennes scenarios (SCN01–SCN06) in the v5 notation | want complete models |
 | [jjodel/](jjodel/) | the metamodel as a Jjodel JjScript and the structural rules as JjEL validation rules | want to edit or validate models in Jjodel |

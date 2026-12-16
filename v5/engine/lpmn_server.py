@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""The gateway over HTTP, for adapters (v5/lpmn-api.md §8), and the trainer console.
+
+    python3 v5/engine/lpmn_server.py MODEL DEPLOYMENT --store courses.jsonl
+
+Each adapter has a token and sends it as `Authorization: Bearer ...`. The tokens are in a file that
+is created on first use. The console is a page that works as the adapter named with `--console`.
+
+A prototype: it listens on this computer only, without TLS. To reach it from elsewhere, put a web
+server with TLS in front of it.
+"""
+import argparse
+import hmac
+import json
+import os
+import pathlib
+import secrets
+import sys
+import threading
+import traceback
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlsplit
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from lpmn_engine import Refused                                             # noqa: E402
+from lpmn_engine.api import encode                                          # noqa: E402
+from lpmn_engine.state import timestamp                                     # noqa: E402
+from lpmn_gateway import FileStore, Gateway                                 # noqa: E402
+
+PAGES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
+MAX_BODY = 1 << 20
+
+
+class Clock:
+    """The time of this computer. In a demo it can be moved ahead, and stays ahead after a restart."""
+
+    def __init__(self, gateway: Gateway, demo: bool):
+        self.gateway, self.demo, self.ahead = gateway, demo, timedelta(0)
+        if demo and gateway.now:
+            self.ahead = max(gateway.now - datetime.now(timezone.utc), timedelta(0))
+
+    def now(self) -> str: return encode(datetime.now(timezone.utc) + self.ahead)
+
+    def skip(self):
+        """Go to the next moment at which something happens by itself."""
+        if self.gateway.next_wakeup:
+            self.ahead += max(timestamp(self.gateway.next_wakeup) - timestamp(self.now()), timedelta(0))
+            self.gateway.tick(self.now())
+
+
+class Problem(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, gateway: Gateway, tokens: dict, port: int = 0, demo: bool = False):
+        super().__init__(("127.0.0.1", port), Handler)
+        self.gateway, self.tokens, self.clock = gateway, tokens, Clock(gateway, demo)
+        self._stop = threading.Event()
+
+    def serve(self):
+        threading.Thread(target=self._tick, daemon=True).start()
+        try:
+            self.serve_forever(poll_interval=0.2)
+        finally:
+            self._stop.set()
+            self.server_close()
+
+    def _tick(self):
+        while not self._stop.wait(0.5):
+            try:
+                self.gateway.tick(self.clock.now())
+            except Exception:
+                traceback.print_exc()
+                return self.shutdown()                                       # whoever runs it starts it again
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: Server
+    protocol_version = "HTTP/1.1"
+    timeout = 30
+
+    def do_GET(self): self._answer(self._get)
+
+    def do_POST(self): self._answer(self._post)
+
+    def log_message(self, *args): pass                                       # requests may name people
+
+    def _answer(self, handle):
+        try:
+            url = urlsplit(self.path)
+            status, kind, body = handle(url.path, {k: v[-1] for k, v in parse_qs(url.query).items()})
+        except Problem as e:
+            status, kind, body = e.status, "application/json", {"error": str(e)}
+        except Refused as e:
+            status, kind, body = 403 if e.code == "NOT_ALLOWED" else 404, "application/json", {"error": str(e), "code": e.code}
+        except (ValueError, TypeError) as e:
+            status, kind, body = 400, "application/json", {"error": str(e)}
+            if self.server.gateway.broken:
+                status, body = self._broken()
+        except Exception:
+            status, body = self._broken()
+            kind = "application/json"
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(status)
+        for name, value in (("Content-Type", kind + "; charset=utf-8"), ("Content-Length", str(len(data))),
+                            ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
+                            ("Referrer-Policy", "no-referrer"), ("X-Frame-Options", "DENY"),
+                            ("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; "
+                                                        "connect-src 'self'; base-uri 'none'; form-action 'none'")):
+            self.send_header(name, value)
+        if status >= 400:                                                    # its body may not have been read
+            self.close_connection = True
+            self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _broken(self):
+        traceback.print_exc()
+        if self.server.gateway.broken:
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+        return 503, {"error": "the gateway has a problem; send the command again later"}
+
+    def _adapter(self) -> str:
+        given = self.headers.get("Authorization", "")
+        for adapter, token in self.server.tokens.items():
+            if hmac.compare_digest(given.encode("latin-1", "replace"), f"Bearer {token}".encode()):
+                return adapter
+        raise Problem(401, "unknown token")
+
+    def _get(self, path, q):
+        if path in PAGES:
+            name, kind = PAGES[path]
+            return 200, kind, (pathlib.Path(__file__).resolve().parent / "console" / name).read_bytes()
+        g, a, out = self.server.gateway, self._adapter(), None
+        if path == "/events":
+            number = lambda k: int(q[k]) if k in q else None
+            out = g.events(a, number("after"), number("limit"))
+        elif path == "/work":
+            out = g.work(a, **{k: q[k] for k in ("course", "kind", "activity", "performer") if k in q})
+        elif path == "/courses":
+            out = g.courses(a)
+        elif path.startswith("/courses/"):
+            out = g.course(a, unquote(path[len("/courses/"):]))
+        elif path == "/model":
+            out = g.about(a)
+        elif path == "/clock":
+            out = {"now": self.server.clock.now(), "demo": self.server.clock.demo, "nextWakeup": g.next_wakeup}
+        else:
+            raise Problem(404, "no such page")
+        return 200, "application/json", out
+
+    def _post(self, path, q):
+        g, a = self.server.gateway, self._adapter()
+        length = self.headers.get("Content-Length", "")
+        if not length.isdigit() or int(length) > MAX_BODY:
+            raise Problem(413 if length.isdigit() else 411, f"send at most {MAX_BODY} bytes, with a Content-Length")
+        body = self.rfile.read(int(length))
+        if path == "/commands":
+            try:
+                command = json.loads(body)
+            except (ValueError, RecursionError) as e:
+                raise Problem(400, "the body is not JSON") from e
+            return 200, "application/json", g.submit(a, command, self.server.clock.now())
+        if path == "/clock/skip" and self.server.clock.demo:
+            g.courses(a)                                                     # refuses adapters that manage nothing
+            self.server.clock.skip()
+            return 200, "application/json", {"now": self.server.clock.now()}
+        raise Problem(404, "no such page")
+
+
+def load_tokens(path: str, adapters) -> dict:
+    """Read the tokens; make the missing ones. Only the owner can read the file."""
+    p = pathlib.Path(path)
+    tokens = json.loads(p.read_text()) if p.exists() else {}
+    missing = [a for a in adapters if a not in tokens]
+    if missing:
+        tokens.update({a: secrets.token_urlsafe(24) for a in missing})
+        with os.fdopen(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump(tokens, f, indent=2)
+    return {a: tokens[a] for a in adapters}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("model")
+    ap.add_argument("deployment")
+    ap.add_argument("--store", required=True, help="the file that keeps the courses")
+    ap.add_argument("--tokens", help="the file with the tokens (default: the store's name + .tokens.json)")
+    ap.add_argument("--port", type=int, default=8731)
+    ap.add_argument("--console", default="trainer-console", help="the adapter the console works as")
+    ap.add_argument("--demo", action="store_true", help="let the console move the clock ahead")
+    args = ap.parse_args()
+    try:
+        gateway = Gateway(pathlib.Path(args.model).read_text(), pathlib.Path(args.deployment).read_text(),
+                          FileStore(args.store))
+    except (ValueError, RuntimeError, OSError) as e:
+        sys.exit(str(e))
+    tokens = load_tokens(args.tokens or args.store + ".tokens.json", gateway.deployment.adapters)
+    if args.console not in tokens:
+        sys.exit(f"the deployment file has no adapter {args.console}; use --console")
+    server = Server(gateway, tokens, args.port, args.demo)
+    print(f"Trainer console: http://127.0.0.1:{server.server_port}/#token={tokens[args.console]}", flush=True)
+    try:
+        server.serve()
+    except KeyboardInterrupt:
+        pass
+    sys.exit(1 if gateway.broken else 0)
+
+
+if __name__ == "__main__":
+    main()

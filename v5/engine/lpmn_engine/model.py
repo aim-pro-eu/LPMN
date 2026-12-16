@@ -68,6 +68,7 @@ class Effect:
 class Node:
     name: str
     title: str = ""
+    description: str = ""
 
 
 @dataclass
@@ -328,7 +329,7 @@ class Loader:
         return self.model
 
     def fragment(self, raw: dict) -> Process:
-        """Load a generated process on top of a model. Its names are its own (README, finding 11)."""
+        """Load a generated process on top of a model. Its names are its own (metamodel §10)."""
         self.model, self.pending = self.base, []
         p = self.process(raw, register=False)
         self.finish(p)
@@ -378,7 +379,7 @@ class Loader:
         for role, n in (raw.get("roles") or {}).items():
             lo, _, hi = str(n).partition("..")
             roles[role] = (int(lo), None if hi == "*" else int(hi or lo))
-        p = Process(name, raw.get("title", ""), roles,
+        p = Process(name, raw.get("title", ""), raw.get("description", ""), roles,
                     self.fields(raw.get("inputs"), name), self.fields(raw.get("outputs"), name))
         if register:
             self.model.processes[name] = p
@@ -417,7 +418,7 @@ class Loader:
         return n
 
     def n_choice(self, r, where, ctx):
-        n = Choice(self.block_name(r, "choice", where), by=self.expr(r.get("by"), where, ctx),
+        n = Choice(self.block_name(r, "choice", where), r.get("title", ""), r.get("description", ""), by=self.expr(r.get("by"), where, ctx),
                    timeout=self.duration(r.get("timeout"), where), default=r.get("default"))
         n.branches = {str(k): self.sequence(v, f"{where}.{k}", ctx) for k, v in r["choice"].items()}
         if (n.timeout is None) != (n.default is None) or n.default not in (None, *n.branches):
@@ -513,7 +514,7 @@ class Loader:
         return n
 
     def n_wait(self, r, where, ctx):
-        n = Wait(self.element(r["wait"], where), r.get("title", ""), self.duration(r.get("after"), where))
+        n = Wait(self.element(r["wait"], where), r.get("title", ""), after=self.duration(r.get("after"), where))
         if "at" in r:
             n.at = self.expr(r["at"], where, ctx)
         if (n.after is None) == (n.at is None):
@@ -529,7 +530,7 @@ class Loader:
 
     def n_activity(self, r, where, ctx, handled=()):
         name = where = self.element(r["activity"], where)
-        a = Activity(name, r.get("title", ""), type=r.get("type"), modality=r.get("modality"),
+        a = Activity(name, r.get("title", ""), r.get("description", ""), type=r.get("type"), modality=r.get("modality"),
                      calls=r.get("calls"), invokes=r.get("invokes"), agents=list(r.get("agents") or []),
                      resources=list(r.get("resources") or []), duration=self.duration(r.get("duration"), where),
                      timeout=self.duration(r.get("timeout"), where))

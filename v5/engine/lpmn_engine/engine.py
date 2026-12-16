@@ -28,7 +28,7 @@ def command(fn):
     @functools.wraps(fn)
     def wrapper(self, *args, **kw):
         if fn.__name__ != "start" and self.status != "RUNNING":
-            raise Refused(f"the course is {self.status}")
+            raise Refused(f"the course is {self.status}", "NOT_STARTED" if self.status == "CREATED" else "COURSE_ENDED")
         try:
             result = fn(self, *args, **kw)
         except EvalError as e:
@@ -51,8 +51,24 @@ class Frame:
         self.group: Optional[Group] = getattr(parent, "group", None)
         self.counters: Counter = getattr(parent, "counters", None)          # per run, iteration or process
         self.unmet: Optional[LSet] = getattr(parent, "unmet", None)
+        self.deadline: Optional[datetime] = None
+        self.work: Optional[str] = None                                     # its open work item
         if parent:
             parent.children.append(self)
+
+    def open_work(self, id: str):
+        """Something outside must answer before this frame goes on (v5/lpmn-api.md §3)."""
+        self.work = id
+        self.eng.work[id] = self
+        self.eng.log("WORK_OPENED", id)
+        self.eng.on_work_opened(id, self)
+
+    def close_work(self, reason: str, **why):
+        if self.work:
+            self.eng.closed[self.work] = reason
+            self.eng.log("WORK_CLOSED", self.work, reason=reason, **why)
+            self.eng.work.pop(self.work)
+            self.work = None
 
     def env(self, **variables) -> Env:
         if self.unmet is not None:
@@ -150,19 +166,23 @@ class ChoiceFrame(BranchFrame):
                                          self.member, self.group, self.eng.now)
         self.eng.choices[c.id] = self
         self.eng.log("CHOICE_OFFERED", c.id, options=c.options, to=list(choosers))
+        self.open_work(c.id)
         if self.node.timeout:
+            self.deadline = self.eng.now + self.node.timeout
             self.eng.timer(self.node.timeout, self, self.take, self.node.default, None)
 
     def take(self, label, by):
         if self.choice.state == "OPEN":
             self.choice.state, self.choice.branch, self.choice.chosen_by = "MADE", label, by
             self.eng.log("CHOICE_MADE", self.choice.id, by, branch=label)
+            self.close_work("COMPLETED" if by else "TIMED_OUT")
             self.enter(label)
 
     def cancelled(self):
         if self.choice and self.choice.state == "OPEN":
             self.choice.state = "WITHDRAWN"
             self.eng.log("CHOICE_WITHDRAWN", self.choice.id)
+            self.close_work("CANCELLED")
 
 
 class ParallelFrame(Frame):
@@ -278,7 +298,8 @@ class ForEachFrame(Frame):
                 return self.process.fail("COMPLETION_IMPOSSIBLE", f"{n.name}: no runs, but atLeast is {n.at_least}")
             return self.finish()
         if n.timeout:
-            self.eng.timer(n.timeout, self, self.deadline)
+            self.deadline = self.eng.now + n.timeout
+            self.eng.timer(n.timeout, self, self.time_out)
         self.give_turns()
 
     def give_turns(self):
@@ -297,7 +318,7 @@ class ForEachFrame(Frame):
         elif n.sequential:
             self.give_turns()
 
-    def deadline(self):
+    def time_out(self):
         for run in list(self.children):
             if run.state == "RUNNING":
                 run.stop()
@@ -427,6 +448,7 @@ class ActivityFrame(Frame):
         self.eng.log("ACTIVITY_STARTED", i.id, performers={r: list(p) for r, p in i.assignments.items()},
                      attempt=i.attempt, **self.eng.who(self))
         if a.timeout:
+            self.deadline = self.eng.now + a.timeout
             self.eng.timer(a.timeout, self, self.time_out)
         if a.calls:
             self.call(self.eng.model.processes[a.calls], arguments)
@@ -436,8 +458,10 @@ class ActivityFrame(Frame):
             i.waiting_for = "SERVICE"
             self.arguments_sent = arguments
             self.eng.log("SERVICE_CALLED", i.id, service=a.invokes, input=arguments)
+            self.open_work(i.id)
         else:
             i.waiting_for = "PEOPLE" if a.performers else "AGENTS"
+            self.open_work(i.id)
 
     def arguments(self) -> Dict[str, Any]:
         a = self.node
@@ -462,13 +486,16 @@ class ActivityFrame(Frame):
 
     def next_fragment(self):
         self.iteration += 1
-        self.instance.waiting_for = "FRAGMENT"
+        self.instance.waiting_for, self.asked_at = "FRAGMENT", self.eng.now
+        self.open_work(f"{self.instance.id}/{self.iteration}")               # one work item per fragment
 
     def bind_fragment(self, fragment: M.Process):
+        self.close_work("COMPLETED")
         self.eng.log("FRAGMENT_BOUND", self.instance.id, fragment=fragment.name, iteration=self.iteration)
         self.call(fragment, {})
 
     def adaptation_failed(self, detail):
+        self.close_work("FAILED", code="ADAPTATION_FAILED", detail=detail)
         fallback = self.node.adaptive.fallback
         if fallback:
             self.in_fallback = True
@@ -535,6 +562,7 @@ class ActivityFrame(Frame):
             eng.completions.add((p, a.name))
         eng.log("ACTIVITY_TIMED_OUT" if timed_out else "ACTIVITY_COMPLETED", i.id,
                 **({"missing": sorted(missing)} if missing else {}))
+        self.close_work("TIMED_OUT" if timed_out else "COMPLETED")
         self.release()
         if stopping:
             return
@@ -588,6 +616,7 @@ class ActivityFrame(Frame):
         i = self.instance
         i.state, i.waiting_for, i.ended_at, i.outputs = "FAILED", None, self.eng.now, {}
         self.eng.log("ACTIVITY_FAILED", i.id, code=code, detail=detail)
+        self.close_work("FAILED", code=code, detail=detail)
         self.cancel_children()
         self.release()
         if stopping:
@@ -602,6 +631,7 @@ class ActivityFrame(Frame):
         if i and i.state in ("READY", "RUNNING"):
             i.state, i.waiting_for, i.ended_at = "CANCELLED", None, self.eng.now
             self.eng.log("ACTIVITY_CANCELLED", i.id)
+            self.close_work("CANCELLED")
             self.release()
 
     # -- handlers (§3.6)
@@ -654,21 +684,66 @@ def cardinality_problem(definition: M.Process, people: Dict[str, LSet]) -> Optio
     return None
 
 
+# ---------------------------------------------------------------------------------------- policy
+
+class CompletionPolicy:
+    """Who may complete, and hand in, the work of people (v5/lpmn-api.md §7).
+
+    {"default": ROLE | "ANY", "activities": {name: {"completeBy": [ROLE, ...] | "ANY" | "ALL",
+                                                    "contributeBy": [ROLE, ...] | "ANY"}}}
+    """
+
+    def __init__(self, model: M.Model, raw: Optional[dict] = None):
+        raw = raw or {}
+        self.default, self.rules = raw.get("default", "TRAINER"), raw.get("activities") or {}
+        known = {a.name: a for p in model.processes.values() for a in M.activities(p.sequence)}
+        problems = [f"unknown key {k}" for k in raw if k not in ("default", "activities")]
+        if self.default != "ANY" and self.default not in model.roles:
+            problems.append(f"default: unknown role {self.default}")
+        for name, rule in self.rules.items():
+            if name not in known or not known[name].performers or known[name].calls or known[name].adaptive:
+                problems.append(f"{name} is not an activity that people do")
+                continue
+            for key, value in rule.items():
+                words = {"completeBy": ("ANY", "ALL"), "contributeBy": ("ANY",)}.get(key)
+                if words is None:
+                    problems.append(f"{name}: unknown key {key}")
+                elif value not in words and not (isinstance(value, list) and value
+                                                 and set(value) <= set(known[name].performers)):
+                    problems.append(f"{name}.{key}: {value!r} is not {' or '.join(words)} or roles of the activity")
+        if problems:
+            raise ValueError("completion policy: " + "; ".join(problems))
+
+    def needs_all(self, i: Instance) -> bool:
+        return self.rules.get(i.activity, {}).get("completeBy") == "ALL"
+
+    def completers(self, i: Instance) -> LSet:
+        return self._people(i, self.rules.get(i.activity, {}).get("completeBy", [self.default]))
+
+    def contributors(self, i: Instance) -> LSet:
+        value = self.rules.get(i.activity, {}).get("contributeBy")
+        return self._people(i, value) if value else self.completers(i)
+
+    @staticmethod
+    def _people(i: Instance, roles) -> LSet:
+        """Nobody bound to the roles: any performer, so that the work can still be completed."""
+        chosen = LSet() if isinstance(roles, str) else LSet.merge(i.assignments.get(r) for r in roles)
+        return chosen if len(chosen) else i.people
+
+
 # ---------------------------------------------------------------------------------------- engine
 
 class Engine:
     """One course: a root process instance and everything below it.
 
     `agents` limits how many instances each agent profile serves at once (default: no limit).
-    `done` says whose word completes an activity: "any" performer, or "all" of them. The
-    specification leaves this open (README, finding 3).
+    `completion` says who may complete an activity that people do (`CompletionPolicy`). By default
+    its TRAINER, if it has one, else any performer.
     """
 
-    def __init__(self, model: M.Model, agents: Optional[Dict[str, int]] = None, done: str = "any"):
-        if done not in ("any", "all"):
-            raise ValueError("done is 'any' or 'all'")
-        self.model, self.done_policy = model, done
-        self.config = {"agents": agents, "done": done}
+    def __init__(self, model: M.Model, agents: Optional[Dict[str, int]] = None,
+                 completion: Optional[dict] = None):
+        self.model, self.policy = model, CompletionPolicy(model, completion)
         self.status = "CREATED"
         self.now: Optional[datetime] = None
         self.course = Course()
@@ -677,6 +752,9 @@ class Engine:
         self.artifacts: Dict[str, Artifact] = {}
         self.instances: Dict[str, ActivityFrame] = {}
         self.choices: Dict[str, ChoiceFrame] = {}
+        self.work: Dict[str, Frame] = {}                                     # open work items
+        self.on_work_opened = lambda id, frame: None                         # a hook for the API layer
+        self.closed: Dict[str, str] = {}                                     # closed ones, with the reason
         self.completions: set = set()
         self.evidence: List[dict] = []
         self.history: List[LogEntry] = []
@@ -707,7 +785,7 @@ class Engine:
               course: Optional[dict] = None, inputs: Optional[dict] = None, now: str = "2027-01-11T09:00:00Z"):
         """Start the root process. `members` and `course` give the provided attributes."""
         if self.status != "CREATED":
-            raise Refused("already started")
+            raise Refused("already started", "ALREADY_STARTED")
         if process not in self.model.processes:
             raise Refused(f"no process {process}")
         definition, data = self.model.processes[process], members or {}
@@ -749,39 +827,33 @@ class Engine:
         self.humans[person] = human
         for r in roles:
             self.root.people[r] = LSet([*self.root.people.get(r, ()), human])
+        self.log("PERSON_ENROLLED", person, roles=roles)
+
+    @command
+    def contribute(self, instance: str, outputs: Dict[str, Any], by: str):
+        """Hand in outputs of a plain activity, all or none; handing one in again replaces it."""
+        self._contribute(instance, outputs, by)
+
+    @command
+    def complete(self, instance: str, outputs: Dict[str, Any], by: str):
+        """Hand in what remains and say the activity is finished, in one step."""
+        self._complete(instance, outputs, by)
 
     @command
     def hand_in(self, instance: str, output: str, value: Any, by: str):
-        """Hand in an output of a plain activity; handing it in again replaces it."""
-        f = self._plain(instance, by)
-        fields = self.model.outputs_of(f.node)
-        if output not in fields:
-            raise Refused(f"{f.node.name} has no output {output}")
-        made = self._intake.value(fields[output].type, value, create=True)
-        self._complete_artifacts(fields[output], made)
-        f.instance.outputs[output] = made
+        self._contribute(instance, {output: value}, by)
 
     @command
     def done(self, instance: str, by: str):
-        """Say that a plain activity is finished."""
-        f = self._plain(instance, by)
-        i = f.instance
-        missing = [k for k, o in self.model.outputs_of(f.node).items()
-                   if i.outputs.get(k) is None and not o.type.optional]
-        if missing:
-            raise Refused(f"still to hand in: {', '.join(missing)}")
-        if by not in i.done_by:
-            i.done_by.append(by)
-        if self.done_policy == "any" or not len(i.people) or {p.id for p in i.people} <= set(i.done_by):
-            f.complete(i.outputs)
+        self._complete(instance, {}, by)
 
     @command
     def choose(self, choice: str, option: str, by: str):
-        f = self.choices.get(choice)
-        if not f or not f.alive or f.choice.state != "OPEN":
-            raise Refused(f"{choice} is not open")
+        f = self._open(choice)
+        if not isinstance(f, ChoiceFrame):
+            raise Refused(f"{choice} is not a choice", "NOT_ALLOWED")
         if self.humans.get(by) not in f.choice.choosers:
-            raise Refused(f"{by} may not choose here")
+            raise Refused(f"{by} may not choose here", "NOT_ALLOWED")
         if option not in f.choice.options:
             raise Refused(f"{option!r} is not an option of {choice}")
         f.take(option, by)
@@ -823,17 +895,25 @@ class Engine:
         self._awaiting(instance, "SERVICE").error("SERVICE_FAILED", code)
 
     @command
+    def agent_failed(self, instance: str, code: str):
+        """The agents doing an activity without performers cannot do it (§3.4.2)."""
+        self._awaiting(instance, "AGENTS").error("AGENT_FAILED", code)
+
+    @command
     def provide_fragment(self, instance: str, process: dict):
         """Give an adaptive activity its generated process. An invalid one is refused."""
         f = self._awaiting(instance, "FRAGMENT")
         try:
             fragment = M.load_fragment(self.model, process)
         except M.ModelError as e:
-            raise Refused(f"invalid fragment: {e}") from e
+            raise Refused(f"invalid fragment: {e}", "INVALID_FRAGMENT", problems=e.issues) from e
+        except (KeyError, TypeError, AttributeError, ValueError) as e:       # not even the shape of a process
+            raise Refused("invalid fragment: not an LPMN process", "INVALID_FRAGMENT", problems=[repr(e)]) from e
         issues = fragment_issues(self.model, f.node, fragment)
         problem = cardinality_problem(fragment, f.instance.assignments)
-        if issues or problem:
-            raise Refused("invalid fragment: " + "; ".join(issues + ([problem] if problem else [])))
+        issues += [problem] if problem else []
+        if issues:
+            raise Refused("invalid fragment: " + "; ".join(issues), "INVALID_FRAGMENT", problems=issues)
         f.bind_fragment(fragment)
 
     @command
@@ -947,8 +1027,10 @@ class Engine:
                 name = attr
             old = store.get(name)
             store[name] = LSet.merge([old, value]) if e.op == "ADD" else value
+            added = {"added": [v for v in X.as_set(value) if v not in X.as_set(old)]} if e.op == "ADD" else {}
             self.log("STATE_UPDATED", source, actor, path=f"{root}.{attr}" + (f"[@{key}]" if key else ""),
-                     old=old, new=store[name])
+                     operator=e.op, old=old, new=store[name], **added,
+                     **({root: getattr(frame, root)} if root in ("member", "group") else {}))
 
     def register(self, thing, frame: ActivityFrame):
         if isinstance(thing, Artifact):
@@ -1042,16 +1124,70 @@ class Engine:
     def _awaiting(self, instance: str, what: str) -> ActivityFrame:
         f = self.instances.get(instance)
         if not f or not f.alive or f.instance.waiting_for != what:
-            raise Refused(f"{instance} is not waiting for {what.lower()}")
+            if instance in self.closed:
+                raise Refused(f"{instance} has ended", "CLOSED", reason=self.closed[instance])
+            raise Refused(f"{instance} is not waiting for {what.lower()}", "NOT_OPEN")
         return f
 
-    def _plain(self, instance: str, by: str) -> ActivityFrame:
-        f = self.instances.get(instance)
-        if not f or not f.alive or f.instance.waiting_for not in ("PEOPLE", "AGENTS"):
-            raise Refused(f"{instance} is not open")
-        if self.humans.get(by) not in f.instance.people and by not in f.instance.agents:
-            raise Refused(f"{by} does not take part in {instance}")
+    def _open(self, work: str) -> Frame:
+        if work in self.work:
+            return self.work[work]
+        if work in self.closed:
+            raise Refused(f"{work} has ended", "CLOSED", reason=self.closed[work])
+        raise Refused(f"{work} is not open", "NOT_OPEN")
+
+    def _plain(self, instance: str, by: str, completing: bool) -> ActivityFrame:
+        """The open activity, if `by` may act on it. Assisting agents may hand in but not complete."""
+        f = self._open(instance)
+        i = f.instance if isinstance(f, ActivityFrame) else None
+        if i is None or i.waiting_for not in ("PEOPLE", "AGENTS"):
+            raise Refused(f"{instance} is not done by people or agents", "NOT_ALLOWED")
+        if i.waiting_for == "AGENTS":
+            allowed = by in i.agents
+        else:
+            people = self.policy.completers(i) if completing else self.policy.contributors(i)
+            allowed = self.humans.get(by) in people or (not completing and by in i.agents)
+        if not allowed:
+            raise Refused(f"{by} may not {'complete' if completing else 'hand in'} {instance}", "NOT_ALLOWED")
         return f
+
+    def _stage(self, f: ActivityFrame, outputs: Dict[str, Any]) -> Dict[str, Any]:
+        """Convert and check every value before any is stored."""
+        fields, made, problems = self.model.outputs_of(f.node), {}, {}
+        for name, value in outputs.items():
+            try:
+                if name not in fields:
+                    raise EvalError(f"{f.node.name} has no output {name}")
+                made[name] = self._intake.value(fields[name].type, value, create=True)
+                self._complete_artifacts(fields[name], made[name])
+            except EvalError as e:
+                problems[name] = str(e)
+        if problems:
+            raise Refused("; ".join(problems.values()), "INVALID_VALUE", problems=problems)
+        return made
+
+    def _contribute(self, instance, outputs, by):
+        f = self._plain(instance, by, completing=False)
+        f.instance.outputs.update(self._stage(f, outputs))
+        self.log("WORK_UPDATED", instance, by, outputs=list(outputs))
+
+    def _complete(self, instance, outputs, by):
+        f = self._plain(instance, by, completing=True)
+        if outputs:
+            self._plain(instance, by, completing=False)
+        i, made = f.instance, self._stage(f, outputs)
+        final = {**i.outputs, **made}
+        missing = [k for k, o in self.model.outputs_of(f.node).items()
+                   if final.get(k) is None and not o.type.optional]
+        if missing:
+            raise Refused(f"still to hand in: {', '.join(missing)}", "INCOMPLETE", missing=missing)
+        i.outputs = final
+        if by not in i.done_by:
+            i.done_by.append(by)
+        if self.policy.needs_all(i) and not {p.id for p in i.people} <= set(i.done_by):
+            self.log("WORK_UPDATED", instance, by, outputs=list(outputs), done_by=list(i.done_by))
+        else:
+            f.complete(final)
 
 
 def fragment_issues(model: M.Model, a: M.Activity, p: M.Process) -> List[str]:
