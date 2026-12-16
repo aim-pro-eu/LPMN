@@ -537,6 +537,8 @@ class Checker:
                 self.err(where, "an activity has a `type` (unless it calls a process or is adaptive)")
             if not perf and not agents:
                 self.err(where, "an activity has performers or agents; an engine step is `update: <id>`")
+            if agents and not perf and "onError" not in a:
+                self.warn(where, "agents do this activity and it has no `onError`: if they fail, the process fails")
         if "type" in a and a["type"] not in ACTIVITY_TYPES:
             self.err(where, f"unknown activity type {a['type']}")
         if "modality" in a and a["modality"] not in MODALITIES:

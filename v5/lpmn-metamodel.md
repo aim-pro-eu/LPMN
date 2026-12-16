@@ -139,7 +139,7 @@ abstract class Element {
 
 **Expressions** are values of the primitive type `Expression`: texts in the expression language, pure, terminating and statically typed. Every attribute of type `Expression` states, in its comment, the type its value must have (§11); the validator checks it. The grammar, functions and null rules are in the [expression language](lpmn-expressions.md).
 
-**State paths** are values of the primitive type `StatePath`, e.g. `member.lastScore`, `member.mastery[@sql_select]`, `course.board`. They name a location in the state that an effect can write and an agent can be allowed to read or write: a root (`member`, `group`, `course`, `process`), one attribute, and for `mastery` an optional competence.
+**State paths** are values of the primitive type `StatePath`, e.g. `member.lastScore`, `member.mastery[@sql_select]`, `course.board`. They name a location in the state that an effect can write and an agent can be allowed to read, or to change through effects: a root (`member`, `group`, `course`, `process`), one attribute, and for `mastery` an optional competence.
 
 ---
 
@@ -226,7 +226,7 @@ class Activity extends FlowNode {
   effects: Effect[]                       // how the results change the state
   onUnmet: Handler?                       // a prerequisite is false when an instance starts
   onTimeout: Handler?                     // an instance reached its timeout
-  onError: Handler?                       // a service or expression error, or a failed ensure
+  onError: Handler?                       // a service, agent or expression error, or a failed ensure
 }
 
 class RoleBinding {
@@ -457,7 +457,7 @@ class Role extends Element {}             // TRAINER and LEARNER are predefined;
 class AgentProfile extends Element {
   services: Ref<Service>[]                // services the agent may call
   reads: StatePath[]                      // state it may read
-  writes: StatePath[]                     // state it may write (implies read); never provided attributes
+  writes: StatePath[]                     // state its activities' effects may change (implies read); never provided attributes
 }
 ```
 
@@ -465,7 +465,7 @@ class AgentProfile extends Element {
 
 A **role** is the responsibility a person has in one activity. Roles have no built-in behaviour: they say who is bound to an activity and passed to a called process. They are interchangeable among people: a member can be the `TRAINER` of a peer review. A person plays at most one role in an activity instance.
 
-An **agent profile** describes a kind of software agent (an AI tutor, a grader, a fragment generator) and what it is allowed to do. An activity lists the profiles it needs; at runtime the engine assigns one agent of each. A path in `reads` or `writes` covers everything below it (`member.mastery` covers `member.mastery[@sql_select]`); `member.*` and `group.*` paths apply only to the members and groups the agent is working for. How agents interact with people is up to the agents and the engine.
+An **agent profile** describes a kind of software agent (an AI tutor, a grader, a fragment generator) and what it is allowed to do. An activity lists the profiles it needs; at runtime the engine assigns one agent of each. An agent never changes state directly: it hands in outputs, and the activity's effects change the state. `writes` limits what those effects may change when agents do the activity without performers (§12.5). A path in `reads` or `writes` covers everything below it (`member.mastery` covers `member.mastery[@sql_select]`); `member.*` and `group.*` paths apply only to the members and groups the agent is working for. How agents interact with people is up to the agents and the engine.
 
 ---
 
@@ -633,6 +633,7 @@ A model is valid if it satisfies every rule below. The validator applies them to
   - not inside a `RepeatBlock` unless the activity is in that same block;
   - inside the innermost `ForEachBlock` containing the activity, if any (a jump stays within its run). A jump never enters a `ForEachBlock` from outside.
 - If an `onUnmet` handler's `do` is an adaptive activity whose `goals` read `$unmet`, every prerequisite of the activity has a `goal`, so `goals($unmet)` is never empty.
+- *(warning)* An activity with agents and no performers, and none of `calls`, `adaptive` and `invokes`, has `onError`: otherwise one failure of an agent fails the process, for everyone in it.
 
 ### 12.7 Adaptation
 

@@ -317,7 +317,7 @@ agents:
     services: [sqlSandbox]                 # services the agent may call
     reads: [member.mastery]                # state it may read
   - name: grader
-    writes: [member.mastery, member.lastScore]   # state it may write (implies read)
+    writes: [member.mastery, member.lastScore]   # state its effects may change (implies read)
 services:
   - name: lmsExport
     inputs:  [ { name: score, type: Real } ]
@@ -779,7 +779,7 @@ An activity has up to three handlers, one per situation:
 | --- | --- | --- |
 | `onUnmet` | a prerequisite in `requires` is false when an instance starts; `$unmet` holds the unmet prerequisites | not allowed: `requires` needs `onUnmet` |
 | `onTimeout` | an instance reaches `timeout` (it has already stopped and completed with what was handed in) | the flow goes on after the activity |
-| `onError` | a service call fails, an expression cannot be evaluated, or an output fails its `ensure` | the activity fails, and so does its process |
+| `onError` | a service call fails, the agents doing the activity fail, an expression cannot be evaluated, or an output fails its `ensure` | the activity fails, and so does its process |
 
 Each handler may have:
 
@@ -871,7 +871,7 @@ Use the short form when the repeated part is a single activity or update step, a
 | a module detailed elsewhere | `calls` a process; pass `member` and the data it needs in `with` | |
 | personalised content generated at runtime | `adaptive` | |
 | software members use themselves (an AI assistant, a sandbox) | a `TOOL` resource | an agent profile |
-| software the engine assigns, which reads or writes state (a grader, a tutor that groups members) | an agent profile in `agents` | |
+| software the engine assigns, which reads state or hands in outputs (a grader, a tutor that groups members) | an agent profile in `agents` | |
 | a call to an external system (an LMS) | a service and an activity with `invokes` | |
 | a high-stakes decision made by an agent | an `APPROVAL` activity for the `TRAINER` after it | |
 | pauses between sessions | `wait` | |

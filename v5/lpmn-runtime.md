@@ -319,7 +319,7 @@ class LogEntry {
 }
 ```
 
-Every state change made by an agent is logged with the agent as actor. The values of provided attributes are logged once, with `STATE_UPDATED` and no actor, when they are filled.
+The state changes of an activity done by agents without performers are logged with the agent as actor. The values of provided attributes are logged once, with `STATE_UPDATED` and no actor, when they are filled.
 
 ---
 
@@ -436,7 +436,9 @@ A `forEach` that evaluates to the empty set completes the aggregate at once, unl
 
 #### 3.4.2 Agents
 
-At runtime the engine assigns one available agent of each listed profile to each instance; how many instances an agent can serve at once is engine configuration. An agent may read and write only the paths its profile allows: `member.*` and `group.*` paths apply to the `subject` and `group` of the instances it is assigned to (or generates a fragment for), `course.*` paths to the course state. Every agent's state change and every artifact it helps produce record the agent.
+At runtime the engine assigns one available agent of each listed profile to each instance; how many instances an agent can serve at once is engine configuration. An agent changes no state itself: it hands in outputs, and the instance's effects change the state when it completes (§3.7). It may read only the paths its profile allows, and in an activity without performers the effects write only those in its `writes`: `member.*` and `group.*` paths apply to the `subject` and `group` of the instances it is assigned to (or generates a fragment for), `course.*` paths to the course state. These state changes, and every artifact an agent helps produce, record the agent.
+
+If the agents doing an activity without performers cannot do it, the instance ends through `onError` with error code `AGENT_FAILED`. Trying again before reporting a failure is up to the engine and the agent.
 
 #### 3.4.3 Artifacts and groups
 
