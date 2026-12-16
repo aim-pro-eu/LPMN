@@ -86,7 +86,7 @@ artifactTypes:
   - name: MakingOfRecord
     description: "How a material was made: prompts, first AI draft, edits made and the reason for each"
     attributes:
-      - { name: material,  type: LearningMaterial }   # the material it documents
+      - { name: material,  type: LearningMaterial | null }   # the material it documents; null if time ran out before one was handed in
       - { name: technique, type: String }   # the technique behind the edits, e.g. 'reading-level prompt'
   - name: TransferNote
     description: "Whether and where a borrowed technique worked on the new material"

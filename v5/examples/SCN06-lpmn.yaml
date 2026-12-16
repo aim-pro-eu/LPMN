@@ -100,7 +100,7 @@ artifactTypes:
   - name: TaskSorting
     description: "The pair's tasks sorted into 'AI can help / check first / hands off', with the reason for each"
     attributes:
-      - { name: basedOn, type: TestReport }    # categories must come from tested tasks
+      - { name: basedOn, type: TestReport | null }   # the test behind the categories; null if time ran out before a report was handed in
   - name: CategoryList
     description: "The agreed list of typical tasks per category, with reasons"
   - name: PracticeLog
