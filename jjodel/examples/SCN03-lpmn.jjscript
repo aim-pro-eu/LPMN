@@ -1,5 +1,5 @@
 # SCN03 - What the AI can't see: combining AI suggestions with classroom evidence
-# LPMN draft 5, M1 model conforming to metamodel_1. Source: v5/examples/SCN03-lpmn.yaml.
+# LPMN draft 5, M1 model conforming to metamodel_1. Source: docs/examples/SCN03-lpmn.yaml.
 # Shorthands are expanded (notation section 9) and omitted defaults are written out.
 # Elements keep their LPMN names. Unnamed blocks and non-element objects get generated names:
 # seq_ sequence, fe_ forEach, if_ if, par_ parallel, br_ branch, rep_ repeat, rc_ role cardinality,

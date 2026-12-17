@@ -1,4 +1,4 @@
-"""The gateway over HTTP. Run: python3 -m unittest discover -s v5/engine/tests"""
+"""The gateway over HTTP. Run: python3 -m unittest discover -s src/engine/tests"""
 import contextlib
 import http.client
 import io
@@ -14,9 +14,9 @@ sys.path[:0] = [str(HERE.parents[1]), str(HERE.parent)]
 from lpmn_gateway import FileStore, Gateway                                 # noqa: E402
 from lpmn_server import Server, load_tokens                                 # noqa: E402
 
-ROOT = HERE.parents[2]
-MODEL = (ROOT / "examples/SCN01-lpmn.yaml").read_text()
-DEPLOYMENT = (ROOT / "examples/deployments/SCN01-console.yaml").read_text() + "\n"
+ROOT = HERE.parents[3]
+MODEL = (ROOT / "docs/examples/SCN01-lpmn.yaml").read_text()
+DEPLOYMENT = (ROOT / "deployments/SCN01-console.yaml").read_text() + "\n"
 DEPLOYMENT = DEPLOYMENT.replace("routes:", "  other: {}\nroutes:")
 PEOPLE = {"TRAINER": ["T"], "PEER_OWNER": ["P"], "LEARNER": ["L1", "L2"]}
 
@@ -98,7 +98,7 @@ class Http(unittest.TestCase):
             self.assertEqual(self.ask(path, who=None)[0], 200)
         for path in ("/../lpmn_server.py", "/console/app.js", "/%2e%2e/README.md"):
             self.assertEqual(self.ask(path, who=None)[0], 401, path)
-        page = (ROOT / "engine/console/app.js").read_text()
+        page = (ROOT / "src/engine/console/app.js").read_text()
         for unsafe in ("innerHTML", "insertAdjacentHTML", "document.write", "eval("):
             self.assertNotIn(unsafe, page)
 

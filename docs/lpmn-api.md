@@ -2,7 +2,7 @@
 
 How an LPMN engine is connected to the systems around it: an LMS, a chat tool, a grader, an AI agent, a records system such as alm.
 
-**Status:** proposal, 16 Dec 2026. Not normative. The engine side, the gateway, its HTTP binding and one adapter, the trainer console, are implemented in the [prototype](engine/README.md). It builds on [lpmn-runtime.md](lpmn-runtime.md). Decisions are in [§10](#10-decisions).
+**Status:** proposal, 16 Dec 2026. Not normative. The engine side, the gateway, its HTTP binding and one adapter, the trainer console, are implemented in the [prototype](../src/engine/README.md). It builds on [lpmn-runtime.md](lpmn-runtime.md). Decisions are in [§10](#10-decisions).
 
 ## 1. The idea
 
@@ -266,17 +266,17 @@ Each adapter authenticates with its own bearer token. A receipt is always status
 
 ### Checked so far
 
-**The engine side**, in [api.py](engine/lpmn_engine/api.py), with tests:
+**The engine side**, in [api.py](../src/engine/lpmn_engine/api.py), with tests:
 
 - 300 simulated courses (50 per scenario) run through the JSON messages. In each, replaying the journal gave the same feed, sending every command again had no effect, and every opened item was closed exactly once.
 - All five kinds of work, every refusal code of the engine, the completion policy, and 3,000 malformed commands, all refused without effect.
 
-**The gateway**, in [lpmn_gateway.py](engine/lpmn_gateway.py), with tests:
+**The gateway**, in [lpmn_gateway.py](../src/engine/lpmn_gateway.py), with tests:
 
 - Every rule of §5, §7 and §8 that is the gateway's, including `STALE`, restarts, a half-written store and a full disk.
 - The same 300 courses, with half of the activities routed at random to a simulated LMS that links late, delivers twice, and sometimes delivers after the deadline. Every command held was settled exactly once, and replaying the store gave every adapter the same feed.
 
-**The HTTP binding and the trainer console**, in [lpmn_server.py](engine/lpmn_server.py) and [console/](engine/console/app.js): the server has tests. The console was tried in a browser: SCN01 and SCN04 were played to the end only by filling in its forms, and a small model with a choice, a service, an agent and `completeBy: ALL`. It has no automatic tests, and no trainer has used it.
+**The HTTP binding and the trainer console**, in [lpmn_server.py](../src/engine/lpmn_server.py) and [console/](../src/engine/console/app.js): the server has tests. The console was tried in a browser: SCN01 and SCN04 were played to the end only by filling in its forms, and a small model with a choice, a service, an agent and `completeBy: ALL`. It has no automatic tests, and no trainer has used it.
 
 Real external systems were **not** tried.
 

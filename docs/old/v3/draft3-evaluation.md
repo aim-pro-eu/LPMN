@@ -1,6 +1,6 @@
 # LPMN draft 3 — evaluation on the six Rennes scenarios
 
-The six scenario models of draft 2 ([v2/examples](../v2/examples/)) were migrated to draft 3 ([v3/examples](examples/)), checking each one against the original scenario ([rennes-demo-scenarios](../rennes-demo-scenarios/)) and against the validation rules of the [spec](learning-process-language-spec-v3.md) §5. This document lists what draft 3 does well, where it still falls short, and what the spec leaves unclear. The places where the language falls short are marked `# GAP:` in the YAML files.
+The six scenario models of draft 2 ([v2/examples](../v2/examples/)) were migrated to draft 3 ([v3/examples](examples/)), checking each one against the original scenario ([rennes-demo-scenarios](../../../rennes-demo-scenarios/)) and against the validation rules of the [spec](learning-process-language-spec-v3.md) §5. This document lists what draft 3 does well, where it still falls short, and what the spec leaves unclear. The places where the language falls short are marked `# GAP:` in the YAML files.
 
 **Status:** Dec 2026. All six models pass a scripted check of the §5 rules. **Update:** clarifications A1–A9 (§4) are now in the spec (Appendix B, step 20), and the six models have been converted to the new notation: they now load with a standard YAML parser.
 

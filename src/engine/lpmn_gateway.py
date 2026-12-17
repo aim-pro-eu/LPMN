@@ -1,4 +1,4 @@
-"""The gateway of the LPMN Engine API (v5/lpmn-api.md): between the adapters and the engine.
+"""The gateway of the LPMN Engine API (docs/lpmn-api.md): between the adapters and the engine.
 
 One `Gateway` serves one model and its deployment file, with any number of courses. It matches
 references, holds commands that come too early, removes duplicates, routes work, checks what each

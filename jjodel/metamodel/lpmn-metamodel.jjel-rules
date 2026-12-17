@@ -1,6 +1,6 @@
 -- LPMN Metamodel (draft 5): validation rules of section 12 that can be checked on the
 -- structure of a model. Rules that need expression typing, recursion over nesting depth or
--- runtime data are listed in v5/jjodel/README.md as not expressible.
+-- runtime data are listed in jjodel/metamodel/README.md as not expressible.
 
 -- 12.1 Names
 

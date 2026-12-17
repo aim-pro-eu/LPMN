@@ -1,4 +1,4 @@
-"""The gateway of v5/lpmn-api.md. Run: python3 -m unittest discover -s v5/engine/tests"""
+"""The gateway of docs/lpmn-api.md. Run: python3 -m unittest discover -s src/engine/tests"""
 import json
 import pathlib
 import random
@@ -343,7 +343,7 @@ class Commands(Case):
             self.ok(self.send("lms", "work.complete", "09:00:02", work={"ref": "q"}, **extra), "REFUSED", "INVALID_COMMAND")
 
     def test_generated_fragments(self):
-        notation = (HERE.parents[2] / "lpmn-notation.md").read_text()
+        notation = (HERE.parents[3] / "docs/lpmn-notation.md").read_text()
         text = next(b for b in re.findall(r"```yaml\n(.*?)```", notation, re.S) if b.startswith("model: sqlCourse"))
         g = Gateway(text, "course: introSql\nadapters: { tutor: {}, console: { manages: true } }\n"
                           "routes: [ { kind: GENERATE, to: tutor }, { to: console } ]")
@@ -376,9 +376,9 @@ routes: [ { activity: zz, to: y }, { kind: PERFORM, activity: a, to: x, holdEarl
                 Gateway(self.files[0], text)
 
     def test_the_one_in_the_document_fits_scn01(self):
-        root = HERE.parents[2]
-        blocks = re.findall(r"```yaml\n(.*?)```", (root / "lpmn-api.md").read_text(), re.S)
-        Gateway((root / "examples/SCN01-lpmn.yaml").read_text(), next(b for b in blocks if "adapters:" in b))
+        root = HERE.parents[3]
+        blocks = re.findall(r"```yaml\n(.*?)```", (root / "docs/lpmn-api.md").read_text(), re.S)
+        Gateway((root / "docs/examples/SCN01-lpmn.yaml").read_text(), next(b for b in blocks if "adapters:" in b))
 
 
 class Storage(Case):

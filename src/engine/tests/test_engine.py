@@ -1,4 +1,4 @@
-"""One test per rule of v5/lpmn-runtime.md §3 (section in each docstring). Run: python3 -m unittest"""
+"""One test per rule of docs/lpmn-runtime.md §3 (section in each docstring). Run: python3 -m unittest"""
 import json
 import pathlib
 import re
@@ -99,7 +99,7 @@ class Expressions(unittest.TestCase):
                 X.parse(bad)
 
     def test_documented_examples_parse(self):
-        text = (HERE.parents[2] / "lpmn-expressions.md").read_text()
+        text = (HERE.parents[3] / "docs/lpmn-expressions.md").read_text()
         block = re.search(r"## 8\..*?```text\n(.*?)```", text, re.S).group(1)
         for line in filter(None, (re.sub(r"#.*", "", l).strip() for l in block.splitlines())):
             (X.parse_effect if re.search(r"[^=!<>]=[^=]", line) else X.parse)(line)
@@ -561,7 +561,7 @@ class NotationExample(unittest.TestCase):
 
     def test_sql_course(self):
         from lpmn_engine.model import load_yaml
-        notation = (HERE.parents[2] / "lpmn-notation.md").read_text()
+        notation = (HERE.parents[3] / "docs/lpmn-notation.md").read_text()
         text = next(b for b in re.findall(r"```yaml\n(.*?)```", notation, re.S) if b.startswith("model: sqlCourse"))
         eng = Engine(load_model(text))
         people = {"TRAINER": ["T"], "LEARNER": ["L1", "L2", "L3"]}

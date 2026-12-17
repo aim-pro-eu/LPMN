@@ -1,4 +1,4 @@
-"""LPMN expression language (v5/lpmn-expressions.md): parser, name checks and evaluator.
+"""LPMN expression language (docs/lpmn-expressions.md): parser, name checks and evaluator.
 
 Expressions are pure and always terminate. `parse` gives a tuple tree, `check` finds names that do
 not exist in the model, `evaluate` computes a value in an `Env`.

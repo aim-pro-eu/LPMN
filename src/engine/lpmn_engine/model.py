@@ -1,7 +1,7 @@
 """Loads an LPMN v5 YAML model and expands every shorthand of notation §9.
 
 The loader parses every expression and checks the names and the structure the engine relies on.
-It is not the full validator of metamodel §12: run v5/tools/check_v5.py as well.
+It is not the full validator of metamodel §12: run src/tools/check_v5.py as well.
 """
 from __future__ import annotations
 

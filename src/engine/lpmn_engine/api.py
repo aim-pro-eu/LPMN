@@ -1,4 +1,4 @@
-"""The engine side of the LPMN Engine API (v5/lpmn-api.md): JSON messages in, JSON messages out.
+"""The engine side of the LPMN Engine API (docs/lpmn-api.md): JSON messages in, JSON messages out.
 
 One `CourseApi` is one course. Its only caller is the gateway, or a host that plays its part: it
 passes the time, and names work and people by their LPMN ids. Adapters, references, routes and

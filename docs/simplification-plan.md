@@ -1,6 +1,6 @@
 # LPMN v5 — simplification and renaming plan
 
-Plan for the fifth draft of LPMN, starting from [draft 4.5](../v4/learning-process-language-spec-v4.md) ("v4" below), its [execution semantics](../v4/lpmn-execution-semantics.md), the six [v4 scenario models](../v4/examples/) and the [draft-4 evaluation](../v4/draft4-evaluation.md).
+Plan for the fifth draft of LPMN, starting from [draft 4.5](old/v4/learning-process-language-spec-v4.md) ("v4" below), its [execution semantics](old/v4/lpmn-execution-semantics.md), the six [v4 scenario models](old/v4/examples/) and the [draft-4 evaluation](old/v4/draft4-evaluation.md).
 
 Goal: make the language easier for people to read and write, applying **one way to say each thing** strictly, **without changing what models can express or how they execute**. Every v4 model has a v5 equivalent, obtained by a mechanical rewrite.
 
@@ -185,8 +185,8 @@ Rule for overlap: each fact is stated normatively in one document; the others li
 
 Also in v5:
 
-- `examples/SCN01-lpmn.yaml` … `SCN06-lpmn.yaml`: the six v4 models rewritten in the v5 notation, same behaviour.
-- `tools/check_v5.py`: structural checker for the v5 notation (node kinds, sugar expansion, jumps, effect targets, roles, calls), which also reports v4 keys with their v5 replacement.
+- `docs/examples/SCN01-lpmn.yaml` … `SCN06-lpmn.yaml`: the six v4 models rewritten in the v5 notation, same behaviour.
+- `src/tools/check_v5.py`: structural checker for the v5 notation (node kinds, sugar expansion, jumps, effect targets, roles, calls), which also reports v4 keys with their v5 replacement.
 
 ---
 

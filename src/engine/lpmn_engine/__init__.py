@@ -1,4 +1,4 @@
-"""Prototype engine for LPMN draft 5. See v5/engine/README.md."""
+"""Prototype engine for LPMN draft 5. See src/engine/README.md."""
 from .api import CourseApi
 from .engine import Engine
 from .model import ModelError, load_model

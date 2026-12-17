@@ -1,4 +1,4 @@
-"""The engine side of v5/lpmn-api.md. Run: python3 -m unittest discover -s v5/engine/tests"""
+"""The engine side of docs/lpmn-api.md. Run: python3 -m unittest discover -s src/engine/tests"""
 import json
 import pathlib
 import random
@@ -246,7 +246,7 @@ class Kinds(unittest.TestCase):
 
     def test_generate(self):
         """Each fragment is a work item of its own; an invalid one leaves it open."""
-        notation = (HERE.parents[2] / "lpmn-notation.md").read_text()
+        notation = (HERE.parents[3] / "docs/lpmn-notation.md").read_text()
         text = next(b for b in re.findall(r"```yaml\n(.*?)```", notation, re.S) if b.startswith("model: sqlCourse"))
         a = CourseApi(load_model(text), "c")
         a.n = 0
@@ -346,10 +346,10 @@ class Schemas(unittest.TestCase):
 
 class Proposal(unittest.TestCase):
     def test_the_policy_in_the_document_fits_scn01(self):
-        root = HERE.parents[2]
-        blocks = re.findall(r"```yaml\n(.*?)```", (root / "lpmn-api.md").read_text(), re.S)
+        root = HERE.parents[3]
+        blocks = re.findall(r"```yaml\n(.*?)```", (root / "docs/lpmn-api.md").read_text(), re.S)
         policy = next(load_yaml(b)["completion"] for b in blocks if "completion:" in b)
-        CourseApi(load_model((root / "examples/SCN01-lpmn.yaml").read_text()), "c", completion=policy)
+        CourseApi(load_model((root / "docs/examples/SCN01-lpmn.yaml").read_text()), "c", completion=policy)
 
 
 class Replay(unittest.TestCase):

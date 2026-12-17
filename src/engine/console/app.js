@@ -1,5 +1,5 @@
 "use strict";
-// The trainer console: an adapter of the LPMN gateway (v5/lpmn-api.md) that runs in the browser.
+// The trainer console: an adapter of the LPMN gateway (docs/lpmn-api.md) that runs in the browser.
 // It knows nothing of any model. Forms come from the JSON Schema in each work item.
 // Names of people are kept in this browser only; the gateway knows them by id.
 

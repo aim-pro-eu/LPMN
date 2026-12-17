@@ -1,13 +1,13 @@
 # LPMN engine prototype
 
-Executes LPMN draft-5 models with the semantics of [lpmn-runtime.md](../lpmn-runtime.md) §3. It is a pure Python library with no clock, threads, network or database, so it can later sit beside alm's `LearningService`. The engine side of the [LPMN Engine API](../lpmn-api.md) is implemented on top of it. The [gateway](lpmn_gateway.py) sits between it and the adapters. The only adapter so far is a trainer console. It is not connected to alm.
+Executes LPMN draft-5 models with the semantics of [lpmn-runtime.md](../../docs/lpmn-runtime.md) §3. It is a pure Python library with no clock, threads, network or database, so it can later sit beside alm's `LearningService`. The engine side of the [LPMN Engine API](../../docs/lpmn-api.md) is implemented on top of it. The [gateway](lpmn_gateway.py) sits between it and the adapters. The only adapter so far is a trainer console. It is not connected to alm.
 
 It needs Python 3.9+ and PyYAML.
 
 ```bash
-python3 v5/engine/simulate.py                       # the six scenarios, 50 random courses each
-python3 v5/engine/simulate.py SCN04 --seed 3 --log  # one course, with its log
-python3 -m unittest discover -s v5/engine/tests     # the runtime rules, the API, the gateway and the server
+python3 src/engine/simulate.py                       # the six scenarios, 50 random courses each
+python3 src/engine/simulate.py SCN04 --seed 3 --log  # one course, with its log
+python3 -m unittest discover -s src/engine/tests     # the runtime rules, the API, the gateway and the server
 ```
 
 ## How it works
@@ -39,14 +39,14 @@ api.events(after=0)                                   # the numbered feed
 ```
 
 - **Commands** are accepted completely or refused with a code. Sending one again returns the same receipt and does nothing.
-- **Who may complete work** is the `completion` policy ([API §7](../lpmn-api.md#7-deployment-file)). By default it is the activity's `TRAINER`, if it has one, otherwise any performer.
+- **Who may complete work** is the `completion` policy ([API §7](../../docs/lpmn-api.md#7-deployment-file)). By default it is the activity's `TRAINER`, if it has one, otherwise any performer.
 - **Persistence:** the same commands always give the same execution, so `api.journal` (JSON) is the saved state, and `CourseApi.replay` restores the course, its receipts and its feed. Storing the journal is up to the host. If a call raises an exception instead of returning a receipt, that is a bug: discard the object and replay.
 - **In Python**, `Engine` can also be used directly (`start`, `contribute`, `complete`, `choose`, `advance`, ...), which is what the API and the runtime tests do.
 - **Jumps:** running work is a tree of scopes, and a jump cancels one subtree. This has the effect of the epochs of runtime §4.10.
 
 ### The gateway
 
-Adapters do not call the engine but the gateway, which serves one model with its [deployment file](../lpmn-api.md#7-deployment-file) and any number of courses:
+Adapters do not call the engine but the gateway, which serves one model with its [deployment file](../../docs/lpmn-api.md#7-deployment-file) and any number of courses:
 
 ```python
 from lpmn_gateway import FileStore, Gateway
@@ -67,7 +67,7 @@ g.tick(g.next_wakeup)                                 # the host calls this when
 ### The trainer console
 
 ```bash
-python3 v5/engine/lpmn_server.py v5/examples/SCN01-lpmn.yaml v5/examples/deployments/SCN01-console.yaml --store scn01.jsonl --demo
+python3 src/engine/lpmn_server.py docs/examples/SCN01-lpmn.yaml deployments/SCN01-console.yaml --store scn01.jsonl --demo
 ```
 
 It prints the address to open. The page starts courses, adds people, and shows the open work with a form for each. `--demo` adds a button that moves the clock to the next deadline.

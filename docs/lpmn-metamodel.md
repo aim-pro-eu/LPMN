@@ -53,7 +53,7 @@ LPMN models learning processes (courses, workshops, exercises, assessments), in 
 - **Pure expressions.** Conditions and bindings never change state. State changes only through effects.
 - **Small marking.** Only what decides *what can happen next* becomes a CPN token. History, details and the content of artifacts are records kept by the engine.
 - **One way to say each thing.** One concept per class and one name per concept. Shorthands exist only in the notation, and each has exactly one expansion into this metamodel.
-- **Jjodel-first.** The metamodel is implemented in [Jjodel](https://www.jjodel.io) as it is written here: every class, attribute and multiplicity has a direct JjScript translation, every name is a legal Jjodel name, and an element's name is its Jjodel instance name (§2.1). The Jjodel artefacts are in [jjodel/](jjodel/).
+- **Jjodel-first.** The metamodel is implemented in [Jjodel](https://www.jjodel.io) as it is written here: every class, attribute and multiplicity has a direct JjScript translation, every name is a legal Jjodel name, and an element's name is its Jjodel instance name (§2.1). The Jjodel artefacts are in [jjodel/](../jjodel/).
 
 ### 1.3 Concepts at a glance
 
@@ -101,7 +101,7 @@ Class listings use a TypeScript-like syntax:
 
 ### 2.1 Jjodel mapping
 
-The classes of this document are a Jjodel metamodel as written; [jjodel/lpmn-metamodel.jjscript](jjodel/lpmn-metamodel.jjscript) is its JjScript transcription and [jjodel/lpmn-metamodel.jjel-rules](jjodel/lpmn-metamodel.jjel-rules) holds the rules of §12 that JjEL can check.
+The classes of this document are a Jjodel metamodel as written; [jjodel/metamodel/lpmn-metamodel.jjscript](../jjodel/metamodel/lpmn-metamodel.jjscript) is its JjScript transcription and [jjodel/metamodel/lpmn-metamodel.jjel-rules](../jjodel/metamodel/lpmn-metamodel.jjel-rules) holds the rules of §12 that JjEL can check.
 
 | Here | Jjodel |
 | --- | --- |

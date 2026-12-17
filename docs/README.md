@@ -15,9 +15,9 @@ Draft 5 makes draft 4.5 simpler to read and write, with one way to say each thin
 | [lpmn-api.md](lpmn-api.md) | *(proposal)* a system-neutral API between an engine and external systems | want to connect an engine to an LMS, an agent or alm |
 | [simplification-plan.md](simplification-plan.md) | the analysis of draft 4 and the decisions behind draft 5 | want to know why |
 | [examples/](examples/) | the six Rennes scenarios (SCN01–SCN06) in the v5 notation | want complete models |
-| [jjodel/](jjodel/) | the metamodel as a Jjodel JjScript and the structural rules as JjEL validation rules | want to edit or validate models in Jjodel |
-| [tools/check_v5.py](tools/check_v5.py) | a structural checker: `python3 tools/check_v5.py examples/*.yaml` | write models |
-| [engine/](engine/) | a prototype engine that executes models, and a simulator for the six scenarios | want to run models, or build an engine |
+| [jjodel/](../jjodel/) | the metamodel as a Jjodel JjScript and the structural rules as JjEL validation rules | want to edit or validate models in Jjodel |
+| [src/tools/check_v5.py](../src/tools/check_v5.py) | a structural checker: `python3 src/tools/check_v5.py docs/examples/*.yaml`, from the repository root | write models |
+| [src/engine/](../src/engine/) | a prototype engine that executes models, and a simulator for the six scenarios | want to run models, or build an engine |
 
 **First read for authors:** notation §2 (an example), §10 (which construct to use), §11 (quick reference); then the expression language §1 (at a glance).
 

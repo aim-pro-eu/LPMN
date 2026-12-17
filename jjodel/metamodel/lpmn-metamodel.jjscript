@@ -1,5 +1,5 @@
 # LPMN Metamodel (draft 5) - Jjodel M2 script
-# Source: v5/lpmn-metamodel.md, transcribed one to one (metamodel section 2.1).
+# Source: docs/lpmn-metamodel.md, transcribed one to one (metamodel section 2.1).
 
 # 1. Enumerations
 create enum EActivityType

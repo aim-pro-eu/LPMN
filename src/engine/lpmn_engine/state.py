@@ -1,4 +1,4 @@
-"""Runtime records (v5/lpmn-runtime.md §1) and the typing of values that enter the engine."""
+"""Runtime records (docs/lpmn-runtime.md §1) and the typing of values that enter the engine."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -13,7 +13,7 @@ from .model import Field, Model, Type
 class Refused(Exception):
     """A command the engine does not accept. The state has not changed.
 
-    `code` is one of v5/lpmn-api.md §4; `details` has the facts behind it, as JSON values.
+    `code` is one of docs/lpmn-api.md §4; `details` has the facts behind it, as JSON values.
     """
 
     def __init__(self, message: str, code: str = "INVALID_VALUE", **details):

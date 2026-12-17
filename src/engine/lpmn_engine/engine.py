@@ -1,4 +1,4 @@
-"""LPMN engine: executes a model with the semantics of v5/lpmn-runtime.md §3.
+"""LPMN engine: executes a model with the semantics of docs/lpmn-runtime.md §3.
 
 A pure library. It has no clock, no threads and no I/O: the host sends commands (a person handed
 something in, time has passed, a service answered) and reads what is pending. The same commands
@@ -57,7 +57,7 @@ class Frame:
             parent.children.append(self)
 
     def open_work(self, id: str):
-        """Something outside must answer before this frame goes on (v5/lpmn-api.md §3)."""
+        """Something outside must answer before this frame goes on (docs/lpmn-api.md §3)."""
         self.work = id
         self.eng.work[id] = self
         self.eng.log("WORK_OPENED", id)
@@ -687,7 +687,7 @@ def cardinality_problem(definition: M.Process, people: Dict[str, LSet]) -> Optio
 # ---------------------------------------------------------------------------------------- policy
 
 class CompletionPolicy:
-    """Who may complete, and hand in, the work of people (v5/lpmn-api.md §7).
+    """Who may complete, and hand in, the work of people (docs/lpmn-api.md §7).
 
     {"default": ROLE | "ANY", "activities": {name: {"completeBy": [ROLE, ...] | "ANY" | "ALL",
                                                     "contributeBy": [ROLE, ...] | "ANY"}}}

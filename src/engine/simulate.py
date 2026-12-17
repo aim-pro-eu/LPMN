@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Plays the six example scenarios with synthetic people.
 
-    python3 v5/engine/simulate.py                 # every scenario, 50 random courses each
-    python3 v5/engine/simulate.py SCN04 --seed 3 --log    # one course, with its log
+    python3 src/engine/simulate.py                 # every scenario, 50 random courses each
+    python3 src/engine/simulate.py SCN04 --seed 3 --log    # one course, with its log
 
 People hand in random but well-typed work, sometimes late and sometimes not at all, so timeouts,
 remediations and retries all occur. Every course is played through the gateway
@@ -22,7 +22,7 @@ from lpmn_engine import model as M                                          # no
 from lpmn_engine.state import timestamp                                     # noqa: E402
 from lpmn_gateway import Gateway, MemoryStore                               # noqa: E402
 
-EXAMPLES = pathlib.Path(__file__).resolve().parents[1] / "examples"
+EXAMPLES = pathlib.Path(__file__).resolve().parents[2] / "docs/examples"
 START = "2027-01-11T09:00:00Z"
 L = lambda n: [f"L{i + 1}" for i in range(n)]
 

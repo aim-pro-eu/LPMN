@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The gateway over HTTP, for adapters (v5/lpmn-api.md §8), and the trainer console.
+"""The gateway over HTTP, for adapters (docs/lpmn-api.md §8), and the trainer console.
 
-    python3 v5/engine/lpmn_server.py MODEL DEPLOYMENT --store courses.jsonl
+    python3 src/engine/lpmn_server.py MODEL DEPLOYMENT --store courses.jsonl
 
 Each adapter has a token and sends it as `Authorization: Bearer ...`. The tokens are in a file that
 is created on first use. The console is a page that works as the adapter named with `--console`.
