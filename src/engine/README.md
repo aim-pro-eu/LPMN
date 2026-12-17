@@ -82,7 +82,6 @@ It prints the address to open. The page starts courses, adds people, and shows t
 - Static type checking: a comparison of the wrong types is found only when it is evaluated. In a condition it counts as `false` and is logged as `EXPRESSION_ERROR`, so look for those.
 - The full validation of metamodel §12: use [check_v5.py](../tools/check_v5.py) too.
 - Soundness of generated fragments; constraint `strategies`.
-- Enforcing an agent's `writes`. `reads` is applied: an agent's work item shows only the state its profile may read.
 - Reading or writing the whole `member.mastery` map.
 - Pausing a course, and changing the model of a running one.
 

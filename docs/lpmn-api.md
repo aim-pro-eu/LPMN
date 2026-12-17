@@ -71,14 +71,14 @@ The gateway uses the same three on the engine, with three differences: work is a
 }
 ```
 
-`accepts` is a JSON Schema per output, derived from the model, so an adapter can build a form or check a payload without knowing LPMN. (The schema above is shortened.) Not shown: the activity's description and resources; `outputs` handed in so far; `contributeBy` and `doneBy`; and for agents, `state`, what their profile may read. `refs` holds the references this adapter has linked to the work, and `people` those it has linked to the people in it (§5). Both are as they are when the item is read, also in an old event. `completeBy` lists who may complete it under the engine's policy (§7), so an adapter shows the button only to them.
+`accepts` is a JSON Schema per output, derived from the model, so an adapter can build a form or check a payload without knowing LPMN. (The schema above is shortened.) Not shown: the activity's description and resources; `outputs` handed in so far; `contributeBy` and `doneBy`; and for agents, `state`: that of the work's member and group, and of the course (runtime §3.4.2). `agents` lists the agent profiles of the activity, and `capabilities` gives the capabilities of each, and of the generator for `GENERATE`, so that the external system can choose the right agent. `refs` holds the references this adapter has linked to the work, and `people` those it has linked to the people in it (§5). Both are as they are when the item is read, also in an old event. `completeBy` lists who may complete it under the engine's policy (§7), so an adapter shows the button only to them.
 
 | `kind` | Opened when | Who may answer | `accepts` |
 | --- | --- | --- | --- |
 | `PERFORM` | an activity with performers is running | the performers the policy allows | the activity's outputs |
 | `AGENT` | an activity with only agents is running | an assigned agent | the activity's outputs |
 | `SERVICE` | an `invokes` activity is running; `input` holds the arguments | the routed adapter | the service's outputs |
-| `GENERATE` | an adaptive activity needs a fragment, once per fragment; `input` holds goals, constraints, performers and the readable state | the routed adapter | `process`: an LPMN process |
+| `GENERATE` | an adaptive activity needs a fragment, once per fragment; `input` holds goals, constraints, performers, and as `state` the paths of `adaptive.reads`, or all the activity sees (runtime §3.8) | the routed adapter | `process`: an LPMN process |
 | `CHOOSE` | a choice is open | a chooser | `option`: one of the labels |
 
 - An activity waiting for a room or an agent is not open, so it has no work item yet.
@@ -299,6 +299,5 @@ Real external systems were **not** tried.
 | Who completes the work | not a matter for LPMN. Work is complete when the engine accepts `work.complete`; who may send it is engine policy (§7) |
 | An agent fails | `onError` runs, with code `AGENT_FAILED`. Adapters retry first, and `check_v5.py` warns if there is no handler. Added to the v5 specification |
 | Wrong enrolment data | not a matter for LPMN either: provided attributes stay fixed in the model's semantics (runtime §3.1). A correction would be an audited engine command that affects only later decisions; `person.correct` is reserved, not designed |
-| May an agent change state directly? | no: only through outputs and effects, so this API has no command that writes state. An agent's `writes` limits what those effects may change. Made explicit in the v5 specification |
 
 No decision is open.

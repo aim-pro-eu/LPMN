@@ -627,15 +627,6 @@ set D07_reconsider.parentCompetence = D07
 set G_justify.competence = D07_justify
 set G_reconsider.competence = D07_reconsider
 
-# Resources
-set aiClassroomAssistant.goals = G_justify
-set decisionLogTemplate.goals = G_justify
-set decisionLogTemplate.goals = G_reconsider
-set pupilRoleCards.goals = G_justify
-set suggestionCards.goals = G_justify
-set feedbackGuide.goals = G_justify
-set feedbackGuide.goals = G_reconsider
-
 # Process aiMicroteachingCourse
 set rc_aiMicroteachingCourse_TRAINER.role = TRAINER
 set rc_aiMicroteachingCourse_LEARNER.role = LEARNER

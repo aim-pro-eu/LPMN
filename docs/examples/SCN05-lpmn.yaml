@@ -130,20 +130,15 @@ resources:
       Used by the teachers to create materials. It is the object of co-creation, not a process
       agent. No identifiable learner information may go into prompts.
   - { name: makingOfTemplate, title: "Making-of record template (prompts, first draft, edits, reasons)",
-      type: DOCUMENT, uri: "https://example.org/scn05/making-of-template.docx",
-      goals: [G_adapt, G_justify] }
+      type: DOCUMENT, uri: "https://example.org/scn05/making-of-template.docx" }
   - { name: courseManuals, title: "Course manuals and current regulations (hygiene, care, construction safety)",
-      type: DOCUMENT, uri: "https://example.org/scn05/course-manuals",
-      goals: [G_adapt] }
+      type: DOCUMENT, uri: "https://example.org/scn05/course-manuals" }
   - { name: readingLevelGuide, title: "Guide to learners' reading levels",
-      type: DOCUMENT, uri: "https://example.org/scn05/reading-level-guide.pdf",
-      goals: [G_adapt] }
+      type: DOCUMENT, uri: "https://example.org/scn05/reading-level-guide.pdf" }
   - { name: reviewChecklist, title: "Review checklist (accuracy, safety, level, transparency about AI use, no identifiable learner information)",
-      type: DOCUMENT, uri: "https://example.org/scn05/review-checklist.pdf",
-      goals: [G_adapt, G_justify] }
+      type: DOCUMENT, uri: "https://example.org/scn05/review-checklist.pdf" }
   - { name: techniqueLibraryPlatform, title: "School's shared library of making-of records and techniques (platform)",
       type: INTERACTIVE, uri: "https://example.org/scn05/technique-library",
-      goals: [G_adapt, G_justify],
       description: "The platform; its content in the process is course.techniqueLibrary." }
 
 processes:

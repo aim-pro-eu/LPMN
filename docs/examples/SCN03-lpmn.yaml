@@ -130,22 +130,19 @@ resources:
     title: "AI classroom assistant (grouping pupils, questions at different levels)"
     type: TOOL
     uri: "https://example.org/scn03/ai-classroom-assistant"
-    goals: [G_justify]
     description: >-
       Used live by the trainee during the segment. It is the object of the decision, not a
       process agent.
   - { name: decisionLogTemplate, title: "Decision log template (suggestion, evidence seen, accept/adapt/reject, why)",
-      type: DOCUMENT, uri: "https://example.org/scn03/decision-log-template.pdf",
-      goals: [G_justify, G_reconsider] }
+      type: DOCUMENT, uri: "https://example.org/scn03/decision-log-template.pdf" }
   - { name: pupilRoleCards, title: "Pupil role cards for peers (behaviour that creates classroom evidence)",
       type: DOCUMENT, uri: "https://example.org/scn03/pupil-role-cards.pdf",
-      goals: [G_justify], modality: IN_PERSON }
+      modality: IN_PERSON }
   - { name: suggestionCards, title: "Pre-generated AI suggestion cards (backup if the live tool fails)",
       type: DOCUMENT, uri: "https://example.org/scn03/suggestion-cards.pdf",
-      goals: [G_justify], modality: IN_PERSON }
+      modality: IN_PERSON }
   - { name: feedbackGuide, title: "Peer and tutor feedback guide",
-      type: DOCUMENT, uri: "https://example.org/scn03/feedback-guide.pdf",
-      goals: [G_justify, G_reconsider] }
+      type: DOCUMENT, uri: "https://example.org/scn03/feedback-guide.pdf" }
 
 processes:
   # =======================================================================================

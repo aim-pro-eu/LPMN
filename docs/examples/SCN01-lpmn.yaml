@@ -95,14 +95,12 @@ state:
 resources:
   - { name: genaiAssistant, title: "General-purpose generative AI chat assistant", type: TOOL,
       uri: "https://example.org/scn01/genai-assistant",
-      goals: [G_construct],
       description: "Used by people during activities; it is the object of learning, not a process agent." }
   - { name: promptMovesCard, title: "'Prompt moves' tick card (blank)", type: DOCUMENT,
       uri: "https://example.org/scn01/prompt-moves-card.pdf",
-      goals: [G_identify], modality: IN_PERSON }
+      modality: IN_PERSON }
   - { name: fictionalCustomers, title: "Fictional customer details sheet", type: DATASET,
       uri: "https://example.org/scn01/fictional-customers.csv",
-      goals: [G_construct],
       description: "Only fictional customer data may be put into prompts (scenario constraint)." }
 
 processes:

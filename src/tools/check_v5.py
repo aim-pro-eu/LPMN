@@ -44,7 +44,7 @@ BLOCK_KEYS = {
     "repeat": {"repeat", "until", "maxIterations", "name", "title", "description"},
 }
 HANDLER_KEYS = {"do", "jumpTo", "maxAttempts", "exhausted"}
-ADAPTIVE_KEYS = {"constraints", "generator", "until", "maxIterations", "fallback"}
+ADAPTIVE_KEYS = {"constraints", "generator", "reads", "until", "maxIterations", "fallback"}
 CONSTRAINT_KEYS = {"maxActivities", "maxDuration", "modalities", "types", "requiredTypes", "lastType",
                    "agents", "resources", "strategies"}
 OUTPUT_KEYS = {"name", "type", "default", "description", "authors", "given", "previous", "ensure"}
@@ -58,12 +58,11 @@ V4_KEYS = {
     "groupAttributes": "state.group",
     "contextAttributes": "state.course",
     "interface": "the keys directly under the process (people -> roles)",
-    "tools": "services",
+    "tools": "services (of the model; agent profiles have none)",
     "input": "with",
     "prerequisites": "requires",
     "onPrerequisiteFailed": "onUnmet",
     "contributes": "goals",
-    "covers": "goals",
     "estimatedDuration": "duration",
     "exitCondition": "until",
     "taskTypes": "types",
@@ -79,6 +78,8 @@ V4_KEYS = {
 }
 ELEMENT_LISTS = ("roles", "competences", "goals", "strategies", "artifactTypes", "agents", "services", "resources")
 ELEMENT_KEYS = {"name", "title", "description"}
+AGENT_KEYS = ELEMENT_KEYS | {"capabilities"}
+RESOURCE_KEYS = ELEMENT_KEYS | {"type", "uri", "modality", "duration", "capacity"}
 
 EFFECT_RE = re.compile(r"^\s*((?:member|group|course|process)\.[A-Za-z_][A-Za-z0-9_]*(?:\[@[^\]]+\])?)"
                        r"\s*(\+=|=)(?!=)\s*(.+)$", re.S)
@@ -231,7 +232,7 @@ class Checker:
                 self.err("roles", f"{rid} is predefined; do not declare it")
             self.roles.add(rid)
         self.goals = {g.get("name") for g in model.get("goals") or []}
-        comps = {c.get("name") for c in model.get("competences") or []}
+        comps = self.competences = {c.get("name") for c in model.get("competences") or []}
         for g in model.get("goals") or []:
             if g.get("competence") not in comps:
                 self.err(f"goal {g.get('name')}", f"competence {g.get('competence')} is not declared")
@@ -278,15 +279,15 @@ class Checker:
                     self.provided.add(f"{scope}.{n}")
             self.attr_types[scope] = names
 
+        for r in model.get("resources") or []:
+            for k in set(r) - RESOURCE_KEYS - set(V4_KEYS):
+                self.err(f"resource {r.get('name')}", f"unknown key `{k}`")
         for aid, a in self.agents.items():
-            for s in a.get("services") or []:
-                if s not in self.services:
-                    self.err(f"agent {aid}", f"service {s} is not declared")
-            for p in a.get("writes") or []:
-                if str(p).split("[")[0] in self.provided:
-                    self.err(f"agent {aid}", f"writes provided attribute {p}")
-                if str(p).startswith("context."):
-                    self.err(f"agent {aid}", f"`{p}`: `context` is draft 4; use `course`")
+            for k in set(a) - AGENT_KEYS - set(V4_KEYS):
+                self.err(f"agent {aid}", f"unknown key `{k}`")
+            for c in a.get("capabilities") or []:
+                if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", str(c)):
+                    self.err(f"agent {aid}", f"capability {c!r} is not in kebab-case")
 
         procs = model.get("processes") or []
         if not procs:
@@ -370,7 +371,7 @@ class Checker:
             if kind == "activity":
                 self.check_activity(node, path, fes, f"{where}/{node['activity']}", ids)
             elif kind == "update":
-                self.check_effects(node, fes, f"{where}/{node['update']}", agent_only=False)
+                self.check_effects(node, fes, f"{where}/{node['update']}")
 
     def node_kind(self, node, w):
         kinds = [k for k in ("activity", "update", "wait", "if", "parallel", "choice", "repeat") if k in node]
@@ -571,6 +572,8 @@ class Checker:
                 self.warn(where, f"fallback process {ad['fallback']} is not in this file")
             if ad.get("generator") and ad["generator"] not in self.agents:
                 self.err(where, f"generator {ad['generator']} is not a declared agent profile")
+            if "reads" in ad:
+                self.check_reads(ad["reads"], where, ctx)
             if "until" in ad:
                 self.check_expr(ad["until"], where, ctx, "until")
             elif "people" not in ctx:
@@ -639,7 +642,7 @@ class Checker:
                 self.check_expr(v, where, ctx, f"given.{k}")
             if "ensure" in o:
                 self.check_expr(o["ensure"], where, ctx, "ensure")
-        self.check_effects(a, fes, where, agent_only=bool(agents) and not perf and not content)
+        self.check_effects(a, fes, where)
         # handlers
         if not top:
             return
@@ -703,15 +706,34 @@ class Checker:
             if inner and inner[-1] not in tpath:
                 self.err(where, f"{h}.jumpTo {t} leaves the forEach block of its run")
 
-    def check_effects(self, a, fes, where, agent_only):
+    def check_reads(self, paths, where, ctx):
+        """The state passed to a fragment generator (metamodel §12.7)."""
+        if not isinstance(paths, list) or not paths:
+            self.err(where, "adaptive.reads is a list of at least one state path; leave it out to pass everything")
+            return
+        process = self.processes[self.proc["name"]]
+        known = {**{scope: set(attrs) for scope, attrs in self.attr_types.items()},
+                 "process": {f.get("name") for k in ("inputs", "outputs") for f in process.get(k) or []}}
+        for path in paths:
+            m = re.fullmatch(r"(member|group|course|process)\.(\w+)(?:\[@(\w+)\])?", str(path))
+            if not m:
+                self.err(where, f"adaptive.reads: `{path}` is not a state path")
+                continue
+            root, attr, competence = m.groups()
+            if (root == "member" and "people" not in ctx) or (root == "group" and "groups" not in ctx):
+                self.err(where, f"adaptive.reads: `{path}` is not available here")
+            elif root == "member" and attr == "mastery":
+                if competence and competence not in self.competences:
+                    self.err(where, f"adaptive.reads: competence {competence} is not declared")
+            elif competence or attr not in known[root]:
+                self.err(where, f"adaptive.reads: `{path}` does not exist")
+
+    def check_effects(self, a, fes, where):
         ctx = {k for k, _ in fes}
         par = bool(fes) and fes[-1][1] == "PARALLEL"
         effects = a.get("effects") or []
         if "update" in a and not effects:
             self.err(where, "an update step has at least one effect")
-        writes = set()
-        for ag in a.get("agents") or []:
-            writes |= {str(p) for p in (self.agents.get(ag) or {}).get("writes") or []}
         for e in effects:
             if isinstance(e, dict):
                 self.err(where, f"effect {e!r} is draft 4: write `path = value` or `path += value`")
@@ -743,9 +765,6 @@ class Checker:
                     self.err(where, f"concurrent runs set {target}: use +=")
             if root == "course" and par and op == "=":
                 self.warn(where, f"concurrent runs set {target}: they overwrite each other")
-            if agent_only and not any(target == w or target.startswith(w + ".") or target.startswith(w + "[")
-                                      for w in writes):
-                self.err(where, f"effect on {target} is not covered by the `writes` of its agents")
 
 
 def main(paths):

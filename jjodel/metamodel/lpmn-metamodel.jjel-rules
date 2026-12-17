@@ -131,17 +131,11 @@ with {p: (self.target ?? "").split("[")[0].split("."), s: StateSchema.allInstanc
 do p.size < 2 or s == null
 or (if p[0] == "member" then s.member else if p[0] == "group" then s.group else if p[0] == "course" then s.course else []).none(a => a.name == p[1] and a.provided)
 
-rule agentDoesNotWriteProvided on AgentProfile message "An agent profile cannot list a provided attribute in writes"
-with {s: StateSchema.allInstances.first()}
-do s == null or self.writes.all(w => with {p: (w ?? "").split("[")[0].split(".")}
-do p.size < 2 or (if p[0] == "member" then s.member else if p[0] == "group" then s.group else if p[0] == "course" then s.course else []).none(a => a.name == p[1] and a.provided))
+rule capabilitiesKebabCase on AgentProfile message "An agent profile's capabilities are in kebab-case"
+self.capabilities.all(c => c != null and c.matches("^[a-z0-9]+(-[a-z0-9]+)*$"))
 
 rule processOutputsHaveDefault on Process message "Every process output is optional or has a default value"
 self.outputs.all(o => o.optional or o.defaultValue != null)
-
-rule agentOnlyEffectsCovered on Activity message "In an activity with agents and no performers, every effect target must be covered by the writes of one of its agents"
-self.performers.isNotEmpty or self.agents.isEmpty
-or self.effects.all(e => e.target == null or self.agents.any(a => a.writes.any(w => e.target == w or e.target.startsWith(w + ".") or e.target.startsWith(w + "["))))
 
 -- 12.6 Handlers
 
@@ -161,9 +155,6 @@ or self.requires.all(r => r.goal != null)
 
 rule targetLevelInRange on Goal message "A goal's target level is in [0, 1]"
 self.targetLevel != null and self.targetLevel.between(0, 1)
-
-rule difficultyInRange on EducationalResource message "Difficulty is in [0, 1]"
-self.difficulty == null or self.difficulty.between(0, 1)
 
 rule cardinalityBounds on RoleCardinality message "A role cardinality has min >= 0 and max, if given, >= min"
 self.min != null and self.min >= 0 and (self.max == null or self.max >= self.min)

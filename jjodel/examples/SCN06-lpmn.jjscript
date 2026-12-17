@@ -523,15 +523,6 @@ set D10_explain.parentCompetence = D10
 set G_divide.competence = D10_divide
 set G_explain.competence = D10_explain
 
-# Resources
-set manufacturerManuals.goals = G_divide
-set companyRules.goals = G_divide
-set companyRules.goals = G_explain
-set nearMissCase.goals = G_divide
-set categoryCard.goals = G_divide
-set categoryCard.goals = G_explain
-set practiceLogTemplate.goals = G_explain
-
 # Process humanAiCollaborationProgramme
 set rc_humanAiCollaborationProgramme_TRAINER.role = TRAINER
 set rc_humanAiCollaborationProgramme_LEARNER.role = LEARNER

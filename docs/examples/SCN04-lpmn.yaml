@@ -141,26 +141,20 @@ resources:
     title: "Candidate AI feedback tools (institutional trial accounts)"
     type: TOOL
     uri: "https://example.org/scn04/candidate-tools"
-    goals: [G_criteria]
     description: >-
       The tools on the cards, tried by the teams on anonymised sample drafts only. They are
       the object of the choice, not process agents.
   - { name: toolCardTemplate, title: "Tool card template (strengths, failures, cost, data permission, accessibility, source of evidence)",
-      type: DOCUMENT, uri: "https://example.org/scn04/tool-card-template.docx",
-      goals: [G_criteria] }
+      type: DOCUMENT, uri: "https://example.org/scn04/tool-card-template.docx" }
   - { name: toolCardBoard, title: "Online board where the tool cards (course.board) are displayed",
-      type: TOOL, uri: "https://example.org/scn04/tool-card-board",
-      goals: [G_criteria, G_justify] }
+      type: TOOL, uri: "https://example.org/scn04/tool-card-board" }
   - { name: selectionMatrix, title: "Selection matrix (task fit, reliability, data protection, accessibility, cost, equity), with a 'no AI' column",
-      type: DOCUMENT, uri: "https://example.org/scn04/selection-matrix.xlsx",
-      goals: [G_criteria, G_justify] }
+      type: DOCUMENT, uri: "https://example.org/scn04/selection-matrix.xlsx" }
   - { name: sampleDrafts, title: "Anonymised sample drafts of student proposals",
       type: DATASET, uri: "https://example.org/scn04/sample-drafts",
-      goals: [G_criteria],
       description: "Only anonymised drafts may be put into a tool (student data protection)." }
   - { name: institutionalGuidance, title: "Institutional guidance on student data, licensing and accessibility",
-      type: DOCUMENT, uri: "https://example.org/scn04/institutional-guidance.pdf",
-      goals: [G_criteria, G_justify] }
+      type: DOCUMENT, uri: "https://example.org/scn04/institutional-guidance.pdf" }
 
 processes:
   # =======================================================================================

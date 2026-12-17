@@ -534,17 +534,6 @@ set D09_justify.parentCompetence = D09
 set G_criteria.competence = D09_criteria
 set G_justify.competence = D09_justify
 
-# Resources
-set candidateFeedbackTools.goals = G_criteria
-set toolCardTemplate.goals = G_criteria
-set toolCardBoard.goals = G_criteria
-set toolCardBoard.goals = G_justify
-set selectionMatrix.goals = G_criteria
-set selectionMatrix.goals = G_justify
-set sampleDrafts.goals = G_criteria
-set institutionalGuidance.goals = G_criteria
-set institutionalGuidance.goals = G_justify
-
 # Process toolSelectionModule
 set rc_toolSelectionModule_TRAINER.role = TRAINER
 set rc_toolSelectionModule_LEARNER.role = LEARNER

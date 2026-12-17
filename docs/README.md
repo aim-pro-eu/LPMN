@@ -37,6 +37,8 @@ Draft 5 makes draft 4.5 simpler to read and write, with one way to say each thin
 | 10 | **Flatter metamodel** | `ProcessInterface`, `DecisionBranch`, `ExclusiveBranch`, `Predicate`/`ValueExpr`/`BindingExpr`, `ProcessDefinition.origin` | folded into `Process`, `IfBlock`, `Branch`, `Expression`; `origin` is runtime |
 | 11 | **Four documents** | spec (guide, expressions, rules, metamodel) + execution semantics | metamodel, notation, expression language, runtime |
 | 12 | **Jjodel-compatible** metamodel: an element's name is its identity and its Jjodel instance name; names are identifiers unique in the model; expressions and state paths are primitive values; no maps; no reserved names (metamodel §2.1) | `id` (unique per kind or process) and `name` (free text); kebab-case ids; `Expression` class; `Map<K, V>` | `name` (unique in the model) and `title`; camelCase / `_` names; `activityType`, `dataType`, `defaultValue`, `arguments`, … in the metamodel, same YAML keys |
+| 13 | **Leaner agent profiles and resources.** An agent profile has only `capabilities`, descriptive labels: an agent sees the state of the work it is assigned to, and changes it only through outputs and effects; educational resources lose their goals and difficulty, which had no effect on execution | agent `tools`, `reads`, `writes`; resource `covers`, `difficulty` | agent `capabilities` |
+| 14 | **State passed to a generator.** `adaptive.reads` lists the state paths a fragment generator receives; without it, all the activity sees | `reads` of the generator's profile | `adaptive: { reads: [...] }` |
 
 ## Migrating a draft-4 model
 
@@ -52,7 +54,8 @@ The rewrite is mechanical. Apply in order:
 | `learner.x` in expressions and paths, `learner` as the element of a run over people | `member.x`, `member` |
 | `documentation:` | `description:` |
 | `type: "T?"` | `type: T \| null` (an optional attribute without `default` defaults to `null`) |
-| `tools:` (model and agent profiles) | `services:` |
+| `tools:` (model) | `services:` |
+| agent profile `tools`, `reads`, `writes` | remove them; describe the agent with `capabilities`. The `reads` of a generator go in `adaptive.reads` |
 | `input:` on an activity | `with:` |
 | `performers: { R1: "people(R1)", ... }` where every role is `people(R)` | `performers: [R1, ...]` |
 | `duration: { expected: a, max: b }` | `duration: a`, `timeout: b` |
@@ -61,7 +64,8 @@ The rewrite is mechanical. Apply in order:
 | `onPrerequisiteFailed`, `$missing` | `onUnmet`, `$unmet` |
 | handler `then: x` | `jumpTo: x` |
 | `contributes: [...]` | `goals: [...]` |
-| resource `covers`, `estimatedDuration` | `goals`, `duration` |
+| resource `covers`, `difficulty` | remove them |
+| resource `estimatedDuration` | `duration` |
 | `adaptive: { goals: g, exitCondition: c, ... }` | `goals: g` on the activity; `adaptive: { until: c, ... }` |
 | constraints `taskTypes`, `requiredTaskTypes`, `lastTaskType` | `types`, `requiredTypes`, `lastType` |
 | output `set: { ... }` | `given: { ... }` |

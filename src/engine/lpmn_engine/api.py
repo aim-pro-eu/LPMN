@@ -330,6 +330,7 @@ class CourseApi:
                                            "schema": {"type": "string", "enum": c.options}}}}
         i = frame.instance
         item.update(attempt=i.attempt, performers=encode(i.assignments), agents=i.agents,
+                    capabilities=self._capabilities(i.agents),
                     uses=[_artifact(a) if isinstance(a, Artifact) else encode(a) for a in i.uses],
                     resources=[{"name": r, **{k: v for k, v in eng.model.resources[r].items()
                                               if k in ("type", "title", "uri", "description")}}
@@ -346,7 +347,8 @@ class CourseApi:
                              "maxIterations": spec.max_iterations, "goals": self._goals(frame),
                              "constraints": spec.constraints,
                              "outputs": {k: o["type"] for k, o in outputs.items()},
-                             "state": self._readable(frame, [spec.generator] if spec.generator else [])}
+                             "state": self._generator_state(frame)}
+            item["capabilities"] = self._capabilities([*i.agents, *([spec.generator] if spec.generator else [])])
             return item
         item["accepts"] = outputs
         if kind == "SERVICE":
@@ -358,7 +360,7 @@ class CourseApi:
             item["contributeBy"] = encode(eng.policy.contributors(i))
         else:
             item["completeBy"] = item["contributeBy"] = list(i.agents)
-            item["state"] = self._readable(frame, i.agents)
+            item["state"] = self._visible_state(frame)
         return item
 
     def _goals(self, frame) -> List[dict]:
@@ -369,19 +371,34 @@ class CourseApi:
         return [{"goal": g, "competence": self.model.goals[g][0], "targetLevel": self.model.goals[g][1]}
                 for g in names]
 
-    def _readable(self, frame, profiles: List[str]) -> Dict[str, Any]:
-        """The state these agents may read, for the people they work for (runtime §3.4.2)."""
+    def _visible_state(self, frame) -> Dict[str, Any]:
+        """The state an agent sees: of the member and group it works for, and of the course (runtime §3.4.2)."""
         out = {}
-        for text in dict.fromkeys(p for n in profiles for k in ("reads", "writes")
-                                  for p in self.model.agents.get(n, {}).get(k) or []):
-            root, attr, key = X.parse_path(text)
-            if root == "member" and attr == "mastery" and frame.member:
-                out[text] = frame.member.mastery.get(key, 0.0) if key else dict(frame.member.mastery)
-            elif root == "course":
-                out[text] = encode(self.engine.course.attributes.get(attr))
-            elif root in ("member", "group") and getattr(frame, root):
-                out[text] = encode(self.engine.navigate(getattr(frame, root), attr, None))
+        if frame.member:
+            out["member.mastery"] = dict(frame.member.mastery)
+            out.update({f"member.{k}": encode(v) for k, v in frame.member.attributes.items()})
+        if frame.group:
+            out["group.members"] = encode(frame.group.members)
+            out.update({f"group.{k}": encode(v) for k, v in frame.group.attributes.items()})
+        out.update({f"course.{k}": encode(v) for k, v in self.engine.course.attributes.items()})
         return out
+
+    def _generator_state(self, frame) -> Dict[str, Any]:
+        """The state passed to a generator: `adaptive.reads`, or all the activity sees (runtime §3.8)."""
+        process = {**frame.process.inputs, **frame.process.outputs}
+        visible = {**self._visible_state(frame), **{f"process.{k}": encode(v) for k, v in process.items()}}
+        if frame.node.adaptive.reads is None:
+            return visible
+        out = {}
+        for root, attr, key in frame.node.adaptive.reads:
+            if key:
+                out[f"{root}.{attr}[@{key}]"] = frame.member.mastery.get(key, 0.0)
+            else:
+                out[f"{root}.{attr}"] = visible.get(f"{root}.{attr}")
+        return out
+
+    def _capabilities(self, profiles: List[str]) -> Dict[str, List[str]]:
+        return {p: list(self.model.agents[p].get("capabilities") or []) for p in profiles if p in self.model.agents}
 
 
 COMMANDS = {"course.start": ("process", "people", "members", "course", "inputs"),

@@ -138,25 +138,20 @@ state:
 resources:
   - { name: aiAssistant, title: "Piloted AI assistant for drafting replies", type: TOOL,
       uri: "https://example.org/scn02/ai-assistant",
-      goals: [G_evaluate],
       description: "The company's AI assistant used to draft replies to tenants' and landlords'
         enquiries. It is the object of evaluation, not a process agent." }
   - { name: currentRegulations, title: "Current letting regulations (deposits, notice periods, fees)",
       type: DOCUMENT, uri: "https://example.org/scn02/current-regulations.pdf",
-      goals: [G_evaluate, G_uncertainty],
       description: "Must be the version in force on the day; rules change over time." }
   - { name: companyPolicy, title: "Company policy and approved forms list",
-      type: DOCUMENT, uri: "https://example.org/scn02/company-policy.pdf",
-      goals: [G_evaluate] }
+      type: DOCUMENT, uri: "https://example.org/scn02/company-policy.pdf" }
   - { name: reflectionProtocol, title: "Case reflection protocol (what was wrong, how it was detected, what is still uncertain)",
       type: DOCUMENT, uri: "https://example.org/scn02/reflection-protocol.pdf",
-      goals: [G_errors, G_uncertainty], modality: IN_PERSON }
+      modality: IN_PERSON }
   - { name: checklistTemplate, title: "'Before you send' checklist template",
-      type: DOCUMENT, uri: "https://example.org/scn02/checklist-template.docx",
-      goals: [G_errors, G_evaluate] }
+      type: DOCUMENT, uri: "https://example.org/scn02/checklist-template.docx" }
   - { name: freshDrafts, title: "Pool of fresh enquiries for the individual check",
       type: DATASET, uri: "https://example.org/scn02/fresh-enquiries",
-      goals: [G_evaluate, G_uncertainty],
       description: "Anonymised tenant and landlord enquiries not used in the session." }
 
 

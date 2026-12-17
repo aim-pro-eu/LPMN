@@ -25,6 +25,7 @@ JjEL has no recursion and no expression type checker. The following rules are th
 - `member.*` and `group.*` targets only in per-member and per-group nodes, and the nesting of forEach blocks over people or groups;
 - `ADD` only on set-typed targets;
 - `PARALLEL` forEach blocks using `ADD` on `process.*`;
+- that the paths in `AdaptationSpec.reads` exist and are available where the activity is (§12.7);
 - every rule that needs expression types (§12.4 `Set<Human>` bindings, argument value types, §12.8);
 - the runtime rules (§12.4, §12.7);
 - the §12.5 warning about `SET` on `course.*` (Jjodel rules have no warning severity).

@@ -32,7 +32,7 @@ state:
     - { name: groups, type: Set<Group>, default: [] }
 services: [ { name: lms, inputs: [ { name: sent, type: Int } ], outputs: [ { name: receipt, type: Int } ] } ]
 resources: [ { name: lab, type: LAB, capacity: 1 } ]
-agents: [ { name: bot } ]
+agents: [ { name: bot, capabilities: [grader] } ]
 processes:
 """
 SOLO = "type: STUDY, performers: { LEARNER: member }"

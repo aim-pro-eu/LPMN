@@ -139,17 +139,15 @@ state:
     - { name: groups,    type: Set<Group>,       default: [] }   # review pairs
 agents:
   - name: sqlTutor
-    services: [sqlSandbox]
-    reads: [member.mastery]
-    writes: [course.groups]
+    capabilities: [ai-tutor, fragment-generator]
   - name: grader
-    writes: [member.mastery, member.lastScore]
+    capabilities: [grader]
 services:
   - name: sqlSandbox                                     # called by the tutor agent
     inputs:  [ { name: query,  type: String } ]
     outputs: [ { name: result, type: String } ]
 resources:
-  - { name: selectSlides, type: SLIDES, uri: "https://example.org/sql/select.pdf", goals: [G_select] }
+  - { name: selectSlides, type: SLIDES, uri: "https://example.org/sql/select.pdf" }
   - { name: webSandbox,   type: TOOL,   uri: "https://example.org/sql/sandbox" }   # used by members
 
 processes:
@@ -314,17 +312,15 @@ state:
 ```yaml
 agents:
   - name: sqlTutor
-    services: [sqlSandbox]                 # services the agent may call
-    reads: [member.mastery]                # state it may read
+    capabilities: [ai-tutor]               # what it can do: labels in kebab-case
   - name: grader
-    writes: [member.mastery, member.lastScore]   # state its effects may change (implies read)
+    capabilities: [grader]
 services:
   - name: lmsExport
     inputs:  [ { name: score, type: Real } ]
     outputs: [ { name: receipt, type: String } ]
 resources:
-  - { name: selectSlides, type: SLIDES, uri: "https://example.org/select.pdf", goals: [G_select],
-      duration: 20min }
+  - { name: selectSlides, type: SLIDES, uri: "https://example.org/select.pdf", duration: 20min }
   - { name: webSandbox, type: TOOL, uri: "https://example.org/sandbox" }
   - { name: lab_2, type: LAB, capacity: 20 }
 ```
@@ -560,13 +556,14 @@ An adaptive activity is defined by its `goals` and the constraints on what may b
       resources: [webSandbox]
       strategies: [workedExamples]
     generator: sqlTutor                    # the agent that generates fragments
+    reads: ["member.mastery[@sql_select]", member.lastScore]   # the state passed to the generator; quoted: [ ] inside [ ]
     until: reached(@G_select)               # the default: every goal of the activity reached
     maxIterations: 2                        # how many fragments may be generated in turn
     fallback: standardPractice             # a hand-written process if generation fails
   performers: { LEARNER: member }          # no outputs: they are standardPractice's
 ```
 
-Every key of `adaptive` is optional; an empty constraint list means no restriction. The outputs are the activity's or, with a `fallback`, the fallback process's (the activity then has none, as names are unique in the model); every fragment must return them. A fragment's people are the activity instance's performers.
+Every key of `adaptive` is optional; an empty constraint list means no restriction. Without `reads`, the generator receives every variable visible to the activity (`member.*` and `group.*` of its run, `course.*`, `process.*`); list the paths to pass only what it needs, in particular when it is an external system. `reads`, if written, has at least one path. The outputs are the activity's or, with a `fallback`, the fallback process's (the activity then has none, as names are unique in the model); every fragment must return them. A fragment's people are the activity instance's performers.
 
 ### 5.8 Prerequisites
 
@@ -898,9 +895,9 @@ goals:         [ { name, competence, targetLevel, bloomLevel } ]
 strategies:    [ { name, title, description } ]
 artifactTypes: [ { name: TypeName, attributes: [ <attribute> ] } ]
 state:         { member: [ <attribute> ], group: [ <attribute> ], course: [ <attribute> ] }
-agents:        [ { name, services, reads, writes } ]
+agents:        [ { name, capabilities } ]
 services:      [ { name, inputs: [ <attribute> ], outputs: [ <attribute> ] } ]
-resources:     [ { name, type, uri, goals, difficulty, modality, duration } | { name, type, capacity } ]
+resources:     [ { name, type, uri, modality, duration } | { name, type, capacity } ]
 processes:
   - process: <name>              title, description
     roles:      { ROLE: n | n..m | n..* }
@@ -917,7 +914,7 @@ processes:
     type: LECTURE | STUDY | EXERCISE | ASSESSMENT | DISCUSSION | FEEDBACK | APPROVAL | GROUP_FORMATION
     goals: [ <goal> ] | <expression>
     modality: IN_PERSON | ONLINE_SYNC | ONLINE_ASYNC
-    calls: <process> | adaptive: { constraints, generator, until, maxIterations, fallback } | invokes: <service>
+    calls: <process> | adaptive: { constraints, generator, reads, until, maxIterations, fallback } | invokes: <service>
     with: { <input>: <expression> }
     performers: [ ROLE ] | { ROLE: <people> }
     agents: [ <agent> ]

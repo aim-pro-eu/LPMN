@@ -138,21 +138,16 @@ resources:
       troubleshooting. It is the object of evaluation, not a process agent.
   - { name: manufacturerManuals, title: "Manufacturer manuals for the equipment in the tasks",
       type: DOCUMENT, uri: "https://example.org/scn06/manufacturer-manuals",
-      goals: [G_divide],
       description: "Take precedence over any AI answer." }
   - { name: companyRules, title: "Company safety and maintenance rules",
       type: DOCUMENT, uri: "https://example.org/scn06/company-rules.pdf",
-      goals: [G_divide, G_explain],
       description: "Take precedence over any AI answer." }
   - { name: nearMissCase, title: "The near-miss, names removed",
-      type: DOCUMENT, uri: "https://example.org/scn06/near-miss-case.pdf",
-      goals: [G_divide] }
+      type: DOCUMENT, uri: "https://example.org/scn06/near-miss-case.pdf" }
   - { name: categoryCard, title: "Category card: AI can help / check first / hands off, with reasons",
-      type: DOCUMENT, uri: "https://example.org/scn06/category-card.pdf",
-      goals: [G_divide, G_explain] }
+      type: DOCUMENT, uri: "https://example.org/scn06/category-card.pdf" }
   - { name: practiceLogTemplate, title: "Practice log template (task, category used, reason given to the apprentice, unclear case)",
-      type: DOCUMENT, uri: "https://example.org/scn06/practice-log-template.docx",
-      goals: [G_explain] }
+      type: DOCUMENT, uri: "https://example.org/scn06/practice-log-template.docx" }
 
 processes:
   # =======================================================================================

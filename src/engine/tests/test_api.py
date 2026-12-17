@@ -8,7 +8,7 @@ import unittest
 
 HERE = pathlib.Path(__file__).resolve()
 sys.path[:0] = [str(HERE.parents[1]), str(HERE.parent)]
-from lpmn_engine import CourseApi, load_model                               # noqa: E402
+from lpmn_engine import CourseApi, ModelError, load_model                               # noqa: E402
 from lpmn_engine.model import load_yaml                                     # noqa: E402
 from test_engine import FRAGMENT, HEAD, SOLO                                # noqa: E402
 
@@ -221,6 +221,7 @@ class Kinds(unittest.TestCase):
                 "effects: [ 'member.mastery[@c1] = $output.s' ]%s }")
         a = api(body % "", 1)
         self.assertEqual(a.work()["items"][0]["kind"], "AGENT")
+        self.assertEqual(a.work()["items"][0]["capabilities"], {"bot": ["grader"]})
         self.assertEqual(complete(a, "g#1", "L1", s=1)["code"], "NOT_ALLOWED")
         complete(a, "g#1", "bot", s=0.7)
         e = of(a, "evidence.recorded")[0]["data"]
@@ -232,6 +233,41 @@ class Kinds(unittest.TestCase):
         self.assertEqual(send(a, "work.fail", "g#1", "L1", data={"code": "X"})["code"], "NOT_ALLOWED")
         send(a, "work.fail", "g#1", "bot", data={"code": "X"})
         self.assertEqual(ids(a), ["r#1"])
+
+    def test_agent_sees_only_the_state_of_its_work(self):
+        """runtime §3.4.2"""
+        a = api("- { forEach: people(LEARNER), activity: g, type: ASSESSMENT, agents: [bot] }\n"
+                "- { activity: whole, type: ASSESSMENT, agents: [bot] }", 2)
+        for item in a.work()["items"]:
+            own = a.course()["state"]["members"][item["member"]]
+            seen = {k[len("member."):]: v for k, v in item["state"].items() if k.startswith("member.")}
+            self.assertEqual(seen, own)
+            self.assertIn("course.x", item["state"])
+            complete(a, item["id"], "bot")
+        self.assertEqual({k.split(".")[0] for k in a.work()["items"][0]["state"]}, {"course"})
+
+    def test_state_passed_to_a_generator(self):
+        """runtime §3.8, metamodel §12.7"""
+        body = ("- forEach: people(LEARNER)\n  activity: p\n  goals: [G1]\n  performers: { LEARNER: member }\n"
+                "  adaptive: { generator: bot%s }")
+        item = api(body % "", 1).work()["items"][0]
+        self.assertEqual(item["capabilities"], {"bot": ["grader"]})
+        self.assertTrue({"member.mastery", "member.vip", "course.x"} <= set(item["input"]["state"]))
+        item = api(body % ', reads: ["member.mastery[@c1]", member.vip, course.x]', 1).work()["items"][0]
+        self.assertEqual(item["input"]["state"], {"member.mastery[@c1]": 0.0, "member.vip": False, "course.x": 0})
+        for wrong in ("[]", "member.n", "[member.nope]", '["member.mastery[@nope]"]', "[group.mark]", "[process.nope]", "[member]"):
+            with self.subTest(wrong), self.assertRaises(ModelError):
+                api(body % f", reads: {wrong}", 1)
+
+    def test_process_values_passed_to_a_generator(self):
+        """runtime §3.8"""
+        inner = ("\n  - process: inner\n    inputs: [ { name: given, type: Int } ]\n    sequence:\n"
+                 "      - { activity: p, goals: [G1], performers: [LEARNER], adaptive: { until: course.x > 0%s } }")
+        outer = "- { activity: call, calls: inner, performers: [LEARNER], with: { given: 7 } }"
+        state = lambda reads: api(outer, 1, inner % reads).work()["items"][0]["input"]["state"]
+        self.assertEqual(state("")["process.given"], 7)
+        self.assertFalse([k for k in state("") if k.startswith("member.")])      # `member` does not cross into a call
+        self.assertEqual(state(", reads: [process.given]"), {"process.given": 7})
 
     def test_choice(self):
         a = api("- name: pick\n  choice: { Yes: [], No: [] }\n  by: people(TRAINER)\n  timeout: 1h\n  default: No")
@@ -264,7 +300,9 @@ class Kinds(unittest.TestCase):
         complete(a, item["id"], process=fragment(1))
         complete(a, "solve_1#1", "L1", mine_1={"exercise": "e", "passesTests": True}, level_1=0.2)
         self.assertEqual([i["id"] for i in a.work(kind="GENERATE")["items"]], ["practice#2/1", "practice#1/2"])   # as they opened
-        self.assertEqual(a.work(kind="GENERATE")["items"][1]["input"]["state"], {"member.mastery": {"sql_select": 0.2}, "course.groups": []})
+        self.assertEqual(a.work(kind="GENERATE")["items"][1]["input"]["state"], {
+            "member.mastery": {"sql_select": 0.2}, "member.priorSql": True, "member.lastScore": None,
+            "member.solution": None, "course.gallery": [], "course.groups": []})
         send(a, "work.fail", "practice#1/2", data={"code": "TIRED"})
         self.assertEqual(a.course()["error"][0], "ADAPTATION_FAILED")
 

@@ -175,11 +175,11 @@ Promotions: `Int → Real`; `T → Set<T>` where a set is expected; every artifa
 
 ## 7. State paths
 
-A state path is a location an effect writes and an agent may be allowed to read, or to change through effects: a root, one attribute, and for `mastery` an optional competence.
+A state path is a location an effect writes, or an adaptive activity passes to its generator (`adaptive.reads`): a root, one attribute, and for `mastery` an optional competence.
 
 - Valid: `member.lastScore`, `member.mastery[@sql_select]`, `member.mastery`, `group.challenger`, `course.groups`, `process.decision`.
 - Not state paths: `member.attempts + 1` (not a location), `$output.score` (not state), `member.toolCard.approved` (inside an artifact, which never changes), `group.members` (fixed when the group is formed).
-- Not writable: provided attributes.
+- Not writable, but allowed in `adaptive.reads`: provided attributes and process inputs.
 
 ---
 

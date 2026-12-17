@@ -386,11 +386,6 @@ set D04_construct.parentCompetence = D04
 set G_identify.competence = D04_choices
 set G_construct.competence = D04_construct
 
-# Resources
-set genaiAssistant.goals = G_construct
-set promptMovesCard.goals = G_identify
-set fictionalCustomers.goals = G_construct
-
 # Process firstBusinessPromptWorkshop
 set rc_firstBusinessPromptWorkshop_TRAINER.role = TRAINER
 set rc_firstBusinessPromptWorkshop_PEER_OWNER.role = PEER_OWNER

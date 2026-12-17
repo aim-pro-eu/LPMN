@@ -139,7 +139,7 @@ abstract class Element {
 
 **Expressions** are values of the primitive type `Expression`: texts in the expression language, pure, terminating and statically typed. Every attribute of type `Expression` states, in its comment, the type its value must have (§11); the validator checks it. The grammar, functions and null rules are in the [expression language](lpmn-expressions.md).
 
-**State paths** are values of the primitive type `StatePath`, e.g. `member.lastScore`, `member.mastery[@sql_select]`, `course.board`. They name a location in the state that an effect can write and an agent can be allowed to read, or to change through effects: a root (`member`, `group`, `course`, `process`), one attribute, and for `mastery` an optional competence.
+**State paths** are values of the primitive type `StatePath`, e.g. `member.lastScore`, `member.mastery[@sql_select]`, `course.board`. They name a location in the state that an effect writes, or that an adaptive activity passes to its generator: a root (`member`, `group`, `course`, `process`), one attribute, and for `mastery` an optional competence.
 
 ---
 
@@ -401,7 +401,7 @@ class Attribute extends NamedField {      // state, artifact attribute, process 
 }
 ```
 
-The **state** is declared explicitly, in three scopes, so that the validator catches typos and type errors, the CPN translation gets its token types, and generators and agents know what they may read and write.
+The **state** is declared explicitly, in three scopes, so that the validator catches typos and type errors, the CPN translation gets its token types, and generators and agents know what each attribute means.
 
 - **Member state**: one copy per person, holding `mastery` plus the declared attributes. Read and written as `member.<name>` inside a per-member node, and as `h.<name>` on any person `h`.
 - **Group state**: one copy per group, holding `members` plus the declared attributes. A group attribute of type `Group` or `Set<Group>` is a **relation between groups** (which team challenges which).
@@ -455,9 +455,7 @@ An **effect** is the only way to change state. `SET` replaces the target's value
 class Role extends Element {}             // TRAINER and LEARNER are predefined; names in capitals
 
 class AgentProfile extends Element {
-  services: Ref<Service>[]                // services the agent may call
-  reads: StatePath[]                      // state it may read
-  writes: StatePath[]                     // state its activities' effects may change (implies read); never provided attributes
+  capabilities: String[]                  // what the agent can do: labels in kebab-case, e.g. "ai-tutor", "grader", "fragment-generator"
 }
 ```
 
@@ -465,7 +463,7 @@ class AgentProfile extends Element {
 
 A **role** is the responsibility a person has in one activity. Roles have no built-in behaviour: they say who is bound to an activity and passed to a called process. They are interchangeable among people: a member can be the `TRAINER` of a peer review. A person plays at most one role in an activity instance.
 
-An **agent profile** describes a kind of software agent (an AI tutor, a grader, a fragment generator) and what it is allowed to do. An activity lists the profiles it needs; at runtime the engine assigns one agent of each. An agent never changes state directly: it hands in outputs, and the activity's effects change the state. `writes` limits what those effects may change when agents do the activity without performers (§12.5). A path in `reads` or `writes` covers everything below it (`member.mastery` covers `member.mastery[@sql_select]`); `member.*` and `group.*` paths apply only to the members and groups the agent is working for. How agents interact with people is up to the agents and the engine.
+An **agent profile** describes a kind of software agent (an AI tutor, a grader, a fragment generator). An activity lists the profiles it needs; at runtime the engine assigns one agent of each. An agent never changes state directly: it hands in outputs, and the activity's effects change the state. `capabilities` says what the agent can do: labels for authors and generators, sent with the work so that the engine or the external system that runs the agents can choose the right one. They grant and limit nothing; the state an agent sees is that of the work it is assigned to ([runtime §3.4.2](lpmn-runtime.md#342-agents)). How agents interact with people is up to the agents and the engine.
 
 ---
 
@@ -493,8 +491,6 @@ abstract class Resource extends Element {}
 class EducationalResource extends Resource {
   resourceType: EResourceType
   uri: URI
-  goals: Ref<Goal>[]                      // goals it helps reach
-  difficulty: Real?                       // [0, 1]
   modality: EModality?
   duration: Duration?                     // expected time to use it
 }
@@ -516,7 +512,7 @@ class Service extends Element {           // an external service called by agent
 
 A **resource** is prepared before the course and used by activities. An **educational resource** is material or software for people; a `TOOL` resource is software the performers use themselves (a SQL sandbox, an AI assistant), which changes no state. A **physical resource** (a room, a lab) has a capacity and is reserved while an instance runs.
 
-A **service** is an external system with named inputs and outputs (an LMS, a code sandbox called by an agent). It is called either by an agent whose profile lists it, or by an activity with `invokes`, whose effects can store the service's outputs. Services never change state themselves.
+A **service** is an external system with named inputs and outputs (an LMS, a code sandbox called by an agent). It is called either by an agent or by an activity with `invokes`, whose effects can store the service's outputs. Services never change state themselves.
 
 ---
 
@@ -526,6 +522,7 @@ A **service** is an external system with named inputs and outputs (an LMS, a cod
 class AdaptationSpec {
   constraints: AdaptationConstraints?
   generator: Ref<AgentProfile>?           // none = the engine's default generator
+  reads: StatePath[]                      // the state passed to the generator; none = all the activity sees
   until: Expression?                      // → Bool; none = every goal of the activity is reached
   maxIterations: Int = 1                  // how many fragments may be generated in turn
   fallback: Ref<Process>?                 // a hand-written process used if generation fails; none = onError
@@ -544,7 +541,7 @@ class AdaptationConstraints {             // every attribute optional; an empty 
 }
 ```
 
-An **adaptive activity** is defined by its goals (`Activity.goals`) and constraints; its content, a **fragment**, is a process generated at runtime by the agent named in `generator`, whatever technique it uses. The fragment is validated against the rules of §12 and the constraints before it runs. Fragments are generated in turn until `until` holds or `maxIterations` is reached; if generation fails, `fallback` runs. The adaptive activity's outputs are declared on the activity or, when it has a `fallback`, by the fallback process; every fragment returns them. A fragment is a model of its own, so its names are unique within it.
+An **adaptive activity** is defined by its goals (`Activity.goals`) and constraints; its content, a **fragment**, is a process generated at runtime by the agent named in `generator`, whatever technique it uses. `reads` limits the state passed to the generator to the paths listed; without it, the generator receives every variable visible to the activity: of its `member` and `group`, of the course and of the enclosing process. The fragment is validated against the rules of §12 and the constraints before it runs. Fragments are generated in turn until `until` holds or `maxIterations` is reached; if generation fails, `fallback` runs. The adaptive activity's outputs are declared on the activity or, when it has a `fallback`, by the fallback process; every fragment returns them. A fragment is a model of its own, so its names are unique within it.
 
 ---
 
@@ -583,6 +580,7 @@ A model is valid if it satisfies every rule below. The validator applies them to
 - Artifact type names are in PascalCase and do not clash with a built-in type name.
 - No group attribute is named `members`; no member attribute is named `mastery` or `groups`; no artifact type attribute is named `authors`, `activity`, `createdAt` or `previous`.
 - No type is a set of sets.
+- The `capabilities` of an agent profile are in kebab-case: lowercase letters and digits, in words joined by `-`.
 
 ### 12.2 Processes and flow
 
@@ -617,12 +615,11 @@ A model is valid if it satisfies every rule below. The validator applies them to
 - Only an `Output` whose type is an artifact type, or a set of one, has `authors`, `given` and `previous`. Each `given` names a distinct attribute of that type; `previous` has the output's artifact type.
 - An expression in `given` or `previous` does not read its own output. `ensure` may read every output of the activity.
 - An `Effect` with `ADD` has a target of a set type.
-- No `Effect` targets a provided attribute, and no agent profile lists one in `writes`.
+- No `Effect` targets a provided attribute.
 - An effect target `member.*` appears only in per-member nodes (and in the `do` of their handlers); `group.*` only in per-group nodes; `process.<name>` only for an output of the enclosing process. A `course.*` target is allowed anywhere.
 - Inside a `ForEachBlock` with `PARALLEL` concurrency, an effect on `process.*` uses `ADD`.
 - *(warning)* Inside a `ForEachBlock` with `PARALLEL` concurrency, an effect `SET`s a `course.*` path: concurrent runs overwrite each other.
 - Every process output is optional or has a default value.
-- In an activity with agents and no performers, every effect target is covered by the `writes` of one of its agent profiles.
 
 ### 12.6 Handlers
 
@@ -637,6 +634,7 @@ A model is valid if it satisfies every rule below. The validator applies them to
 
 ### 12.7 Adaptation
 
+- Each path in `AdaptationSpec.reads` names `mastery`, a declared state attribute, or an input or output of the enclosing process; provided attributes are allowed. `member.*` appears only in per-member nodes and `group.*` only in per-group nodes (and in the `do` of their handlers).
 - A generated fragment satisfies every constraint of its `AdaptationSpec`.
 - A fragment's role cardinalities are met by the performers of the adaptive activity instance that generates it.
 - A generated fragment declares every output of the adaptive activity (with a `fallback`, of the fallback process), with the same name and type.

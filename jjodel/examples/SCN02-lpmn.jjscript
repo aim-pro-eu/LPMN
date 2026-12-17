@@ -524,18 +524,6 @@ set G_errors.competence = D05_errors
 set G_evaluate.competence = D05_evaluate
 set G_uncertainty.competence = D05_uncertainty
 
-# Resources
-set aiAssistant.goals = G_evaluate
-set currentRegulations.goals = G_evaluate
-set currentRegulations.goals = G_uncertainty
-set companyPolicy.goals = G_evaluate
-set reflectionProtocol.goals = G_errors
-set reflectionProtocol.goals = G_uncertainty
-set checklistTemplate.goals = G_errors
-set checklistTemplate.goals = G_evaluate
-set freshDrafts.goals = G_evaluate
-set freshDrafts.goals = G_uncertainty
-
 # Process checkingAiDraftedReplies
 set rc_checkingAiDraftedReplies_TRAINER.role = TRAINER
 set rc_checkingAiDraftedReplies_LEARNER.role = LEARNER

@@ -583,16 +583,6 @@ set D11_justify.parentCompetence = D11
 set G_adapt.competence = D11_adapt
 set G_justify.competence = D11_justify
 
-# Resources
-set makingOfTemplate.goals = G_adapt
-set makingOfTemplate.goals = G_justify
-set courseManuals.goals = G_adapt
-set readingLevelGuide.goals = G_adapt
-set reviewChecklist.goals = G_adapt
-set reviewChecklist.goals = G_justify
-set techniqueLibraryPlatform.goals = G_adapt
-set techniqueLibraryPlatform.goals = G_justify
-
 # Process aiContentCocreationCourse
 set rc_aiContentCocreationCourse_TRAINER.role = TRAINER
 set rc_aiContentCocreationCourse_LEARNER.role = LEARNER

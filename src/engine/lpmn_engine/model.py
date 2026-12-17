@@ -86,6 +86,7 @@ class Adaptive:
     until: Any
     max_iterations: int
     fallback: Optional[str]
+    reads: Optional[List[Tuple[str, str, Optional[str]]]] = None   # None: all the activity sees
 
 
 @dataclass
@@ -508,6 +509,29 @@ class Loader:
             out.append(Effect((root, attr, key), op, value, str(text)))
         return out
 
+    def reads(self, raws, where, ctx) -> List[Tuple[str, str, Optional[str]]]:
+        """The state paths passed to a fragment generator (metamodel §12.7)."""
+        if not isinstance(raws, list) or not raws:
+            self.issue(where, "`reads` is a list of at least one state path; leave it out to pass everything")
+            return []
+        out = []
+        for text in raws:
+            path = self._parse(X.parse_path, text, where)
+            if path is None:
+                continue
+            root, attr, key = path
+            process = self.model.processes.get(ctx.process)
+            if root not in ctx.roots:
+                self.issue(where, f"`reads` names `{text}`, which is not available here")
+            elif root == "member" and attr == "mastery":
+                if key and key not in self.model.competences:
+                    self.issue(where, f"`reads` names the unknown competence {key}")
+            elif key or (attr not in self.model.state.get(root, {}) if root != "process"
+                         else process and attr not in {**process.inputs, **process.outputs}):
+                self.issue(where, f"`reads` names `{text}`, which does not exist")
+            out.append(path)
+        return out
+
     def n_update(self, r, where, ctx):
         n = Update(self.element(r["update"], where), r.get("title", ""))
         n.effects = self.effects(r.get("effects"), n.name, ctx, None)
@@ -558,7 +582,8 @@ class Loader:
             d = r["adaptive"] or {}
             a.adaptive = Adaptive(d.get("constraints") or {}, d.get("generator"),
                                   self.expr(d["until"], where, ctx) if "until" in d else None,
-                                  d.get("maxIterations", 1), d.get("fallback"))
+                                  d.get("maxIterations", 1), d.get("fallback"),
+                                  self.reads(d["reads"], where, ctx) if "reads" in d else None)
             if a.adaptive.until is None and "member" not in ctx.roots:
                 self.issue(where, "an adaptive activity outside a forEach over people needs `until`")
         a.effects = self.effects(r.get("effects"), where, ctx, a)
