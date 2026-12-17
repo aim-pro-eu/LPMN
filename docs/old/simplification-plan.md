@@ -1,6 +1,6 @@
 # LPMN v5 — simplification and renaming plan
 
-Plan for the fifth draft of LPMN, starting from [draft 4.5](old/v4/learning-process-language-spec-v4.md) ("v4" below), its [execution semantics](old/v4/lpmn-execution-semantics.md), the six [v4 scenario models](old/v4/examples/) and the [draft-4 evaluation](old/v4/draft4-evaluation.md).
+Plan for the fifth draft of LPMN, starting from [draft 4.5](v4/learning-process-language-spec-v4.md) ("v4" below), its [execution semantics](v4/lpmn-execution-semantics.md), the six [v4 scenario models](v4/examples/) and the [draft-4 evaluation](v4/draft4-evaluation.md).
 
 Goal: make the language easier for people to read and write, applying **one way to say each thing** strictly, **without changing what models can express or how they execute**. Every v4 model has a v5 equivalent, obtained by a mechanical rewrite.
 
@@ -175,11 +175,11 @@ v4 has one spec (guide + expressions + rules + metamodel) and one execution-sema
 
 | File | Content | Normative for |
 | --- | --- | --- |
-| [README.md](README.md) | what LPMN is, reading paths per audience, changes from v4 and migration | — |
-| [lpmn-metamodel.md](lpmn-metamodel.md) | requirements and principles; every class of the abstract syntax, by package, with the concept it stands for; the type system; the well-formedness rules (validation), attached to the classes | structure: what a valid model is |
-| [lpmn-notation.md](lpmn-notation.md) | the YAML notation construct by construct with examples; every piece of sugar and its expansion; a modeling guide (which construct to use when); a complete example; a one-page quick reference | concrete syntax |
-| [lpmn-expressions.md](lpmn-expressions.md) | the expression language: grammar, types and operators, roots, navigation and variables, functions and binders, null rules, state paths, effect lines (added after the first split, so that the sublanguage used inside every model has one home for parsers, type checkers and generators) | expressions |
-| [lpmn-runtime.md](lpmn-runtime.md) | runtime model (instances, runs, state, artifacts, log); execution semantics of every construct (instances and runs, completion, effects, handlers and what a handled instance keeps, choices, iterations, adaptation lifecycle, resources); mapping to Coloured Petri Nets | behaviour |
+| [README.md](../README.md) | what LPMN is, reading paths per audience, changes from v4 and migration | — |
+| [lpmn-metamodel.md](../lpmn-metamodel.md) | requirements and principles; every class of the abstract syntax, by package, with the concept it stands for; the type system; the well-formedness rules (validation), attached to the classes | structure: what a valid model is |
+| [lpmn-notation.md](../lpmn-notation.md) | the YAML notation construct by construct with examples; every piece of sugar and its expansion; a modeling guide (which construct to use when); a complete example; a one-page quick reference | concrete syntax |
+| [lpmn-expressions.md](../lpmn-expressions.md) | the expression language: grammar, types and operators, roots, navigation and variables, functions and binders, null rules, state paths, effect lines (added after the first split, so that the sublanguage used inside every model has one home for parsers, type checkers and generators) | expressions |
+| [lpmn-runtime.md](../lpmn-runtime.md) | runtime model (instances, runs, state, artifacts, log); execution semantics of every construct (instances and runs, completion, effects, handlers and what a handled instance keeps, choices, iterations, adaptation lifecycle, resources); mapping to Coloured Petri Nets | behaviour |
 
 Rule for overlap: each fact is stated normatively in one document; the others link to it. The notation's modeling guide explains behaviour informally and links to the runtime document.
 

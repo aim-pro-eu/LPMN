@@ -2,12 +2,12 @@
 
 Executes LPMN draft-5 models with the semantics of [lpmn-runtime.md](../../docs/lpmn-runtime.md) §3. It is a pure Python library with no clock, threads, network or database, so it can later sit beside alm's `LearningService`. The engine side of the [LPMN Engine API](../../docs/lpmn-api.md) is implemented on top of it. The [gateway](lpmn_gateway.py) sits between it and the adapters. The only adapter so far is a trainer console. It is not connected to alm.
 
-It needs Python 3.9+ and PyYAML.
+It runs in the project's virtual environment, managed with [uv](https://docs.astral.sh/uv/). [pyproject.toml](../../pyproject.toml) sets the Python version (3.13 or later) and the dependencies. From the repository root, `uv sync` creates the environment in `.venv`, and `uv run` runs a command in it:
 
 ```bash
-python3 src/engine/simulate.py                       # the six scenarios, 50 random courses each
-python3 src/engine/simulate.py SCN04 --seed 3 --log  # one course, with its log
-python3 -m unittest discover -s src/engine/tests     # the runtime rules, the API, the gateway and the server
+uv run python src/engine/simulate.py                       # the six scenarios, 50 random courses each
+uv run python src/engine/simulate.py SCN04 --seed 3 --log  # one course, with its log
+uv run python -m unittest discover -s src/engine/tests     # the runtime rules, the API, the gateway and the server
 ```
 
 ## How it works
@@ -67,7 +67,7 @@ g.tick(g.next_wakeup)                                 # the host calls this when
 ### The trainer console
 
 ```bash
-python3 src/engine/lpmn_server.py docs/examples/SCN01-lpmn.yaml deployments/SCN01-console.yaml --store scn01.jsonl --demo
+uv run python src/engine/lpmn_server.py docs/examples/SCN01-lpmn.yaml deployments/SCN01-console.yaml --store scn01.jsonl --demo
 ```
 
 It prints the address to open. The page starts courses, adds people, and shows the open work with a form for each. `--demo` adds a button that moves the clock to the next deadline.

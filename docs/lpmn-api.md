@@ -1,8 +1,8 @@
-# LPMN Engine API (proposal)
+# LPMN Engine API
 
 How an LPMN engine is connected to the systems around it: an LMS, a chat tool, a grader, an AI agent, a records system such as alm.
 
-**Status:** proposal, 16 Dec 2026. Not normative. The engine side, the gateway, its HTTP binding and one adapter, the trainer console, are implemented in the [prototype](../src/engine/README.md). It builds on [lpmn-runtime.md](lpmn-runtime.md). Decisions are in [§10](#10-decisions).
+**Status:** working draft, Dec 2026. Normative for the APIs and interfaces used to implement an LPMN engine and to integrate it with other systems. The engine side, the gateway, its HTTP binding and one adapter, the trainer console, are implemented in the [prototype](../src/engine/README.md). It builds on [lpmn-runtime.md](lpmn-runtime.md). Decisions are in [§10](#10-decisions).
 
 ## 1. The idea
 
