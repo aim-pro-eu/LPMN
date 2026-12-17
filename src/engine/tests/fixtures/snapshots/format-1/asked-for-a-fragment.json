@@ -1,0 +1,247 @@
+{
+ "model": "\nmodel: testModel\ncompetences: [ { name: c1 }, { name: c2 } ]\ngoals: [ { name: G1, competence: c1, targetLevel: 0.5 } ]\nartifactTypes: [ { name: Card, attributes: [ { name: ok, type: Bool } ] } ]\nstate:\n  member:\n    - { name: score, type: Real | null }\n    - { name: n,     type: Int, default: 0 }\n    - { name: card,  type: Card | null }\n    - { name: vip,   type: Bool, provided: true, default: false }\n  group:\n    - { name: mark,  type: Real, default: 0 }\n    - { name: rival, type: Group | null }\n  course:\n    - { name: x,      type: Int, default: 0 }\n    - { name: trace,  type: Set<String>, default: [] }\n    - { name: board,  type: Set<Card>, default: [] }\n    - { name: groups, type: Set<Group>, default: [] }\nservices: [ { name: lms, inputs: [ { name: sent, type: Int } ], outputs: [ { name: receipt, type: Int } ] } ]\nresources: [ { name: lab, type: LAB, capacity: 1 } ]\nagents: [ { name: bot, capabilities: [grader] } ]\nprocesses:\n  - process: main\n    sequence:\n      - { activity: f, goals: [G1], adaptive: { until: true }, performers: [LEARNER] }",
+ "snapshot": {
+  "format": 1,
+  "status": "RUNNING",
+  "now": {
+   "time": "2027-01-11T09:00:00Z"
+  },
+  "ids": {
+   "main": 1,
+   "f": 1
+  },
+  "course": {
+   "x": 0,
+   "trace": {
+    "set": []
+   },
+   "board": {
+    "set": []
+   },
+   "groups": {
+    "set": []
+   }
+  },
+  "humans": {
+   "T": {
+    "attributes": {
+     "score": null,
+     "n": 0,
+     "card": null,
+     "vip": false
+    },
+    "mastery": {}
+   },
+   "L1": {
+    "attributes": {
+     "score": null,
+     "n": 0,
+     "card": null,
+     "vip": false
+    },
+    "mastery": {}
+   },
+   "L2": {
+    "attributes": {
+     "score": null,
+     "n": 0,
+     "card": null,
+     "vip": false
+    },
+    "mastery": {}
+   }
+  },
+  "groups": {},
+  "artifacts": {},
+  "completions": [],
+  "closed": {},
+  "pools": {
+   "lab": 1,
+   "bot": 1
+  },
+  "waiting": [],
+  "work": [
+   3
+  ],
+  "timers": [],
+  "fragments": {},
+  "frames": [
+   {
+    "id": 1,
+    "parent": null,
+    "kind": "process",
+    "node": [
+     "main"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "id": "main#1",
+     "state": "RUNNING",
+     "people": {
+      "TRAINER": {
+       "set": [
+        {
+         "human": "T"
+        }
+       ]
+      },
+      "LEARNER": {
+       "set": [
+        {
+         "human": "L1"
+        },
+        {
+         "human": "L2"
+        }
+       ]
+      }
+     },
+     "inputs": {},
+     "outputs": {},
+     "started": {
+      "f": {
+       "time": "2027-01-11T09:00:00Z"
+      }
+     },
+     "error": null,
+     "counters": [
+      [
+       "f",
+       null,
+       1
+      ]
+     ]
+    }
+   },
+   {
+    "id": 2,
+    "parent": 1,
+    "kind": "sequence",
+    "node": [
+     "main"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "scope": true,
+     "index": 0
+    }
+   },
+   {
+    "id": 3,
+    "parent": 2,
+    "kind": "activity",
+    "node": [
+     "main",
+     0
+    ],
+    "fields": {
+     "deadline": null,
+     "work": "f#1/1",
+     "instance": {
+      "id": "f#1",
+      "activity": "f",
+      "process": "main#1",
+      "attempt": 1,
+      "state": "RUNNING",
+      "assignments": {
+       "LEARNER": {
+        "set": [
+         {
+          "human": "L1"
+         },
+         {
+          "human": "L2"
+         }
+        ]
+       }
+      },
+      "agents": [],
+      "uses": {
+       "set": []
+      },
+      "outputs": {},
+      "done_by": [],
+      "waiting_for": "FRAGMENT",
+      "timed_out": false,
+      "agent_id": null,
+      "started_at": {
+       "time": "2027-01-11T09:00:00Z"
+      },
+      "ended_at": null
+     },
+     "held": [],
+     "unmet": null,
+     "handling": null,
+     "iteration": 1,
+     "attempts": 0,
+     "shown": {
+      "course.x": 0,
+      "course.trace": [],
+      "course.board": [],
+      "course.groups": []
+     },
+     "in_fallback": false,
+     "arguments_sent": null,
+     "asked_at": {
+      "time": "2027-01-11T09:00:00Z"
+     }
+    }
+   }
+  ],
+  "new": [],
+  "seq": 6
+ },
+ "after": [
+  [
+   1,
+   "f#1/1",
+   null,
+   {},
+   "work.fail"
+  ]
+ ],
+ "events": [
+  {
+   "seq": 7,
+   "type": "work.closed",
+   "course": "c",
+   "time": "2027-01-11T09:01:00Z",
+   "cause": "c100",
+   "data": {
+    "reason": "FAILED",
+    "code": "ADAPTATION_FAILED",
+    "detail": "NO",
+    "work": "f#1/1"
+   }
+  },
+  {
+   "seq": 8,
+   "type": "trace.activity_failed",
+   "course": "c",
+   "time": "2027-01-11T09:01:00Z",
+   "cause": "c100",
+   "data": {
+    "target": "f#1",
+    "code": "ADAPTATION_FAILED",
+    "detail": "NO"
+   }
+  },
+  {
+   "seq": 9,
+   "type": "course.ended",
+   "course": "c",
+   "time": "2027-01-11T09:01:00Z",
+   "cause": "c100",
+   "data": {
+    "target": "main#1",
+    "state": "FAILED",
+    "error": [
+     "ADAPTATION_FAILED",
+     "f#1: NO"
+    ]
+   }
+  }
+ ]
+}

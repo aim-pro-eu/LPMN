@@ -1,10 +1,11 @@
-"""LPMN expression language (docs/lpmn-expressions.md): parser, name checks and evaluator.
+"""LPMN expression language (docs/lpmn-expressions.md): parser and evaluator. Types are in types.py.
 
-Expressions are pure and always terminate. `parse` gives a tuple tree, `check` finds names that do
-not exist in the model, `evaluate` computes a value in an `Env`.
+Expressions are pure and always terminate. `parse` gives a tuple tree, `evaluate` computes a value
+in an `Env`.
 """
 from __future__ import annotations
 
+import math
 import re
 from datetime import datetime, timedelta
 from fractions import Fraction
@@ -83,14 +84,17 @@ ROOTS = ("member", "group", "course", "process")
 PREDICATES = ("all", "any", "count", "filter")
 VALUES = ("collect", "avg")
 RESERVED = set("and or not in where for true false null".split()) | set(ROOTS + PREDICATES + VALUES)
-FUNCTIONS = {"people": 1, "reached": 1, "completed": 1, "goals": 1, "size": 1, "round": 1,
-             "min": 2, "max": 2, "now": 0, "elapsed": 1}
 ESCAPES = {'"': '"', "\\": "\\", "n": "\n", "t": "\t"}
+
+
+MAX_LENGTH, MAX_DEPTH = 10_000, 40            # far above any sensible expression; hostile ones end here
 
 
 class _Parser:
     def __init__(self, text: str):
-        self.text, self.i = text, 0
+        if len(text) > MAX_LENGTH:
+            raise ExprSyntaxError(f"the expression is longer than {MAX_LENGTH} characters")
+        self.text, self.i, self.depth = text, 0, 0
         self.toks: List[Tuple[str, str]] = []
         pos = 0
         while pos < len(text):
@@ -127,9 +131,21 @@ class _Parser:
         tree = rule()
         if self.tok[0] != "end":
             raise ExprSyntaxError(f"unexpected {self.tok[1]!r} in `{self.text}`")
+        if depth(tree) > 5 * MAX_DEPTH:                                       # a long chain such as 1 + 1 + ...
+            raise ExprSyntaxError(f"the expression has too many parts in a row: `{self.text[:60]}...`")
         return tree
 
-    def expression(self):
+    def deeper(self, rule: Callable):
+        self.depth += 1
+        if self.depth > MAX_DEPTH:
+            raise ExprSyntaxError(f"the expression is nested more than {MAX_DEPTH} deep: `{self.text[:60]}...`")
+        tree = rule()
+        self.depth -= 1
+        return tree
+
+    def expression(self): return self.deeper(self.disj)
+
+    def disj(self):
         left = self.conj()
         while self.at("or"):
             self.take()
@@ -146,7 +162,7 @@ class _Parser:
     def neg(self):
         if self.at("not"):
             self.take()
-            return ("not", self.neg())
+            return ("not", self.deeper(self.neg))
         left = self.additive()
         if self.at("==", "!=", "<", "<=", ">", ">=", "in"):
             op = self.take()[1]
@@ -261,10 +277,14 @@ class _Parser:
         return (target, "SET" if op == "=" else "ADD", self.expression())
 
 
-def parse(source: Any):
+def parse(source: Any, level: int = 1):
     """Parse an expression slot. A YAML list is a set literal (notation §9.5)."""
     if isinstance(source, (list, tuple)):
-        return ("set", tuple(parse(s) for s in source))
+        if level > MAX_DEPTH:
+            raise ExprSyntaxError(f"the list is nested more than {MAX_DEPTH} deep")
+        return ("set", tuple(parse(s, level + 1) for s in source))
+    if isinstance(source, dict):
+        raise ExprSyntaxError("a mapping is not an expression; quote an expression that has `{`, `:` or `,`")
     if source is None or isinstance(source, (bool, int, float)):
         return ("lit", source)
     p = _Parser(str(source))
@@ -282,6 +302,16 @@ def parse_path(text: str):
     return p.whole(p.path)
 
 
+def depth(tree) -> int:
+    """How deep a tree is, found without recursion."""
+    deepest, parts = 0, [(tree, 1)]
+    while parts:
+        part, level = parts.pop()
+        deepest = max(deepest, level)
+        parts += [(p, level + 1) for p in part if isinstance(p, tuple)]
+    return deepest
+
+
 def walk(tree):
     yield tree
     for part in tree[1:]:
@@ -297,55 +327,6 @@ def walk(tree):
 def outputs_read(tree) -> set:
     """The names of the outputs an expression reads as $output.<name>."""
     return {t[2] for t in walk(tree) if t[0] == "nav" and t[1] == ("var", "output")}
-
-
-def check(tree, names: "Names", bound: frozenset = frozenset()) -> List[str]:
-    """Name errors: unknown elements, variables, functions and directly addressed attributes."""
-    kind, out = tree[0], []
-    if kind == "ref" and tree[1] not in names.elements:
-        out.append(f"@{tree[1]} is not an element of the model")
-    elif kind == "bound" and tree[1] not in bound:
-        out.append(f"unknown name `{tree[1]}`")
-    elif kind == "root" and tree[1] not in names.roots:
-        out.append(f"`{tree[1]}` is not available here")
-    elif kind == "var" and tree[1] not in names.variables:
-        out.append(f"`${tree[1]}` is not available here")
-    elif kind == "call":
-        if tree[1] not in FUNCTIONS:
-            out.append(f"unknown function `{tree[1]}`")
-        elif FUNCTIONS[tree[1]] != len(tree[2]):
-            out.append(f"`{tree[1]}` takes {FUNCTIONS[tree[1]]} argument(s)")
-        if tree[1] == "reached" and "member" not in names.roots:
-            out.append("`reached` needs `member`, which is not available here")
-        for a in tree[2]:
-            out += check(a, names, bound)
-    elif kind == "set":
-        for a in tree[1]:
-            out += check(a, names, bound)
-    elif kind in ("pred", "value"):
-        out += check(tree[3], names, bound) + check(tree[4], names, bound | {tree[2]})
-    elif kind == "nav":
-        owner = tree[1][1] if tree[1][0] in ("root", "var") else None
-        known = names.attributes.get(owner)
-        if known is not None and tree[2] not in known:
-            out.append(f"`{owner}` has no attribute `{tree[2]}`")
-        if tree[3] is not None and tree[3] not in names.elements:
-            out.append(f"@{tree[3]} is not an element of the model")
-        out += check(tree[1], names, bound)
-    elif kind in ("and", "or", "not"):
-        for a in tree[1:]:
-            out += check(a, names, bound)
-    elif kind in ("cmp", "arith"):
-        out += check(tree[2], names, bound) + check(tree[3], names, bound)
-    return out
-
-
-class Names:
-    """What an expression slot may refer to."""
-
-    def __init__(self, elements, roots, variables, attributes):
-        self.elements, self.roots = elements, roots
-        self.variables, self.attributes = variables, attributes
 
 
 # ------------------------------------------------------------------------------------- evaluator
@@ -386,9 +367,27 @@ def _truth(v):
     return v
 
 
+LARGEST = 2 ** 63                             # beyond it a number is an error, so that no model can grow one for ever
+
+
+def is_usable(v) -> bool:
+    """Whether a number can be stored and sent: not infinite, and an integer not too large."""
+    return abs(v) < LARGEST if isinstance(v, int) else math.isfinite(v)
+
+
 def _arith(op, a, b):
     if a is None or b is None:
         return None
+    try:
+        out = _calculate(op, a, b)
+    except OverflowError as e:
+        raise EvalError(f"`{op}`: the result is out of range") from e
+    if is_number(out) and not is_usable(out):
+        raise EvalError(f"`{op}`: the result is out of range")
+    return out
+
+
+def _calculate(op, a, b):
     num = is_number(a) and is_number(b)
     dur_a, dur_b = isinstance(a, timedelta), isinstance(b, timedelta)
     if op in "+-" and (num or (dur_a and dur_b) or (isinstance(a, datetime) and dur_b)):

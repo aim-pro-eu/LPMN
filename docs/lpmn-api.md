@@ -2,7 +2,7 @@
 
 How an LPMN engine is connected to the systems around it: an LMS, a chat tool, a grader, an AI agent, a records system such as alm.
 
-**Status:** working draft, Dec 2026. Normative for the APIs and interfaces used to implement an LPMN engine and to integrate it with other systems. The engine side, the gateway, its HTTP binding and one adapter, the trainer console, are implemented in the [prototype](../src/engine/README.md). It builds on [lpmn-runtime.md](lpmn-runtime.md). Decisions are in [§10](#10-decisions).
+**Status:** working draft, Dec 2026. Normative for the APIs and interfaces used to implement an LPMN engine and to integrate it with other systems. The engine side, the gateway, its HTTP binding and one adapter, the trainer console, are implemented in [src/engine](../src/engine/README.md). It builds on [lpmn-runtime.md](lpmn-runtime.md). Decisions are in [§10](#10-decisions).
 
 ## 1. The idea
 
@@ -29,7 +29,7 @@ The adapter is meant to be small: connecting a new system takes a translation, n
 | the external system | its names and formats stay in its adapter; its ids are opaque strings everywhere else. Test: replacing one LMS with another changes one adapter and the routes, nothing else |
 | the transport | the contract is JSON messages. HTTP, a queue, webhooks or a function call are bindings (§8) |
 | who does the work | a person, an agent, a service and a fragment generator get the same work item and answer with the same commands |
-| the engine | nothing here depends on the Python prototype |
+| the engine | nothing here depends on the Python engine |
 | the subject | activities, outputs and artifact types come from the model, as data |
 
 ## 2. Interfaces
@@ -41,10 +41,11 @@ Adapters talk only to the gateway:
 | **Commands** (in) | `submit(command) → receipt` | answer work, link references, start a course |
 | **Events** (out) | `events(after) → event[]` | the adapter's own ordered feed, read from a position |
 | **Queries** | `work(filter)`, `course(course)` | what is open now; the current state |
+| | `models()`, `model(name, version?)` | the stored models; the texts of one, its versions, and what starting a course from it needs (roles, provided attributes, inputs) |
 
 Queries return the feed position (`seq`) they are valid for. An adapter that starts late, or has lost its place, queries first and then follows the feed from there.
 
-The gateway uses the same three on the engine, with three differences: work is always named by its id, the host passes the time, and there is one feed per course instead of one per adapter.
+The gateway uses the same three on the engine, with three differences: work is always named by its id, the host passes the time, and there is one feed per course instead of one per adapter. Models are the gateway's business: the engine is given the model of each course.
 
 ## 3. The work item
 
@@ -107,10 +108,36 @@ An id in a schema is marked with `x-lpmn-type`: `Human`, `Group`, `Artifact` or 
 | `work.fail` | the work cannot be done: `{ code, message }`. Not for `PERFORM` or `CHOOSE`. Sent only after the adapter's own retries, because the activity's `onError` runs at once |
 | `work.link` | "this work item is my `<ref>`" (§5) |
 | `person.link` | "this person is my `<ref>`" (§5) |
-| `course.start` | model, root process, people by role, provided attributes, inputs |
+| `model.save` | save a model with its deployment rules, as a new version (see below) |
+| `course.start` | the model, people by role, provided attributes, inputs |
 | `course.enrol` | add a person to the root process |
 
 `work` and `actor` take either the LPMN id, `{ "id": "L3" }`, or the adapter's own reference, `{ "ref": "user-7" }`. A command that names work by its id, or a course, also has `"course": "c-2027-01"`; a reference already tells the course. `work.link` has `data: { ref }`, and `person.link` has `data: { person, ref }`. `id` is the external event's own id. `occurredAt` is when it happened there; if left out, it is when it arrived. Pausing and cancelling a course, and correcting a provided attribute (`person.correct`), are reserved names: they are not defined yet.
+
+**Agents.** A profile only says what kind of agent the work needs. `work.contribute`, `work.complete` and `work.fail` may therefore name the agent that did it, with `"agent": "<its identifier>"` beside `actor`; for a `GENERATE` item, it is the agent that generated the process. It is opaque, at most 200 characters, and has no effect on permission or execution. The engine records it as `agentId` (runtime §1). On work that is not done for an agent profile it is `INVALID_COMMAND`.
+
+**Models.** `model.save` has the YAML texts of the model and of its deployment rules (§7):
+
+```json
+{ "id": "save-17", "type": "model.save",
+  "data": { "model": "model: sqlCourse\n...", "rules": "course: introSql\n..." } }
+```
+
+A model is stored under the name in `model:`, as version 1, 2, 3, and so on. A version is the two texts exactly as received; it never changes and is never deleted. The receipt says what was saved, and has the warnings:
+
+```json
+{ "command": "save-17", "status": "ACCEPTED",
+  "model": { "name": "sqlCourse", "version": 3, "new": true }, "warnings": [] }
+```
+
+If both texts equal those of the latest version, nothing is saved: `new` is false and `version` is that one. `course.start` names the model, and a version if it is not to be the latest. A course keeps the version it was started from:
+
+```json
+{ "id": "start-4", "type": "course.start", "course": "c-2027-01",
+  "data": { "model": { "name": "sqlCourse", "version": 2 }, "people": { "TRAINER": ["T"], "LEARNER": ["L1", "L2"] } } }
+```
+
+**Course names** are chosen by whoever starts the course, and are never used again, even after the operator has deleted the course. They must not identify a person.
 
 **Receipt.** Every command gets one, with status `ACCEPTED`, `REFUSED` or `HELD`:
 
@@ -129,10 +156,15 @@ An id in a schema is marked with `x-lpmn-type`: `Human`, `Group`, `Artifact` or 
 | `INCOMPLETE` | required outputs are missing; lists them |
 | `INVALID_VALUE` | a value does not fit `accepts`; lists the problems |
 | `INVALID_FRAGMENT` | the generated process breaks a rule; lists them. The item stays open for another try |
+| `INVALID_MODEL` | the model breaks a rule or cannot be read; lists every problem |
+| `INVALID_RULES` | the deployment rules are wrong, name an unknown adapter, or leave work without a route; lists them |
+| `UNKNOWN_MODEL` | there is no such model or version |
 | `NOT_ALLOWED` | this adapter, or this actor under the completion policy, may not do this |
 | `INVALID_COMMAND` | the message itself is malformed |
 | `ID_REUSED` | the same command id with different content |
 | `NOT_STARTED`, `ALREADY_STARTED`, `COURSE_ENDED` | the course is not in a state for this command |
+
+The problems of `INVALID_MODEL` and `INVALID_FRAGMENT` are `ValidationIssue`s of runtime §1.8, in `details.problems`: `{ "rule": "12.5", "severity": "ERROR", "element": "grading", "message": "...", "line": 41, "column": 9 }`. `line` and `column` are null for a fragment, which is sent as data. `course.start` can also be refused with `INVALID_MODEL` or `INVALID_RULES`: a stored version may no longer fit a newer engine, or may route work to an adapter that has been removed.
 
 A wrong value from a `SERVICE` is different: runtime §3.9 makes it an error of the activity, so the command is accepted and `onError` runs.
 
@@ -175,21 +207,31 @@ The gateway stores the links, so the adapter keeps nothing.
 | **Trace** | the other entries of the runtime log (§1.10): decisions, jumps, runs, expression errors | debugging, process mining |
 
 - Every `work.opened` is followed by exactly one `work.closed`. On any reason but `COMPLETED`, the adapter withdraws the task in its system. `FAILED` also has a `code` and `detail`: an accepted `work.complete` can still end this way, when the result breaks an `ensure` rule of the model, so `ACCEPTED` alone does not mean the result was good.
+- `course.started` has the name and version of the model.
+- An event about work done for an agent profile has `agentId`, if the command gave the agent's identifier (§4).
 - `cause` is the command that led to the event, with its adapter, so an external event can be traced to all its effects. It is null when a timer led to it.
 - `work.opened` carries the whole work item, as it was when it opened.
 - `state.changed` gives the old and new value, or for `+=` only what was `added`, so a growing set is not repeated each time.
 
-## 7. Deployment file
+## 7. Configuration and deployment rules
 
-The model says what is done and by whom. It does not say which system is involved, or whose word ends the work. A **deployment file** beside it does:
+The model says what is done and by whom. It does not say which system is involved, or whose word ends the work. Two texts beside it do.
+
+The **engine configuration** says which adapters exist and what they may do. There is one for the whole engine. Only its operator can change it, never an adapter:
 
 ```yaml
-course: firstBusinessPromptWorkshop
 adapters:
+  course-designer: { authors: true }                      # may save models
   campus-lms:      { grace: 2min }
   trainer-console: { manages: true, observes: [facts] }   # may start courses and enrol people
   tutor-service:   {}
   alm:             { observes: [facts] }
+```
+
+The **deployment rules** belong to one model, and are saved with each version of it (§4):
+
+```yaml
+course: firstBusinessPromptWorkshop       # the root process
 routes:                                   # the first match wins
   - { activity: writeOwnPrompt,           to: campus-lms, holdEarly: 7d }
   - { kind: GENERATE,                     to: tutor-service }
@@ -199,9 +241,12 @@ completion:                               # for the engine
   activities:
     annotateTranscript: { completeBy: ALL }
     explainChoices:     { completeBy: [TRAINER], contributeBy: [TRAINER, PEER_OWNER] }
+agents: { grader: 5 }                     # for the engine: at most 5 activities at once; default: no limit
 ```
 
-The gateway does not accept a deployment file that leaves some work without a route. If the model has an adaptive activity, this includes any work a generated fragment could add, so a last route without conditions is the simplest.
+The gateway does not accept deployment rules that name an adapter missing from the configuration, or that leave some work without a route. `adapters` is not a key of the rules, so saving a model can grant nothing. If the model has an adaptive activity, this includes any work a generated fragment could add, so a last route without conditions is the simplest.
+
+**Agents.** `agents` limits how many activity instances a profile serves at once (runtime §3.4.2). An instance that finds no free agent waits.
 
 **Completion policy.** LPMN defines what happens when work completes, not who may say so: an activity often has a trainer and a learner together, and its output may be the learner's score. The engine therefore applies a policy to every `PERFORM` item:
 
@@ -216,6 +261,7 @@ The role is the one played *in that activity*, so in a peer review the learner a
 **Permissions**
 
 - Only an adapter with `manages: true` may start a course or enrol people.
+- Only an adapter with `authors: true` may save a model. Both kinds may list and fetch models.
 - An adapter is authenticated by the transport. It may answer only work routed to it, and it vouches for the `actor` it names. The engine checks that the actor takes part in the work.
 - An adapter sees only its own work items. Facts and trace contain learners' results, so `observes` grants them explicitly. The query `course` needs `observes: [facts]`.
 - `uses` lists what this item's performers may see. An adapter must not show it to anyone else.
@@ -250,9 +296,21 @@ The role is the one played *in that activity*, so in a peer review the learner a
 | open work | `GET /work?course=&kind=&activity=` |
 | state | `GET /courses/{course}` |
 | courses, for adapters that manage them | `GET /courses` |
-| what starting and enrolling need: roles, provided attributes, inputs | `GET /model` |
+| models, for adapters that manage courses or save models | `GET /models` |
+| one model, its latest version or another | `GET /models/{name}?version={n}` |
 
-Each adapter authenticates with its own bearer token. A receipt is always status 200, also when the command is refused. After 503 the adapter sends the command again with the same `id`.
+Each adapter authenticates with its own bearer token. A receipt is always status 200, also when the command is refused. Other answers:
+
+| Status | When |
+| --- | --- |
+| 400 | not JSON, or a wrong parameter |
+| 401 | no valid token |
+| 403 | a query this adapter may not make |
+| 404 | unknown path, course or model |
+| 411, 413 | no length, or a body over 1 MiB |
+| 503 | the engine cannot store anything; send the command again with the same `id` |
+
+**Deleted data.** The operator can delete an ended course with all its data; there is no command for it. An adapter is then told that the course does not exist, and the course's events are gone from the feeds. So `seq` may have gaps: it only grows, and no number is used twice. The content of a command that belongs to no course (`person.link`, a refused `course.start`, work whose reference was never linked) is erased once it is settled. Sent again, it is still recognised, and the receipt then has only `command`, `status` and `code`.
 
 ## 9. The same contract with different systems
 
@@ -266,17 +324,15 @@ Each adapter authenticates with its own bearer token. A receipt is always status
 
 ### Checked so far
 
-**The engine side**, in [api.py](../src/engine/lpmn_engine/api.py), with tests:
+With automatic tests, in [src/engine/tests/](../src/engine/tests/):
 
-- 300 simulated courses (50 per scenario) run through the JSON messages. In each, replaying the journal gave the same feed, sending every command again had no effect, and every opened item was closed exactly once.
-- All five kinds of work, every refusal code of the engine, the completion policy, and 3,000 malformed commands, all refused without effect.
+- **Engine.** Every rule of runtime §3 and every refusal code of §4 has a test. 350 simulated courses (50 for each of the six scenarios, and 50 with generated fragments and AI agents) run through the JSON messages to the end.
+- **Gateway.** Every rule of §5, §7 and §8. In the simulated courses, half of the activities go to a simulated LMS that links late, delivers twice, and sometimes delivers after the deadline. Every command held was settled exactly once.
+- **Restarts.** The same courses were restored from their saved state after every command, and gave the same events as a copy that was never interrupted. 1,000 simulated failures and 50 real kills of the program lost no accepted command, and repeated none.
+- **HTTP.** A simulated LMS that knows only this document completes a course. 3,000 malformed models, fragments and messages were refused, and changed nothing.
+- **Load.** 100 courses of 30 learners at once, on a laptop.
 
-**The gateway**, in [lpmn_gateway.py](../src/engine/lpmn_gateway.py), with tests:
-
-- Every rule of §5, §7 and §8 that is the gateway's, including `STALE`, restarts, a half-written store and a full disk.
-- The same 300 courses, with half of the activities routed at random to a simulated LMS that links late, delivers twice, and sometimes delivers after the deadline. Every command held was settled exactly once, and replaying the store gave every adapter the same feed.
-
-**The HTTP binding and the trainer console**, in [lpmn_server.py](../src/engine/lpmn_server.py) and [console/](../src/engine/console/app.js): the server has tests. The console was tried in a browser: SCN01 and SCN04 were played to the end only by filling in its forms, and a small model with a choice, a service, an agent and `completeBy: ALL`. It has no automatic tests, and no trainer has used it.
+**The trainer console** has no automatic tests, and no trainer has used it. It was tried in a browser: SCN01 and SCN04 were played to the end only by filling in its forms, and a small model with a choice, a service, an agent and `completeBy: ALL`.
 
 Real external systems were **not** tried.
 
@@ -284,8 +340,7 @@ Real external systems were **not** tried.
 
 | Part | Work |
 | --- | --- |
-| **Engine** | done, except storing the journal, which is the host's part |
-| **Gateway** | done as a library. Missing: changing a deployment file while courses run |
+| **Engine and gateway** | done. What they do not cover is in their [README](../src/engine/README.md#not-covered) |
 | **HTTP binding** | done for one computer. Missing: TLS, and accounts for several trainers |
 | **Adapters** | the trainer console is done. Then one per system |
 
@@ -296,6 +351,8 @@ Real external systems were **not** tried.
 | Question | Decision |
 | --- | --- |
 | On-time work that arrives late | arrival time decides, with an optional `grace` per adapter, off by default (§7) |
+| Where models and rules live | models are saved through the API, as versions that never change. Who may do what is set by the operator, outside the API; routes and completion are saved with the model (§7) (17 Dec 2026) |
+| Which agent did the work | the external system may say so, with `agent`; the engine only records it (§4) (17 Dec 2026) |
 | Who completes the work | not a matter for LPMN. Work is complete when the engine accepts `work.complete`; who may send it is engine policy (§7) |
 | An agent fails | `onError` runs, with code `AGENT_FAILED`. Adapters retry first, and `check_v5.py` warns if there is no handler. Added to the v5 specification |
 | Wrong enrolment data | not a matter for LPMN either: provided attributes stay fixed in the model's semantics (runtime §3.1). A correction would be an audited engine command that affects only later decisions; `person.correct` is reserved, not designed |

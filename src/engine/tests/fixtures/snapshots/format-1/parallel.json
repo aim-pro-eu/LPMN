@@ -1,0 +1,422 @@
+{
+ "model": "\nmodel: testModel\ncompetences: [ { name: c1 }, { name: c2 } ]\ngoals: [ { name: G1, competence: c1, targetLevel: 0.5 } ]\nartifactTypes: [ { name: Card, attributes: [ { name: ok, type: Bool } ] } ]\nstate:\n  member:\n    - { name: score, type: Real | null }\n    - { name: n,     type: Int, default: 0 }\n    - { name: card,  type: Card | null }\n    - { name: vip,   type: Bool, provided: true, default: false }\n  group:\n    - { name: mark,  type: Real, default: 0 }\n    - { name: rival, type: Group | null }\n  course:\n    - { name: x,      type: Int, default: 0 }\n    - { name: trace,  type: Set<String>, default: [] }\n    - { name: board,  type: Set<Card>, default: [] }\n    - { name: groups, type: Set<Group>, default: [] }\nservices: [ { name: lms, inputs: [ { name: sent, type: Int } ], outputs: [ { name: receipt, type: Int } ] } ]\nresources: [ { name: lab, type: LAB, capacity: 1 } ]\nagents: [ { name: bot, capabilities: [grader] } ]\nprocesses:\n  - process: main\n    sequence:\n      - parallel:\n          one: [ { wait: w, after: 1h } ]\n          two: [ { activity: a, type: STUDY, performers: [TRAINER] } ]\n          three: [ { wait: w2, after: 1h }, { activity: b, type: STUDY, performers: [TRAINER] } ]",
+ "snapshot": {
+  "format": 1,
+  "status": "RUNNING",
+  "now": {
+   "time": "2027-01-11T09:00:00Z"
+  },
+  "ids": {
+   "main": 1,
+   "a": 1
+  },
+  "course": {
+   "x": 0,
+   "trace": {
+    "set": []
+   },
+   "board": {
+    "set": []
+   },
+   "groups": {
+    "set": []
+   }
+  },
+  "humans": {
+   "T": {
+    "attributes": {
+     "score": null,
+     "n": 0,
+     "card": null,
+     "vip": false
+    },
+    "mastery": {}
+   },
+   "L1": {
+    "attributes": {
+     "score": null,
+     "n": 0,
+     "card": null,
+     "vip": false
+    },
+    "mastery": {}
+   },
+   "L2": {
+    "attributes": {
+     "score": null,
+     "n": 0,
+     "card": null,
+     "vip": false
+    },
+    "mastery": {}
+   }
+  },
+  "groups": {},
+  "artifacts": {},
+  "completions": [],
+  "closed": {},
+  "pools": {
+   "lab": 1,
+   "bot": 1
+  },
+  "waiting": [],
+  "work": [
+   7
+  ],
+  "timers": [
+   {
+    "at": {
+     "time": "2027-01-11T10:00:00Z"
+    },
+    "frame": 5,
+    "action": "finish"
+   },
+   {
+    "at": {
+     "time": "2027-01-11T10:00:00Z"
+    },
+    "frame": 9,
+    "action": "finish"
+   }
+  ],
+  "fragments": {},
+  "frames": [
+   {
+    "id": 1,
+    "parent": null,
+    "kind": "process",
+    "node": [
+     "main"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "id": "main#1",
+     "state": "RUNNING",
+     "people": {
+      "TRAINER": {
+       "set": [
+        {
+         "human": "T"
+        }
+       ]
+      },
+      "LEARNER": {
+       "set": [
+        {
+         "human": "L1"
+        },
+        {
+         "human": "L2"
+        }
+       ]
+      }
+     },
+     "inputs": {},
+     "outputs": {},
+     "started": {
+      "a": {
+       "time": "2027-01-11T09:00:00Z"
+      }
+     },
+     "error": null,
+     "counters": [
+      [
+       "a",
+       null,
+       1
+      ]
+     ]
+    }
+   },
+   {
+    "id": 2,
+    "parent": 1,
+    "kind": "sequence",
+    "node": [
+     "main"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "scope": true,
+     "index": 0
+    }
+   },
+   {
+    "id": 3,
+    "parent": 2,
+    "kind": "parallel",
+    "node": [
+     "main",
+     0
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null
+    }
+   },
+   {
+    "id": 4,
+    "parent": 3,
+    "kind": "sequence",
+    "node": [
+     "main",
+     0,
+     "one"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "scope": true,
+     "index": 0
+    }
+   },
+   {
+    "id": 5,
+    "parent": 4,
+    "kind": "wait",
+    "node": [
+     "main",
+     0,
+     "one",
+     0
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null
+    }
+   },
+   {
+    "id": 6,
+    "parent": 3,
+    "kind": "sequence",
+    "node": [
+     "main",
+     0,
+     "two"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "scope": true,
+     "index": 0
+    }
+   },
+   {
+    "id": 7,
+    "parent": 6,
+    "kind": "activity",
+    "node": [
+     "main",
+     0,
+     "two",
+     0
+    ],
+    "fields": {
+     "deadline": null,
+     "work": "a#1",
+     "instance": {
+      "id": "a#1",
+      "activity": "a",
+      "process": "main#1",
+      "attempt": 1,
+      "state": "RUNNING",
+      "assignments": {
+       "TRAINER": {
+        "set": [
+         {
+          "human": "T"
+         }
+        ]
+       }
+      },
+      "agents": [],
+      "uses": {
+       "set": []
+      },
+      "outputs": {},
+      "done_by": [],
+      "waiting_for": "PEOPLE",
+      "timed_out": false,
+      "agent_id": null,
+      "started_at": {
+       "time": "2027-01-11T09:00:00Z"
+      },
+      "ended_at": null
+     },
+     "held": [],
+     "unmet": null,
+     "handling": null,
+     "iteration": 0,
+     "attempts": 0,
+     "shown": null,
+     "in_fallback": false,
+     "arguments_sent": null,
+     "asked_at": null
+    }
+   },
+   {
+    "id": 8,
+    "parent": 3,
+    "kind": "sequence",
+    "node": [
+     "main",
+     0,
+     "three"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "scope": true,
+     "index": 0
+    }
+   },
+   {
+    "id": 9,
+    "parent": 8,
+    "kind": "wait",
+    "node": [
+     "main",
+     0,
+     "three",
+     0
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null
+    }
+   }
+  ],
+  "new": [],
+  "seq": 6
+ },
+ "after": [
+  [
+   60
+  ],
+  [
+   61,
+   "a#1",
+   "T",
+   {}
+  ],
+  [
+   62,
+   "b#1",
+   "T",
+   {}
+  ]
+ ],
+ "events": [
+  {
+   "seq": 7,
+   "type": "trace.activity_started",
+   "course": "c",
+   "time": "2027-01-11T10:00:00Z",
+   "cause": null,
+   "data": {
+    "target": "b#1",
+    "performers": {
+     "TRAINER": [
+      "T"
+     ]
+    },
+    "attempt": 1
+   }
+  },
+  {
+   "seq": 8,
+   "type": "work.opened",
+   "course": "c",
+   "time": "2027-01-11T10:00:00Z",
+   "cause": null,
+   "data": {
+    "work": {
+     "id": "b#1",
+     "course": "c",
+     "kind": "PERFORM",
+     "activity": "b",
+     "title": "",
+     "description": "",
+     "member": null,
+     "group": null,
+     "dueAt": null,
+     "attempt": 1,
+     "performers": {
+      "TRAINER": [
+       "T"
+      ]
+     },
+     "agents": [],
+     "capabilities": {},
+     "uses": [],
+     "resources": [],
+     "openedAt": "2027-01-11T10:00:00Z",
+     "accepts": {},
+     "outputs": {},
+     "doneBy": [],
+     "completeBy": [
+      "T"
+     ],
+     "contributeBy": [
+      "T"
+     ]
+    }
+   }
+  },
+  {
+   "seq": 9,
+   "type": "trace.activity_completed",
+   "course": "c",
+   "time": "2027-01-11T10:01:00Z",
+   "cause": "c101",
+   "data": {
+    "target": "a#1"
+   }
+  },
+  {
+   "seq": 10,
+   "type": "work.closed",
+   "course": "c",
+   "time": "2027-01-11T10:01:00Z",
+   "cause": "c101",
+   "data": {
+    "reason": "COMPLETED",
+    "work": "a#1"
+   }
+  },
+  {
+   "seq": 11,
+   "type": "trace.activity_completed",
+   "course": "c",
+   "time": "2027-01-11T10:02:00Z",
+   "cause": "c102",
+   "data": {
+    "target": "b#1"
+   }
+  },
+  {
+   "seq": 12,
+   "type": "work.closed",
+   "course": "c",
+   "time": "2027-01-11T10:02:00Z",
+   "cause": "c102",
+   "data": {
+    "reason": "COMPLETED",
+    "work": "b#1"
+   }
+  },
+  {
+   "seq": 13,
+   "type": "course.ended",
+   "course": "c",
+   "time": "2027-01-11T10:02:00Z",
+   "cause": "c102",
+   "data": {
+    "target": "main#1",
+    "state": "COMPLETED"
+   }
+  }
+ ]
+}

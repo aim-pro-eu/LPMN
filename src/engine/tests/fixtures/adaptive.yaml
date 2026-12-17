@@ -1,0 +1,72 @@
+# A small adaptive course for User Story 5: a generator, a grader, a room, a fallback, and an activity without one.
+# It is also the scenario ADAPTIVE of simulate.py.
+model: adaptivePractice
+competences: [ { name: prompting } ]
+goals: [ { name: G_prompt, competence: prompting, targetLevel: 0.6 } ]
+strategies: [ { name: workedExamples }, { name: peerTeaching } ]
+artifactTypes: [ { name: Solution, attributes: [ { name: correct, type: Bool } ] } ]
+state:
+  member:
+    - { name: solution, type: Solution | null }
+    - { name: private,  type: String, default: '"not for the generator"' }
+  course:
+    - { name: topic,     type: String, default: '"prompts"' }
+    - { name: solutions, type: Set<Solution>, default: [] }
+resources: [ { name: lab, type: LAB, capacity: 1 } ]
+agents:
+  - { name: tutor,  capabilities: [generate-practice] }
+  - { name: grader, capabilities: [grade, explain] }
+processes:
+  - process: main
+    roles: { TRAINER: 1, LEARNER: 1..* }
+    sequence:
+      - forEach: people(LEARNER)
+        sequence:
+          - activity: practice
+            goals: [G_prompt]
+            performers: { LEARNER: member }
+            uses: course.solutions
+            adaptive:
+              generator: tutor
+              reads: ["member.mastery[@prompting]", course.topic]
+              constraints:
+                maxActivities: 3
+                maxDuration: 2h
+                modalities: [ONLINE_ASYNC]
+                types: [STUDY, EXERCISE, ASSESSMENT]
+                requiredTypes: [EXERCISE]
+                lastType: ASSESSMENT
+                agents: [grader]
+                resources: [lab]
+                strategies: [workedExamples]
+              maxIterations: 2
+              fallback: guidedPractice
+            effects: [ member.solution = $output.result, course.solutions += $output.result ]
+          - activity: grade
+            type: ASSESSMENT
+            agents: [grader]
+            uses: member.solution
+            outputs: [ { name: level, type: Real, ensure: $output.level >= 0 and $output.level <= 1 } ]
+            effects: [ "member.mastery[@prompting] = $output.level" ]
+            onError:
+              do:
+                activity: gradeByHand
+                type: ASSESSMENT
+                performers: { TRAINER: people(TRAINER), LEARNER: member }
+                outputs: [ { name: levelByHand, type: Real } ]
+                effects: [ "member.mastery[@prompting] = $output.levelByHand" ]
+      - activity: extend
+        goals: [G_prompt]
+        performers: [LEARNER]
+        adaptive: { until: true }
+        onError:
+          do: { activity: discuss, type: DISCUSSION, performers: [TRAINER, LEARNER] }
+  - process: guidedPractice
+    outputs: [ { name: result, type: Solution | null } ]
+    sequence:
+      - activity: followGuide
+        type: EXERCISE
+        performers: [LEARNER]
+        resources: [lab]
+        outputs: [ { name: guided, type: Solution } ]
+        effects: [ process.result = $output.guided ]

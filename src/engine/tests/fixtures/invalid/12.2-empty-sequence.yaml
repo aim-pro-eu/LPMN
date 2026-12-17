@@ -1,0 +1,5 @@
+# expect: 12.2 ERROR line 5
+model: sample
+processes:
+  - process: main
+    sequence: []

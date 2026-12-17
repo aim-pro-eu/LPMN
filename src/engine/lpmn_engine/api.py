@@ -4,9 +4,8 @@ One `CourseApi` is one course. Its only caller is the gateway, or a host that pl
 passes the time, and names work and people by their LPMN ids. Adapters, references, routes and
 grace periods are the gateway's business.
 
-Everything that went in is in `journal`; `CourseApi.replay` rebuilds the course, its receipts and
-its event feed from it. A host that stores each journal entry before it passes on the receipt and
-the new events therefore never has one without the other.
+`save` gives the state as JSON, and `restore` makes a course of it. A host that stores the state, the
+new events (`take_events`) and the receipt together therefore never has one without the others.
 """
 from __future__ import annotations
 
@@ -16,8 +15,10 @@ from typing import Any, Dict, List, Optional
 
 from . import expr as X
 from . import model as M
+from . import snapshot
 from .engine import ActivityFrame, ChoiceFrame, Engine, ForEachFrame
 from .expr import ElementRef, EvalError, LSet
+from .types import ELEMENTS, ENUMERATIONS
 from .state import UNSET, Artifact, Group, Human, Prerequisite, Refused, timestamp
 
 KINDS = {"PEOPLE": "PERFORM", "AGENTS": "AGENT", "SERVICE": "SERVICE", "FRAGMENT": "GENERATE"}
@@ -89,10 +90,14 @@ def schema(model: M.Model, t: M.Type, create: bool = False, given=()) -> dict:
                                    **{k: schema(model, f.type) for k, f in fields.items()}},
                     "required": [k for k, f in fields.items()
                                  if not f.type.optional and not f.type.is_set and k not in given]}
-        return {"type": "string"}                                              # an enumeration literal
+        if base in ELEMENTS:
+            return {"type": "string", "pattern": "^@", "description": f"@ and the name of a {base}"}
+        return {"type": "string", "enum": list(model.roles if base == "Role" else ENUMERATIONS[base])}
     s = {"type": "array", "items": one(t.base)} if t.is_set else dict(one(t.base))
     if t.optional:
         s["type"] = [s["type"], "null"]
+        if "enum" in s:
+            s["enum"] = [*s["enum"], None]
     return s
 
 
@@ -103,22 +108,29 @@ class CourseApi:
                  completion: Optional[dict] = None):
         self.model, self.course_id = model, course
         self.engine = Engine(model, agents=agents, completion=completion)
-        self.journal: List[dict] = []
         self._feed: List[dict] = []
+        self._before = 0                                                     # events from before the course was restored
         self._receipts: Dict[str, tuple] = {}
         self._logged = 0
         self._opened: Dict[str, dict] = {}                                   # items as they were when opened
-        self.engine.on_work_opened = lambda id, frame: self._opened.update({id: self._item(id, frame)})
+        self.engine.on_work_opened = self._open
+
+    def _open(self, id: str, frame):
+        item = self._opened[id] = self._item(id, frame)
+        if item["kind"] == "GENERATE":
+            frame.shown = item["input"]["state"]                             # it stays as it is while the generator works (runtime §3.8)
+
+    def save(self) -> dict:
+        """The live state, as JSON. Events and receipts are not in it: whoever saves the state keeps those."""
+        return {**snapshot.save(self.engine), "seq": self.seq}
 
     @classmethod
-    def replay(cls, model: M.Model, course: str, journal: List[dict], **config) -> "CourseApi":
-        """Rebuild a course. `model` and `config` must be the ones it was created with."""
+    def restore(cls, model: M.Model, course: str, saved: dict, **config) -> "CourseApi":
+        """The course as it was when saved. `model` and `config` must be the ones it was created with."""
         api = cls(model, course, **config)
-        for entry in journal:
-            if "command" in entry:
-                api.submit(entry["command"], entry["at"])
-            else:
-                api.tick(entry["tick"])
+        rest = dict(saved)
+        api._before = rest.pop("seq", 0)
+        snapshot.restore(api.engine, rest)
         return api
 
     # -- commands
@@ -152,13 +164,11 @@ class CourseApi:
         self._publish(id)
         receipt.update(seq=self.seq, nextWakeup=self.next_wakeup)
         self._receipts[id] = (command, receipt)
-        self.journal.append({"command": command, "at": encode(timestamp(at))})
         return dict(receipt)
 
     def tick(self, at: str) -> dict:
         """Time has passed. To be called at `nextWakeup`."""
         self._advance(_time(at))
-        self.journal.append({"tick": encode(timestamp(at))})
         return {"seq": self.seq, "nextWakeup": self.next_wakeup}
 
     def _advance(self, at: datetime):
@@ -177,6 +187,7 @@ class CourseApi:
             raise Refused(f"{type_} has no {', '.join(sorted(unknown))}", "INVALID_COMMAND")
         if type_ == "course.start":
             return self._course_start(data, at)
+        agent_id(c)
         getattr(self, "_" + type_.replace(".", "_"))(c, data)
 
     def _course_start(self, d, at):
@@ -202,13 +213,13 @@ class CourseApi:
         outputs = _shape(d.get("outputs"), dict, "outputs")
         if not outputs:
             raise Refused("no outputs", "INVALID_COMMAND")
-        self.engine.contribute(work, outputs, self._actor(c))
+        self.engine.contribute(work, outputs, self._actor(c), self._agent(c, kind))
 
     def _work_complete(self, c, d):
         work, kind = self._target(c)
-        outputs = _shape(d.get("outputs", {}), dict, "outputs")
+        outputs, agent = _shape(d.get("outputs", {}), dict, "outputs"), self._agent(c, kind)
         if kind in ("PERFORM", "AGENT"):
-            return self.engine.complete(work, outputs, self._actor(c))
+            return self.engine.complete(work, outputs, self._actor(c), agent)
         if kind == "SERVICE":
             return self.engine.service_succeeded(work, outputs)
         name = "option" if kind == "CHOOSE" else "process"
@@ -220,20 +231,20 @@ class CourseApi:
         if kind == "CHOOSE":
             self.engine.choose(work, outputs["option"], self._actor(c))
         else:
-            self.engine.provide_fragment(self.engine.work[work].instance.id, outputs["process"])
+            self.engine.provide_fragment(self.engine.work[work].instance.id, outputs["process"], agent)
 
     def _work_fail(self, c, d):
         work, kind = self._target(c)
         code, message = _shape(d.get("code"), str, "code"), _shape(d.get("message", ""), str, "message")
-        detail = f"{code}: {message}" if message else code
+        detail, agent = f"{code}: {message}" if message else code, self._agent(c, kind)
         if kind == "SERVICE":
             self.engine.service_failed(work, detail)
         elif kind == "AGENT":
             if self._actor(c) not in self.engine.work[work].instance.agents:
                 raise Refused(f"{self._actor(c)} does not do {work}", "NOT_ALLOWED")
-            self.engine.agent_failed(work, detail)
+            self.engine.agent_failed(work, detail, agent)
         elif kind == "GENERATE":
-            self.engine.generation_failed(self.engine.work[work].instance.id, detail)
+            self.engine.generation_failed(self.engine.work[work].instance.id, detail, agent)
         else:
             raise Refused("the work of people does not fail", "NOT_ALLOWED")
 
@@ -249,10 +260,24 @@ class CourseApi:
     def _actor(c) -> str:
         return _shape(_shape(c.get("actor"), dict, "actor").get("id"), str, "actor.id")
 
+    def _agent(self, c, kind) -> Optional[str]:
+        """Who did the work, if it was done for an agent profile (API §4)."""
+        agent = agent_id(c)
+        if agent is not None and kind not in ("AGENT", "GENERATE"):
+            if kind != "PERFORM" or self._actor(c) not in self.engine.work[c["work"]["id"]].instance.agents:
+                raise Refused("`agent` is only for work that is done for an agent profile", "INVALID_COMMAND")
+        return agent
+
     # -- events
 
     @property
-    def seq(self) -> int: return len(self._feed)
+    def seq(self) -> int: return self._before + len(self._feed)
+
+    @property
+    def status(self) -> str: return self.engine.status
+
+    @property
+    def now(self) -> Optional[datetime]: return self.engine.now
 
     @property
     def next_wakeup(self) -> Optional[str]:
@@ -260,8 +285,27 @@ class CourseApi:
 
     def events(self, after: int = 0, limit: Optional[int] = None) -> List[dict]:
         """The events with `seq` above `after`, in order."""
-        chunk = self._feed[max(after, 0):]
+        if after < self._before:
+            raise ValueError(f"the events up to {self._before} are from before the course was restored")
+        chunk = self._feed[after - self._before:]
         return json.loads(json.dumps(chunk if limit is None else chunk[:limit]))
+
+    def take_events(self) -> List[dict]:
+        """The events since the last time, for a caller that stores them and the receipts: they are then forgotten here."""
+        out = self.events(after=self._before)
+        self._before, self._feed, self._logged = self.seq, [], 0
+        self.engine.history.clear()
+        self._receipts.clear()
+        return out
+
+    def take_fragments(self) -> List[dict]:
+        """The generated processes since the last time, refused ones included, for a caller that stores them (runtime §1.8)."""
+        out = [{"instance": f.instance, "iteration": f.iteration, "attempt": f.attempt, "process": f.process,
+                "input": {"state": f.state, "uses": [_artifact(a) if isinstance(a, Artifact) else encode(a) for a in f.uses]},
+                "validation": {"valid": f.valid, "issues": [i.as_json() for i in f.issues]}, "status": f.status,
+                "generator": f.generator, "agentId": f.agent_id, "createdAt": encode(f.created_at)} for f in self.engine.generated]
+        self.engine.generated.clear()
+        return out
 
     def _publish(self, cause: Optional[str]):
         """Turn what the engine logged since the last call into numbered events."""
@@ -284,7 +328,9 @@ class CourseApi:
                     data = {k: v for k, v in data.items() if k not in ("old", "new")}
             if e.actor:
                 data["actor"] = e.actor
-            self._feed.append({"seq": len(self._feed) + 1, "type": type_ or "trace." + e.action.lower(),
+            if e.agent_id:
+                data["agentId"] = e.agent_id
+            self._feed.append({"seq": self.seq + 1, "type": type_ or "trace." + e.action.lower(),
                                "course": self.course_id, "time": encode(e.at), "cause": cause, "data": data})
         self._logged = len(eng.history)
 
@@ -345,9 +391,9 @@ class CourseApi:
             item["accepts"] = {"process": {"type": "Process", "required": True, "schema": {"type": "object"}}}
             item["input"] = {"generator": spec.generator, "iteration": frame.iteration,
                              "maxIterations": spec.max_iterations, "goals": self._goals(frame),
-                             "constraints": spec.constraints,
+                             "constraints": spec.constraints, "performers": encode(i.assignments),
                              "outputs": {k: o["type"] for k, o in outputs.items()},
-                             "state": self._generator_state(frame)}
+                             "state": self._generator_state(frame) if frame.shown is None else frame.shown}
             item["capabilities"] = self._capabilities([*i.agents, *([spec.generator] if spec.generator else [])])
             return item
         item["accepts"] = outputs
@@ -420,7 +466,7 @@ def due(frame) -> Optional[datetime]:
 def _artifact(a: Artifact) -> dict:
     return {"artifact": a.id, "type": a.type, "attributes": encode(a.attributes), "authors": encode(a.authors),
             "agents": list(a.agents), "activity": a.activity, "createdAt": encode(a.created_at),
-            "previous": encode(a.previous), "content": a.content}
+            "previous": encode(a.previous), "content": a.content, **({"agentId": a.agent_id} if a.agent_id else {})}
 
 
 def _time(at) -> datetime:
@@ -429,6 +475,18 @@ def _time(at) -> datetime:
         return timestamp(at)
     except EvalError as e:
         raise ValueError(str(e)) from e
+
+
+def agent_id(command: dict) -> Optional[str]:
+    """The `agent` of a command, which only answers to work can have (API §4)."""
+    if "agent" not in command:
+        return None
+    agent = command["agent"]
+    if command.get("type") not in ("work.contribute", "work.complete", "work.fail"):
+        raise Refused("only answers to work have an `agent`", "INVALID_COMMAND")
+    if not isinstance(agent, str) or not 0 < len(agent) <= 200:
+        raise Refused("`agent` is a text of at most 200 characters", "INVALID_COMMAND")
+    return agent
 
 
 def _shape(value, type_, name):

@@ -4,23 +4,26 @@ import pathlib
 import random
 import re
 import sys
-import tempfile
 import unittest
 
 HERE = pathlib.Path(__file__).resolve()
 sys.path[:0] = [str(HERE.parents[1]), str(HERE.parent)]
 from lpmn_engine import Refused                                             # noqa: E402
 from lpmn_engine.model import load_yaml                                     # noqa: E402
-from lpmn_gateway import FileStore, Gateway, MemoryStore                    # noqa: E402
+from lpmn_config import EngineConfig                                        # noqa: E402
+from lpmn_gateway import Gateway                                            # noqa: E402
+from lpmn_store import Store, StoreError                                            # noqa: E402
 from test_engine import FRAGMENT, HEAD, SOLO                                # noqa: E402
 
-DEPLOY = """
-course: main
+CONFIG = """
 adapters:
   lms:     { grace: %s }
   console: { manages: true }
   records: { observes: [facts] }
   debug:   { observes: [trace] }
+"""
+RULES = """
+course: main
 routes:
   - { activity: a, to: lms, holdEarly: %s }
   - { kind: SERVICE, to: lms }
@@ -54,15 +57,19 @@ def t(clock): return f"2027-01-11T{clock}Z"
 
 
 class Case(unittest.TestCase):
-    def open(self, body, learners=2, grace="0s", hold="10min", store=None, start=True, deploy=DEPLOY):
+    def open(self, body, learners=2, grace="0s", hold="10min", store=None, start=True, rules=RULES):
         body = "\n".join("      " + line for line in body.strip("\n").splitlines())
-        self.files = (HEAD + "  - process: main\n    sequence:\n" + body, deploy % (grace, hold))
-        self.store, self.n = store or MemoryStore(), 0
-        self.g = Gateway(*self.files, self.store)
+        self.config, self.store, self.n = EngineConfig(CONFIG % grace), store or Store(), 0
+        self.addCleanup(self.store.close)
+        self.store.save_model("testModel", HEAD + "  - process: main\n    sequence:\n" + body, rules % hold, t("08:00:00"), None, [])
+        self.g = Gateway(self.config, self.store)
         if start:
-            self.ok(self.send("console", "course.start", "09:00:00", course="c", data={"people": {
-                "TRAINER": ["T"], "LEARNER": [f"L{i + 1}" for i in range(learners)]}}))
+            self.ok(self.start("c", "09:00:00", learners))
         return self.g
+
+    def start(self, course, at, learners=1, **rest):
+        return self.send("console", "course.start", at, course=course, data={"model": {"name": "testModel"}, "people": {
+            "TRAINER": ["T"], "LEARNER": [f"L{i + 1}" for i in range(learners)]}, **rest})
 
     def send(self, adapter, type_, at, id=None, **rest):
         self.n += 1
@@ -88,15 +95,15 @@ class Case(unittest.TestCase):
     def state(self, kind="course"): return self.g.course("records", "c")["state"][kind]
 
     def tearDown(self):
-        """Whatever a test did, its store gives the same gateway, however often the clock was read."""
-        if getattr(self, "g", None) and isinstance(self.store, MemoryStore) and not self.g._broken:
-            for entries in (self.store.entries, [e for e in self.store.entries if "tick" not in e]):
-                again = Gateway(*self.files, MemoryStore(entries))
-                again.tick(self.g.now.isoformat()) if self.g.now else None
-                for a in self.g.deployment.adapters:
-                    self.assertEqual(again.events(a, 0), self.g.events(a, 0))
-                    self.assertEqual(again.work(a), self.g.work(a))
-                self.assertEqual(again.next_wakeup, self.g.next_wakeup)
+        """Whatever a test did, its store gives the same gateway."""
+        if getattr(self, "g", None) and not self.g.broken:
+            again = Gateway(self.config, self.store)
+            for a in self.config.adapters:
+                self.assertEqual(again.events(a, 0), self.g.events(a, 0))
+                self.assertEqual(again.work(a), self.g.work(a))
+            for c in self.store.courses():
+                self.assertEqual(again.course("records", c["name"]), self.g.course("records", c["name"]))
+            self.assertEqual((again.next_wakeup, again.now), (self.g.next_wakeup, self.g.now))
 
 
 class References(Case):
@@ -157,7 +164,7 @@ class References(Case):
         self.assertEqual(self.ids("lms"), ["s#1"])
 
     def test_no_holding(self):
-        self.open(QUIZ, hold="0s", deploy=DEPLOY.replace("to: lms }", "to: lms, holdEarly: 0s }"))
+        self.open(QUIZ, hold="0s", rules=RULES.replace("to: lms }", "to: lms, holdEarly: 0s }"))
         self.ok(self.hand_in("q", "09:00:01"), "REFUSED", "NOT_OPEN")
 
     def test_one_open_item_per_reference(self):
@@ -249,7 +256,7 @@ class Grace(Case):
 
     def test_grace_is_only_for_the_work_of_that_adapter(self):
         self.open("- { activity: z, type: STUDY, performers: [TRAINER], timeout: 1h }", grace="5min",
-                  deploy=DEPLOY.replace("{ activity: a, to: lms, holdEarly: %s }", "{ kind: AGENT, to: lms, holdEarly: %s }"))
+                  rules=RULES.replace("{ activity: a, to: lms, holdEarly: %s }", "{ kind: AGENT, to: lms, holdEarly: %s }"))
         self.assertEqual(self.g.next_wakeup, t("10:00:00"))
 
     def test_a_late_command_may_be_for_the_next_attempt(self):
@@ -263,7 +270,7 @@ class Grace(Case):
 
     def test_courses_do_not_wait_for_each_other(self):
         self.open(QUIZ, 1, grace="5min")
-        self.ok(self.send("console", "course.start", "09:30:00", course="d", data={"people": {"TRAINER": ["T"], "LEARNER": ["L1"]}}))
+        self.ok(self.start("d", "09:30:00"))
         self.ok(self.send("lms", "work.complete", "10:01:00", course="d", work={"id": "a#1"}, actor={"id": "L1"}, data={"outputs": {"v": 1}}))
         self.assertEqual([(i["course"], i["id"]) for i in self.g.work("lms")["items"]], [("c", "a#1")])
         self.assertEqual(self.g.work("lms", course="d")["items"], [])
@@ -285,17 +292,17 @@ class Permissions(Case):
 
     def test_what_a_start_needs(self):
         self.open(QUIZ)
-        about = self.g.about("console")
+        about = self.g.model("console", "testModel")["start"]
         self.assertEqual(about["roles"], {r: {"min": 0, "max": None} for r in ("TRAINER", "LEARNER")})   # none declared
         self.assertEqual({k: (a["type"], a["required"]) for k, a in about["members"].items()}, {"vip": ("Bool", False)})
-        for ask in (self.g.about, self.g.courses):
+        for ask in (self.g.models, self.g.courses, lambda a: self.g.model(a, "testModel")):
             with self.assertRaises(Refused):
                 ask("lms")
 
     def test_who_sees_what(self):
         self.open(RETRY, 1)
         self.send("lms", "work.complete", "09:01:00", course="c", work={"id": "a#1"}, actor={"id": "L1"}, data={"outputs": {"v": 9}})
-        kinds = {a: {e["type"].split(".")[0] for e in self.g.events(a, 0)} for a in self.g.deployment.adapters}
+        kinds = {a: {e["type"].split(".")[0] for e in self.g.events(a, 0)} for a in self.config.adapters}
         self.assertEqual(kinds, {"lms": {"work"}, "console": set(), "records": {"course", "state"}, "debug": {"trace"}})
         with self.assertRaises(Refused):
             self.g.course("lms", "c")
@@ -314,9 +321,9 @@ class Commands(Case):
     def test_courses(self):
         self.open(QUIZ, start=False)
         self.ok(self.link("a#1", "q", "09:00:00"), "REFUSED", "NOT_STARTED")
-        bad = dict(course="c", data={"people": {"BOSS": ["T"]}})
+        bad = dict(course="c", data={"model": {"name": "testModel"}, "people": {"BOSS": ["T"]}})
         self.assertEqual(self.send("console", "course.start", "09:00:00", **bad)["status"], "REFUSED")
-        good = dict(course="c", data={"people": {"TRAINER": ["T"], "LEARNER": ["L1"]}})
+        good = dict(course="c", data={"model": {"name": "testModel"}, "people": {"TRAINER": ["T"], "LEARNER": ["L1"]}})
         self.ok(self.send("console", "course.start", "09:00:00", **good))     # nothing is left of the first
         self.ok(self.send("console", "course.start", "09:00:00", **good), "REFUSED", "ALREADY_STARTED")
 
@@ -345,86 +352,33 @@ class Commands(Case):
     def test_generated_fragments(self):
         notation = (HERE.parents[3] / "docs/lpmn-notation.md").read_text()
         text = next(b for b in re.findall(r"```yaml\n(.*?)```", notation, re.S) if b.startswith("model: sqlCourse"))
-        g = Gateway(text, "course: introSql\nadapters: { tutor: {}, console: { manages: true } }\n"
-                          "routes: [ { kind: GENERATE, to: tutor }, { to: console } ]")
+        config, store = EngineConfig("adapters: { tutor: {}, console: { manages: true } }"), Store()
+        self.addCleanup(store.close)
+        store.save_model("sqlCourse", text, "course: introSql\nroutes: [ { kind: GENERATE, to: tutor }, { to: console } ]", t("08:00:00"), None, [])
+        g = Gateway(config, store)
         send = lambda a, id, type_, **c: self.ok(g.submit(a, {"id": id, "type": type_, "course": "c", **c}, t("09:00:00")))
-        send("console", "1", "course.start", data={"people": {"TRAINER": ["T"], "LEARNER": ["L1", "L2"]}, "members": {p: {"priorSql": True} for p in ("T", "L1", "L2")}})
+        send("console", "1", "course.start", data={"model": {"name": "sqlCourse"}, "people": {"TRAINER": ["T"], "LEARNER": ["L1", "L2"]}, "members": {p: {"priorSql": True} for p in ("T", "L1", "L2")}})
         send("console", "2", "work.complete", work={"id": "lecture#1"}, actor={"id": "T"})
         self.assertEqual([i["kind"] for i in g.work("tutor")["items"]], ["GENERATE"] * 2)
         send("tutor", "3", "work.complete", work={"id": "practice#1/1"}, data={"outputs": {"process": load_yaml(FRAGMENT.replace("%d", "1"))}})
         self.assertIn("solve_1", [i["activity"] for i in g.work("console")["items"]])
-        with self.assertRaisesRegex(ValueError, "generated fragments"):
-            Gateway(text, "course: introSql\nadapters: { x: {} }\nroutes: [ { kind: GENERATE, to: x }, { activity: lecture, to: x } ]")
-
-
-class DeploymentFile(Case):
-    def test_problems_are_reported_together(self):
-        deploy = DEPLOY + "completion: { default: BOSS }\n"
-        with self.assertRaisesRegex(ValueError, "BOSS"):
-            self.open(QUIZ, deploy=deploy)
-        bad = """
-course: nope
-adapters: { "a/b": {}, x: { grace: soon, observes: [all], manages: 1, colour: red } }
-routes: [ { activity: zz, to: y }, { kind: PERFORM, activity: a, to: x, holdEarly: 3 } ]
-"""
-        with self.assertRaises(ValueError) as e:
-            Gateway(HEAD + "  - process: main\n    sequence: [ { activity: a, type: STUDY, performers: [TRAINER] }, { name: pick, choice: { Y: [], N: [] }, by: people(TRAINER) } ]", bad)
-        for part in ("'nope'", "'a/b'", "'soon'", "x.observes", "x.manages", "colour", "'zz'", "'y'", "holdEarly: 3", "no route for CHOOSE pick"):
-            self.assertIn(part, str(e.exception))
-        for text in ("", "[]", "course: main", "course: main\nroutes: 3\nadapters: [x]"):
-            with self.assertRaises(ValueError):
-                Gateway(self.files[0], text)
-
-    def test_the_one_in_the_document_fits_scn01(self):
-        root = HERE.parents[3]
-        blocks = re.findall(r"```yaml\n(.*?)```", (root / "docs/lpmn-api.md").read_text(), re.S)
-        Gateway((root / "docs/examples/SCN01-lpmn.yaml").read_text(), next(b for b in blocks if "adapters:" in b))
 
 
 class Storage(Case):
-    def setUp(self):
-        self.dir = tempfile.TemporaryDirectory()
-        self.addCleanup(self.dir.cleanup)
-        self.path = pathlib.Path(self.dir.name) / "courses.jsonl"
-
-    def test_restart(self):
-        g = self.open(QUIZ, grace="5min", store=FileStore(self.path))
-        self.ok(self.hand_in("q1", "09:00:01", v=3, id="x"), "HELD")
-        self.assertEqual([e["seq"] for e in g.events("lms")], [1, 2])
-        g.events("lms", 1)
-        with self.assertRaisesRegex(RuntimeError, "in use"):
-            FileStore(self.path)
-        before = g.events("lms", 0)
-        g.close()
-        with open(self.path, "ab") as f:
-            f.write(b'{"adapter": "lms", "comm')                             # it crashed while writing
-        self.g = g = Gateway(*self.files, FileStore(self.path))
-        self.assertEqual((g.events("lms", 0), [e["seq"] for e in g.events("lms")]), (before, [2]))
-        self.ok(self.link("a#1", "q1", "09:01:00"))
-        self.assertEqual(self.settled(), [("x", "ACCEPTED", None)])
-        g.close()
-        self.g = Gateway(*self.files, FileStore(self.path))
-        self.assertEqual(self.settled(), [("x", "ACCEPTED", None)])
-        self.g.close()
-        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
-        store = FileStore(self.path)
-        with self.assertRaisesRegex(ValueError, "another model"):
-            Gateway(self.files[0], self.files[1] + "\n# changed", store)
-        store.close()
-
     def test_a_failed_write_stops_the_gateway(self):
-        """The adapter gets no receipt, sends the command again, and it is applied once."""
-        g, entries = self.open(QUIZ), self.store.entries
+        """The adapter gets no receipt, sends the command again, and it is applied once (FR-021)."""
+        g = self.open(QUIZ)
         self.link("a#1", "q", "09:00:01")
-        def full(entry): raise OSError("disk full")
-        self.store.append = full
-        with self.assertRaises(OSError):
+        before = self.store.log("c")
+        self.store.db.execute("CREATE TEMP TRIGGER full BEFORE INSERT ON log BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+        with self.assertRaisesRegex(StoreError, "disk full"):
             self.hand_in("q", "09:00:02", id="x")
-        with self.assertRaisesRegex(RuntimeError, "open the gateway again"):
+        self.assertTrue(g.broken)
+        with self.assertRaisesRegex(StoreError, "open the gateway again"):
             g.events("lms", 0)
-        self.store = MemoryStore(entries)
-        self.g = Gateway(*self.files, self.store)
-        self.assertEqual(self.ids("lms"), ["a#1", "a#2"])
+        self.store.db.execute("DROP TRIGGER full")
+        self.g = Gateway(self.config, self.store)
+        self.assertEqual((self.store.log("c"), self.ids("lms")), (before, ["a#1", "a#2"]))
         self.ok(self.hand_in("q", "09:00:03", id="x"))
 
     def test_positions(self):
@@ -433,6 +387,9 @@ class Storage(Case):
             with self.assertRaises(ValueError):
                 self.g.events("lms", wrong)
         self.assertEqual(len(self.g.events("lms", 0, limit=1)), 1)
+        self.assertEqual([e["seq"] for e in self.g.events("lms")], [1, 2])
+        self.g.events("lms", 1)
+        self.assertEqual([e["seq"] for e in Gateway(self.config, self.store).events("lms")], [2])
 
 
 if __name__ == "__main__":

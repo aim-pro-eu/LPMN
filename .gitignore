@@ -188,3 +188,10 @@ pyvenv.cfg
 pip-selfcheck.json
 
 # End of https://www.toptal.com/developers/gitignore/api/python,venv
+# LPMN engine: stores hold learners' work, token files hold secrets
+*.db
+*.db-wal
+*.db-shm
+*.jsonl
+*.tokens.json
+*.db.lock

@@ -1,0 +1,15 @@
+# expect: 12.2 ERROR line 15
+model: sample
+competences: [ { name: c1 } ]
+goals: [ { name: G1, competence: c1, targetLevel: 0.5 } ]
+artifactTypes: [ { name: Card, attributes: [ { name: ok, type: Bool } ] } ]
+agents: [ { name: bot, capabilities: [grader] } ]
+services: [ { name: lms, inputs: [ { name: sent, type: Int } ], outputs: [ { name: receipt, type: Int } ] } ]
+state:
+  member: [ { name: score, type: Real | null }, { name: vip, type: Bool, provided: true, default: false } ]
+  group: [ { name: mark, type: Real, default: 0 } ]
+  course: [ { name: x, type: Int, default: 0 }, { name: board, type: Set<Card>, default: [] }, { name: groups, type: Set<Group>, default: [] } ]
+processes:
+  - process: main
+    sequence:
+      - { choice: { yes: [] }, by: people(TRAINER) }

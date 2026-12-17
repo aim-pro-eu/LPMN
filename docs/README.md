@@ -12,12 +12,12 @@ Draft 5 makes draft 4.5 simpler to read and write, with one way to say each thin
 | [lpmn-notation.md](lpmn-notation.md) | the YAML notation, the shorthands and what they stand for, a modeling guide and a quick reference | write models |
 | [lpmn-expressions.md](lpmn-expressions.md) | the expression language: grammar, types, roots and variables, functions and binders, null rules, state paths and effect lines | write conditions, bindings and effects, or build a parser or type checker |
 | [lpmn-runtime.md](lpmn-runtime.md) | the runtime model, the execution semantics of every construct, the mapping to Coloured Petri Nets | build engines, simulators or verifiers |
-| [lpmn-api.md](lpmn-api.md) | the APIs and interfaces of an engine: work items, commands, events, the gateway and the deployment file | build an engine, or want to connect an engine to an LMS, an agent or alm |
+| [lpmn-api.md](lpmn-api.md) | the APIs and interfaces of an engine: work items, commands, events, the gateway, the engine configuration and the deployment rules | build an engine, or want to connect an engine to an LMS, an agent or alm |
 | [simplification-plan.md](old/simplification-plan.md) | the analysis of draft 4 and the decisions behind draft 5 | want to know why |
 | [examples/](examples/) | the six Rennes scenarios (SCN01–SCN06) in the v5 notation | want complete models |
 | [jjodel/](../jjodel/) | the metamodel as a Jjodel JjScript and the structural rules as JjEL validation rules | want to edit or validate models in Jjodel |
-| [src/tools/check_v5.py](../src/tools/check_v5.py) | a structural checker: `python3 src/tools/check_v5.py docs/examples/*.yaml`, from the repository root | write models |
-| [src/engine/](../src/engine/) | a prototype engine that executes models, and a simulator for the six scenarios | want to run models, or build an engine |
+| [src/tools/check_v5.py](../src/tools/check_v5.py) | checks models against every rule of metamodel §12: `uv run python src/tools/check_v5.py docs/examples/*.yaml`, from the repository root | write models |
+| [src/engine/](../src/engine/) | an engine that executes models, with an HTTP API and a trainer console, and a simulator for the six scenarios | want to run models, or build an engine |
 
 **First read for authors:** notation §2 (an example), §10 (which construct to use), §11 (quick reference); then the expression language §1 (at a glance).
 

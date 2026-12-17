@@ -1,0 +1,4 @@
+# expect: 12.1 ERROR line 3
+model: sample
+artifactTypes: [ { name: card } ]
+processes: [ { process: main, sequence: [ { activity: a, type: STUDY, performers: [LEARNER] } ] } ]

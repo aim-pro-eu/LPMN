@@ -1,14 +1,16 @@
-"""Rules of docs/lpmn-metamodel.md checked by src/tools/check_v5.py (section in each docstring)."""
+"""The command src/tools/check_v5.py, and declarations it reports (metamodel section in each docstring)."""
+import contextlib
+import io
 import pathlib
-import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tools"))
-from check_v5 import Checker                                               # noqa: E402
+from support import EXAMPLES, MINIMAL
+from check_v5 import main
+from lpmn_engine import check_model
 
 MODEL = """
-model: t
+model: testModel
 agents: [ { name: tutor, %s } ]
 resources: [ { name: slides, type: SLIDES, uri: "https://example.org/s"%s } ]
 processes:
@@ -37,12 +39,34 @@ def errors(agent="capabilities: [ai-tutor]", resource=""):
 
 
 def check(text):
-    with tempfile.TemporaryDirectory() as folder:
-        path = pathlib.Path(folder) / "model.yaml"
-        path.write_text(text)
-        checker = Checker(str(path))
-        checker.run()
-        return checker.errors
+    return [str(i) for i in check_model(text)[1] if i.severity == "ERROR"]
+
+
+def command(*texts):
+    """Exit status and output of the command on files with these texts."""
+    with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
+        paths = [pathlib.Path(folder) / f"{i}.yaml" for i in range(len(texts))]
+        for path, text in zip(paths, texts):
+            path.write_text(text)
+        return main(list(map(str, paths))), out.getvalue()
+
+
+class Command(unittest.TestCase):
+    def test_exit_status(self):
+        """0 without errors, 1 if any file has one."""
+        self.assertEqual(main(list(map(str, EXAMPLES[:1]))), 0)
+        status, out = command(MINIMAL, MODEL % ("skills: [x]", ""))
+        self.assertEqual(status, 1)
+        self.assertEqual([line.split()[0] for line in out.splitlines() if not line.startswith(" ")], ["OK", "FAIL"])
+
+    def test_rule_line_and_hint_for_draft_4(self):
+        _, out = command(MINIMAL.replace("type: STUDY", "type: STUDY, prerequisites: []"))
+        self.assertIn("line 6: study: unknown key `prerequisites` (draft 4: use requires) [notation 1.1]", out)
+
+    def test_a_missing_file_is_reported(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["/nowhere/model.yaml"]), 1)
+        self.assertIn("FAIL", out.getvalue())
 
 
 class Declarations(unittest.TestCase):
@@ -57,12 +81,12 @@ class Declarations(unittest.TestCase):
         """§7"""
         for key in ("skills", "services", "reads", "writes"):
             with self.subTest(key):
-                self.assertEqual(errors(f"{key}: [x]"), [f"agent tutor: unknown key `{key}`"])
+                self.assertEqual(errors(f"{key}: [x]"), [f"tutor: unknown key `{key}`"])
 
     def test_resource_has_no_goals_or_difficulty(self):
         """§9"""
-        self.assertEqual(errors(resource=", goals: [G1]"), ["resource slides: unknown key `goals`"])
-        self.assertEqual(errors(resource=", difficulty: 0.5"), ["resource slides: unknown key `difficulty`"])
+        self.assertEqual(errors(resource=", goals: [G1]"), ["slides: unknown key `goals`"])
+        self.assertEqual(errors(resource=", difficulty: 0.5"), ["slides: unknown key `difficulty`"])
 
     def test_reads_of_an_adaptive_activity(self):
         """§12.7"""

@@ -1,23 +1,25 @@
 #!/usr/bin/env python3
 """The gateway over HTTP, for adapters (docs/lpmn-api.md §8), and the trainer console.
 
-    python3 src/engine/lpmn_server.py MODEL DEPLOYMENT --store courses.jsonl
+    python3 src/engine/lpmn_server.py --config deployments/engine.yaml --store courses.db
+
+The models and courses are in the store. A first model can be saved with lpmn_admin.py.
 
 Each adapter has a token and sends it as `Authorization: Bearer ...`. The tokens are in a file that
 is created on first use. The console is a page that works as the adapter named with `--console`.
 
-A prototype: it listens on this computer only, without TLS. To reach it from elsewhere, put a web
+It listens on this computer only, without TLS. To reach it from elsewhere, put a web
 server with TLS in front of it.
 """
 import argparse
 import hmac
 import json
+import logging
 import os
 import pathlib
 import secrets
 import sys
 import threading
-import traceback
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -26,10 +28,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from lpmn_engine import Refused                                             # noqa: E402
 from lpmn_engine.api import encode                                          # noqa: E402
 from lpmn_engine.state import timestamp                                     # noqa: E402
-from lpmn_gateway import FileStore, Gateway                                 # noqa: E402
+from lpmn_config import ConfigError, EngineConfig                           # noqa: E402
+from lpmn_gateway import CourseStopped, Gateway                             # noqa: E402
+from lpmn_store import Store, StoreError                                    # noqa: E402
 
 PAGES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
 MAX_BODY = 1 << 20
+log = logging.getLogger("lpmn")
 
 
 class Clock:
@@ -57,6 +62,7 @@ class Problem(Exception):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 1024                                                # after a restart everyone connects at once
 
     def __init__(self, gateway: Gateway, tokens: dict, port: int = 0, demo: bool = False):
         super().__init__(("127.0.0.1", port), Handler)
@@ -75,9 +81,18 @@ class Server(ThreadingHTTPServer):
         while not self._stop.wait(0.5):
             try:
                 self.gateway.tick(self.clock.now())
-            except Exception:
-                traceback.print_exc()
+            except Exception as e:
+                report(e)
                 return self.shutdown()                                       # whoever runs it starts it again
+
+
+def report(problem: Exception):
+    """Without its message, unless it comes from the store: others may have a participant's data."""
+    where = problem.__traceback__
+    while where.tb_next:
+        where = where.tb_next
+    log.error("%s in %s, line %s", problem if isinstance(problem, StoreError) else type(problem).__name__,
+              where.tb_frame.f_code.co_filename, where.tb_lineno)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -99,13 +114,15 @@ class Handler(BaseHTTPRequestHandler):
             status, kind, body = e.status, "application/json", {"error": str(e)}
         except Refused as e:
             status, kind, body = 403 if e.code == "NOT_ALLOWED" else 404, "application/json", {"error": str(e), "code": e.code}
-        except (ValueError, TypeError) as e:
+        except CourseStopped as e:
+            status, kind, body = 503, "application/json", {"error": str(e)}
+        except ValueError as e:
             status, kind, body = 400, "application/json", {"error": str(e)}
+        except Exception as e:
+            report(e)
+            status, kind, body = 503, "application/json", {"error": "the engine has a problem; send the command again later"}
             if self.server.gateway.broken:
-                status, body = self._broken()
-        except Exception:
-            status, body = self._broken()
-            kind = "application/json"
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
         for name, value in (("Content-Type", kind + "; charset=utf-8"), ("Content-Length", str(len(data))),
@@ -120,12 +137,6 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _broken(self):
-        traceback.print_exc()
-        if self.server.gateway.broken:
-            threading.Thread(target=self.server.shutdown, daemon=True).start()
-        return 503, {"error": "the gateway has a problem; send the command again later"}
-
     def _adapter(self) -> str:
         given = self.headers.get("Authorization", "")
         for adapter, token in self.server.tokens.items():
@@ -138,8 +149,12 @@ class Handler(BaseHTTPRequestHandler):
             name, kind = PAGES[path]
             return 200, kind, (pathlib.Path(__file__).resolve().parent / "console" / name).read_bytes()
         g, a, out = self.server.gateway, self._adapter(), None
+        def number(k):
+            if k in q and not (q[k].isdecimal() and len(q[k]) <= 18):
+                raise Problem(400, f"`{k}` is not a number")
+            return int(q[k]) if k in q else None
+
         if path == "/events":
-            number = lambda k: int(q[k]) if k in q else None
             out = g.events(a, number("after"), number("limit"))
         elif path == "/work":
             out = g.work(a, **{k: q[k] for k in ("course", "kind", "activity", "performer") if k in q})
@@ -147,8 +162,10 @@ class Handler(BaseHTTPRequestHandler):
             out = g.courses(a)
         elif path.startswith("/courses/"):
             out = g.course(a, unquote(path[len("/courses/"):]))
-        elif path == "/model":
-            out = g.about(a)
+        elif path == "/models":
+            out = g.models(a)
+        elif path.startswith("/models/"):
+            out = g.model(a, unquote(path[len("/models/"):]), number("version"))
         elif path == "/clock":
             out = {"now": self.server.clock.now(), "demo": self.server.clock.demo, "nextWakeup": g.next_wakeup}
         else:
@@ -188,29 +205,32 @@ def load_tokens(path: str, adapters) -> dict:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("model")
-    ap.add_argument("deployment")
-    ap.add_argument("--store", required=True, help="the file that keeps the courses")
+    ap.add_argument("--config", required=True, help="the engine configuration: which adapters exist")
+    ap.add_argument("--store", required=True, help="the file that keeps models and courses")
     ap.add_argument("--tokens", help="the file with the tokens (default: the store's name + .tokens.json)")
     ap.add_argument("--port", type=int, default=8731)
     ap.add_argument("--console", default="trainer-console", help="the adapter the console works as")
     ap.add_argument("--demo", action="store_true", help="let the console move the clock ahead")
     args = ap.parse_args()
+    logging.basicConfig(format="%(asctime)s %(message)s")
     try:
-        gateway = Gateway(pathlib.Path(args.model).read_text(), pathlib.Path(args.deployment).read_text(),
-                          FileStore(args.store))
-    except (ValueError, RuntimeError, OSError) as e:
+        config = EngineConfig(pathlib.Path(args.config).read_text())
+        if args.console not in config.adapters:
+            sys.exit(f"the engine configuration has no adapter {args.console}; use --console")
+        gateway = Gateway(config, Store(args.store))
+        tokens = load_tokens(args.tokens or args.store + ".tokens.json", config.adapters)
+        server = Server(gateway, tokens, args.port, args.demo)
+        gateway.tick(server.clock.now())                                     # the deadlines that passed meanwhile
+    except (ConfigError, StoreError, ValueError, OSError) as e:
         sys.exit(str(e))
-    tokens = load_tokens(args.tokens or args.store + ".tokens.json", gateway.deployment.adapters)
-    if args.console not in tokens:
-        sys.exit(f"the deployment file has no adapter {args.console}; use --console")
-    server = Server(gateway, tokens, args.port, args.demo)
     print(f"Trainer console: http://127.0.0.1:{server.server_port}/#token={tokens[args.console]}", flush=True)
     try:
         server.serve()
     except KeyboardInterrupt:
         pass
-    sys.exit(1 if gateway.broken else 0)
+    failed = gateway.broken
+    gateway.close()
+    sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":

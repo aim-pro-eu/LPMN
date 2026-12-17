@@ -1,0 +1,665 @@
+{
+ "model": "\nmodel: testModel\ncompetences: [ { name: c1 }, { name: c2 } ]\ngoals: [ { name: G1, competence: c1, targetLevel: 0.5 } ]\nartifactTypes: [ { name: Card, attributes: [ { name: ok, type: Bool } ] } ]\nstate:\n  member:\n    - { name: score, type: Real | null }\n    - { name: n,     type: Int, default: 0 }\n    - { name: card,  type: Card | null }\n    - { name: vip,   type: Bool, provided: true, default: false }\n  group:\n    - { name: mark,  type: Real, default: 0 }\n    - { name: rival, type: Group | null }\n  course:\n    - { name: x,      type: Int, default: 0 }\n    - { name: trace,  type: Set<String>, default: [] }\n    - { name: board,  type: Set<Card>, default: [] }\n    - { name: groups, type: Set<Group>, default: [] }\nservices: [ { name: lms, inputs: [ { name: sent, type: Int } ], outputs: [ { name: receipt, type: Int } ] } ]\nresources: [ { name: lab, type: LAB, capacity: 1 } ]\nagents: [ { name: bot, capabilities: [grader] } ]\nprocesses:\n  - process: main\n    sequence:\n      - { activity: f, goals: [G1], adaptive: { until: course.x > 1, maxIterations: 3 }, performers: [LEARNER] }",
+ "snapshot": {
+  "format": 1,
+  "status": "RUNNING",
+  "now": {
+   "time": "2027-01-11T09:01:00Z"
+  },
+  "ids": {
+   "main": 1,
+   "f": 1,
+   "made": 1,
+   "inner": 1
+  },
+  "course": {
+   "x": 0,
+   "trace": {
+    "set": []
+   },
+   "board": {
+    "set": []
+   },
+   "groups": {
+    "set": []
+   }
+  },
+  "humans": {
+   "T": {
+    "attributes": {
+     "score": null,
+     "n": 0,
+     "card": null,
+     "vip": false
+    },
+    "mastery": {}
+   },
+   "L1": {
+    "attributes": {
+     "score": null,
+     "n": 0,
+     "card": null,
+     "vip": false
+    },
+    "mastery": {}
+   },
+   "L2": {
+    "attributes": {
+     "score": null,
+     "n": 0,
+     "card": null,
+     "vip": false
+    },
+    "mastery": {}
+   }
+  },
+  "groups": {},
+  "artifacts": {},
+  "completions": [],
+  "closed": {
+   "f#1/1": "COMPLETED"
+  },
+  "pools": {
+   "lab": 1,
+   "bot": 1
+  },
+  "waiting": [],
+  "work": [
+   10
+  ],
+  "timers": [],
+  "fragments": {
+   "f#1/1": {
+    "process": "made",
+    "sequence": [
+     {
+      "if": "true",
+      "then": [
+       {
+        "repeat": [
+         {
+          "activity": "inner",
+          "type": "STUDY",
+          "performers": [
+           "LEARNER"
+          ],
+          "effects": [
+           "course.x = course.x + 1"
+          ]
+         }
+        ],
+        "until": "true",
+        "maxIterations": 2
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "frames": [
+   {
+    "id": 1,
+    "parent": null,
+    "kind": "process",
+    "node": [
+     "main"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "id": "main#1",
+     "state": "RUNNING",
+     "people": {
+      "TRAINER": {
+       "set": [
+        {
+         "human": "T"
+        }
+       ]
+      },
+      "LEARNER": {
+       "set": [
+        {
+         "human": "L1"
+        },
+        {
+         "human": "L2"
+        }
+       ]
+      }
+     },
+     "inputs": {},
+     "outputs": {},
+     "started": {
+      "f": {
+       "time": "2027-01-11T09:00:00Z"
+      }
+     },
+     "error": null,
+     "counters": [
+      [
+       "f",
+       null,
+       1
+      ]
+     ]
+    }
+   },
+   {
+    "id": 2,
+    "parent": 1,
+    "kind": "sequence",
+    "node": [
+     "main"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "scope": true,
+     "index": 0
+    }
+   },
+   {
+    "id": 3,
+    "parent": 2,
+    "kind": "activity",
+    "node": [
+     "main",
+     0
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "instance": {
+      "id": "f#1",
+      "activity": "f",
+      "process": "main#1",
+      "attempt": 1,
+      "state": "RUNNING",
+      "assignments": {
+       "LEARNER": {
+        "set": [
+         {
+          "human": "L1"
+         },
+         {
+          "human": "L2"
+         }
+        ]
+       }
+      },
+      "agents": [],
+      "uses": {
+       "set": []
+      },
+      "outputs": {},
+      "done_by": [],
+      "waiting_for": "PROCESS",
+      "timed_out": false,
+      "agent_id": null,
+      "started_at": {
+       "time": "2027-01-11T09:00:00Z"
+      },
+      "ended_at": null
+     },
+     "held": [],
+     "unmet": null,
+     "handling": null,
+     "iteration": 1,
+     "attempts": 1,
+     "shown": null,
+     "in_fallback": false,
+     "arguments_sent": null,
+     "asked_at": {
+      "time": "2027-01-11T09:00:00Z"
+     }
+    }
+   },
+   {
+    "id": 4,
+    "parent": 3,
+    "kind": "process",
+    "node": [
+     {
+      "fragment": "f#1/1"
+     }
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "id": "made#1",
+     "state": "RUNNING",
+     "people": {
+      "LEARNER": {
+       "set": [
+        {
+         "human": "L1"
+        },
+        {
+         "human": "L2"
+        }
+       ]
+      }
+     },
+     "inputs": {},
+     "outputs": {},
+     "started": {
+      "inner": {
+       "time": "2027-01-11T09:01:00Z"
+      }
+     },
+     "error": null,
+     "counters": []
+    }
+   },
+   {
+    "id": 5,
+    "parent": 4,
+    "kind": "sequence",
+    "node": [
+     {
+      "fragment": "f#1/1"
+     }
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "scope": true,
+     "index": 0
+    }
+   },
+   {
+    "id": 6,
+    "parent": 5,
+    "kind": "if",
+    "node": [
+     {
+      "fragment": "f#1/1"
+     },
+     0
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null
+    }
+   },
+   {
+    "id": 7,
+    "parent": 6,
+    "kind": "sequence",
+    "node": [
+     {
+      "fragment": "f#1/1"
+     },
+     0,
+     "THEN"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "scope": false,
+     "index": 0
+    }
+   },
+   {
+    "id": 8,
+    "parent": 7,
+    "kind": "repeat",
+    "node": [
+     {
+      "fragment": "f#1/1"
+     },
+     0,
+     "THEN",
+     0
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "iteration": 1,
+     "counters": [
+      [
+       "inner",
+       null,
+       1
+      ]
+     ]
+    }
+   },
+   {
+    "id": 9,
+    "parent": 8,
+    "kind": "sequence",
+    "node": [
+     {
+      "fragment": "f#1/1"
+     },
+     0,
+     "THEN",
+     0,
+     "seq"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "scope": true,
+     "index": 0
+    }
+   },
+   {
+    "id": 10,
+    "parent": 9,
+    "kind": "activity",
+    "node": [
+     {
+      "fragment": "f#1/1"
+     },
+     0,
+     "THEN",
+     0,
+     "seq",
+     0
+    ],
+    "fields": {
+     "deadline": null,
+     "work": "inner#1",
+     "instance": {
+      "id": "inner#1",
+      "activity": "inner",
+      "process": "made#1",
+      "attempt": 1,
+      "state": "RUNNING",
+      "assignments": {
+       "LEARNER": {
+        "set": [
+         {
+          "human": "L1"
+         },
+         {
+          "human": "L2"
+         }
+        ]
+       }
+      },
+      "agents": [],
+      "uses": {
+       "set": []
+      },
+      "outputs": {},
+      "done_by": [],
+      "waiting_for": "PEOPLE",
+      "timed_out": false,
+      "agent_id": null,
+      "started_at": {
+       "time": "2027-01-11T09:01:00Z"
+      },
+      "ended_at": null
+     },
+     "held": [],
+     "unmet": null,
+     "handling": null,
+     "iteration": 0,
+     "attempts": 0,
+     "shown": null,
+     "in_fallback": false,
+     "arguments_sent": null,
+     "asked_at": null
+    }
+   }
+  ],
+  "new": [],
+  "seq": 14
+ },
+ "after": [
+  [
+   2,
+   "inner#1",
+   "L1",
+   {}
+  ],
+  [
+   3,
+   "f#1/2",
+   null,
+   {
+    "process": {
+     "process": "made",
+     "sequence": [
+      {
+       "update": "fast",
+       "effects": [
+        "course.x = 5"
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ ],
+ "events": [
+  {
+   "seq": 15,
+   "type": "state.changed",
+   "course": "c",
+   "time": "2027-01-11T09:02:00Z",
+   "cause": "c100",
+   "data": {
+    "path": "course.x",
+    "operator": "SET",
+    "old": 0,
+    "new": 1,
+    "source": "inner#1"
+   }
+  },
+  {
+   "seq": 16,
+   "type": "trace.activity_completed",
+   "course": "c",
+   "time": "2027-01-11T09:02:00Z",
+   "cause": "c100",
+   "data": {
+    "target": "inner#1"
+   }
+  },
+  {
+   "seq": 17,
+   "type": "work.closed",
+   "course": "c",
+   "time": "2027-01-11T09:02:00Z",
+   "cause": "c100",
+   "data": {
+    "reason": "COMPLETED",
+    "work": "inner#1"
+   }
+  },
+  {
+   "seq": 18,
+   "type": "trace.iteration_ended",
+   "course": "c",
+   "time": "2027-01-11T09:02:00Z",
+   "cause": "c100",
+   "data": {
+    "target": "_repeat_2",
+    "iteration": 1,
+    "until": true
+   }
+  },
+  {
+   "seq": 19,
+   "type": "trace.process_ended",
+   "course": "c",
+   "time": "2027-01-11T09:02:00Z",
+   "cause": "c100",
+   "data": {
+    "target": "made#1",
+    "state": "COMPLETED"
+   }
+  },
+  {
+   "seq": 20,
+   "type": "work.opened",
+   "course": "c",
+   "time": "2027-01-11T09:02:00Z",
+   "cause": "c100",
+   "data": {
+    "work": {
+     "id": "f#1/2",
+     "course": "c",
+     "kind": "GENERATE",
+     "activity": "f",
+     "title": "",
+     "description": "",
+     "member": null,
+     "group": null,
+     "dueAt": null,
+     "attempt": 1,
+     "performers": {
+      "LEARNER": [
+       "L1",
+       "L2"
+      ]
+     },
+     "agents": [],
+     "capabilities": {},
+     "uses": [],
+     "resources": [],
+     "openedAt": "2027-01-11T09:02:00Z",
+     "accepts": {
+      "process": {
+       "type": "Process",
+       "required": true,
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "input": {
+      "generator": null,
+      "iteration": 2,
+      "maxIterations": 3,
+      "goals": [
+       {
+        "goal": "G1",
+        "competence": "c1",
+        "targetLevel": 0.5
+       }
+      ],
+      "constraints": {},
+      "performers": {
+       "LEARNER": [
+        "L1",
+        "L2"
+       ]
+      },
+      "outputs": {},
+      "state": {
+       "course.x": 1,
+       "course.trace": [],
+       "course.board": [],
+       "course.groups": []
+      }
+     }
+    }
+   }
+  },
+  {
+   "seq": 21,
+   "type": "trace.fragment_generated",
+   "course": "c",
+   "time": "2027-01-11T09:03:00Z",
+   "cause": "c101",
+   "data": {
+    "target": "f#1",
+    "fragment": "made",
+    "iteration": 2,
+    "attempt": 1,
+    "valid": true
+   }
+  },
+  {
+   "seq": 22,
+   "type": "work.closed",
+   "course": "c",
+   "time": "2027-01-11T09:03:00Z",
+   "cause": "c101",
+   "data": {
+    "reason": "COMPLETED",
+    "work": "f#1/2"
+   }
+  },
+  {
+   "seq": 23,
+   "type": "trace.fragment_bound",
+   "course": "c",
+   "time": "2027-01-11T09:03:00Z",
+   "cause": "c101",
+   "data": {
+    "target": "f#1",
+    "fragment": "made",
+    "iteration": 2
+   }
+  },
+  {
+   "seq": 24,
+   "type": "trace.process_started",
+   "course": "c",
+   "time": "2027-01-11T09:03:00Z",
+   "cause": "c101",
+   "data": {
+    "target": "made#2",
+    "people": {
+     "LEARNER": [
+      "L1",
+      "L2"
+     ]
+    }
+   }
+  },
+  {
+   "seq": 25,
+   "type": "state.changed",
+   "course": "c",
+   "time": "2027-01-11T09:03:00Z",
+   "cause": "c101",
+   "data": {
+    "path": "course.x",
+    "operator": "SET",
+    "old": 1,
+    "new": 5,
+    "source": "fast"
+   }
+  },
+  {
+   "seq": 26,
+   "type": "trace.process_ended",
+   "course": "c",
+   "time": "2027-01-11T09:03:00Z",
+   "cause": "c101",
+   "data": {
+    "target": "made#2",
+    "state": "COMPLETED"
+   }
+  },
+  {
+   "seq": 27,
+   "type": "trace.activity_completed",
+   "course": "c",
+   "time": "2027-01-11T09:03:00Z",
+   "cause": "c101",
+   "data": {
+    "target": "f#1"
+   }
+  },
+  {
+   "seq": 28,
+   "type": "course.ended",
+   "course": "c",
+   "time": "2027-01-11T09:03:00Z",
+   "cause": "c101",
+   "data": {
+    "target": "main#1",
+    "state": "COMPLETED"
+   }
+  }
+ ]
+}

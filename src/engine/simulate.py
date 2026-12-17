@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Plays the six example scenarios with synthetic people.
+"""Plays the six example scenarios, and an adaptive one, with synthetic people.
 
     python3 src/engine/simulate.py                 # every scenario, 50 random courses each
     python3 src/engine/simulate.py SCN04 --seed 3 --log    # one course, with its log
+    python3 src/engine/simulate.py --restore-every-command # each course beside one restored after every command
 
 People hand in random but well-typed work, sometimes late and sometimes not at all, so timeouts,
-remediations and retries all occur. Every course is played through the gateway
-(lpmn_gateway.py), and afterwards the engine and the gateway are replayed and compared.
+remediations and retries all occur. In the scenario ADAPTIVE (tests/fixtures/adaptive.yaml) a simulated generator
+returns valid, invalid, unsound and no fragments, and a simulated grader sometimes cannot grade. Every course is played through the gateway
+(lpmn_gateway.py). Afterwards a second course is given the same commands at the same times, and must
+give the same events and receipts; the gateway is opened again on its store and compared.
 """
 import argparse
 import collections
@@ -20,15 +23,65 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from lpmn_engine import CourseApi, load_model                         # noqa: E402
 from lpmn_engine import model as M                                          # noqa: E402
 from lpmn_engine.state import timestamp                                     # noqa: E402
-from lpmn_gateway import Gateway, MemoryStore                               # noqa: E402
+import lpmn_gateway                                                         # noqa: E402
+from lpmn_config import EngineConfig                                        # noqa: E402
+from lpmn_gateway import Gateway                                            # noqa: E402
+from lpmn_store import Store                                                # noqa: E402
 
 EXAMPLES = pathlib.Path(__file__).resolve().parents[2] / "docs/examples"
+SCENARIOS = {**{p.name[:5]: p for p in sorted(EXAMPLES.glob("SCN0*-lpmn.yaml"))},
+             "ADAPTIVE": pathlib.Path(__file__).resolve().parent / "tests/fixtures/adaptive.yaml"}
 START = "2027-01-11T09:00:00Z"
 L = lambda n: [f"L{i + 1}" for i in range(n)]
 
 
+class RecordedApi(CourseApi):
+    """Keeps what each course was given and what it answered, also across a restart, to give it all to another."""
+    restore_every_command = False
+    calls = collections.defaultdict(list)                                    # course → name, arguments, receipt
+
+    def __init__(self, *args, **config):
+        super().__init__(*args, **config)
+        self.config = config
+        self.twin = CourseApi(*args, **config) if self.restore_every_command else None
+
+    @classmethod
+    def restore(cls, model, course, saved, **config):
+        """After a restart of the gateway, the other copy goes on from the same state."""
+        api = super().restore(model, course, saved, **config)
+        if api.twin:
+            api.twin = CourseApi.restore(model, course, saved, **config)
+        return api
+
+    def submit(self, command, at): return self.keep("submit", command, at)
+
+    def tick(self, at): return self.keep("tick", at)
+
+    def keep(self, name, *arguments):
+        before = self.seq
+        receipt = getattr(CourseApi, name)(self, *arguments)
+        self.calls[self.course_id].append((name, arguments, receipt))
+        if self.twin:                                                        # it was saved and restored after the last call
+            assert getattr(self.twin, name)(*arguments) == receipt, "restored, it gives another answer"
+            assert self.twin.events(after=before) == self.events(after=before), "restored, it gives other events"
+            saved = json.loads(json.dumps(self.twin.save(), allow_nan=False))
+            assert saved == json.loads(json.dumps(self.save())), "restored, it has another state"
+            self.twin = CourseApi.restore(self.model, self.course_id, saved, **self.config)
+            assert self.twin.save() == saved, "saving again gives another document"
+            assert (self.twin.work(), self.twin.course()) == (self.work(), self.course()), "restored, it shows something else"
+            seen["restored courses"] += 1
+            seen["largest snapshot (bytes)"] = max(seen["largest snapshot (bytes)"], len(json.dumps(saved, separators=(",", ":"))))
+        return receipt
+
+
+lpmn_gateway.CourseApi = RecordedApi
+seen = collections.Counter()
+
+
 def cast(scenario, rng):
     """The people and their provided attributes. The trainer needs values too (README, finding 7)."""
+    if scenario == "ADAPTIVE":
+        return {"TRAINER": ["T"], "LEARNER": L(rng.randint(1, 6))}, {}
     if scenario == "SCN01":
         return {"TRAINER": ["T"], "PEER_OWNER": ["P"], "LEARNER": L(rng.randint(2, 12))}, {}
     if scenario == "SCN02":
@@ -106,22 +159,57 @@ def invent(eng, t: M.Type, instance, rng, given=()):
     return out
 
 
-def deployment(model, rng):
+def generate(rng):
+    """What the simulated generator returns: mostly a process that may run, but also one too long, one that would
+    get stuck (the process it calls needs the same room), and nonsense."""
+    kind = rng.choice(["valid"] * 5 + ["too long", "unsound", "nonsense"])
+    seen[f"{kind} fragments"] += 1
+    if kind == "nonsense":
+        return {"process": "made", "sequence": [{"dance": True}]}
+    work = {"type": "EXERCISE", "performers": ["LEARNER"], "resources": ["lab"]}
+    solve = {"activity": "guided_", "calls": "guidedPractice", **work} if kind == "unsound" else {
+        "activity": "solve", **work, "duration": "3h" if kind == "too long" else "30min",
+        "outputs": [{"name": "mine", "type": "Solution"}], "effects": ["process.result = $output.mine"]}
+    check = {"activity": "check", "type": "ASSESSMENT", "performers": {"LEARNER": "member"},
+             "outputs": [{"name": "attained", "type": "Real"}], "effects": ["member.mastery[@prompting] = $output.attained"]}
+    return {"process": "made", "outputs": [{"name": "result", "type": "Solution | null"}], "sequence": [
+        solve, {"forEach": "people(LEARNER)", "sequence": [check]}]}
+
+
+def answer_as_agent(item, rng):
+    """The command of a simulated generator or grader: type and the rest."""
+    who = {"agent": f"model-{rng.randint(1, 3)}"} if rng.random() < 0.7 else {}
+    if item["kind"] == "AGENT":
+        who["actor"] = {"id": item["agents"][0]}
+    if rng.random() < 0.15:
+        return "work.fail", {**who, "data": {"code": "OUT_OF_SERVICE"}}
+    return "work.complete", {**who, "data": {"outputs": {"level": round(rng.random(), 2)} if item["kind"] == "AGENT" else {"process": generate(rng)}}}
+
+
+CONFIG = EngineConfig("""
+adapters:
+  lms:     { grace: 2min }
+  console: { manages: true }
+  records: { observes: [facts, trace] }
+""")
+
+
+def rules(model, rng):
     """A random half of the activities is done in an LMS, the rest at the trainer's console."""
     names = sorted({a.name for p in model.processes.values() for a in M.activities(p.sequence) if not a.calls})
     routes = [{"activity": n, "to": "lms", "holdEarly": "1h"} for n in names if rng.random() < 0.5]
-    return json.dumps({"course": next(iter(model.processes)), "routes": routes + [{"to": "console"}], "adapters": {
-        "lms": {"grace": "2min"}, "console": {"manages": True}, "records": {"observes": ["facts", "trace"]}}})
+    return json.dumps({"course": next(iter(model.processes)), "routes": routes + [{"to": "console"}]})
 
 
-def play(scenario, text, seed, check_replay=True):
+def play(scenario, text, seed):
     """Play one course through the gateway. The console works with ids. The LMS works with its own
     references, links work late or not before it is done, delivers some commands late and many twice.
-    Returns engine, status, impossible work."""
+    Returns the status, the log of the engine, the activities reached and impossible work."""
     rng, name = random.Random(seed), f"{scenario}-{seed}"
     model = load_model(text)
-    files = text, deployment(model, rng)
-    g = Gateway(*files)
+    store = Store()
+    store.save_model(model.name, text, rules(model, rng), START, None, [])
+    g = Gateway(CONFIG, store)
     people, data = cast(scenario, rng)
     number, clock = iter(range(1, 10**9)), [timestamp(START)]
 
@@ -138,26 +226,31 @@ def play(scenario, text, seed, check_replay=True):
 
     def ref(item): return f"{item['activity']}/{item['member'] or item['group'] or item['id']}"   # reused by retries
 
-    expect(send("console", "course.start", course=name, data={"people": people, "members": data}), "ACCEPTED")
+    expect(send("console", "course.start", course=name, data={"model": {"name": model.name}, "people": people, "members": data}), "ACCEPTED")
     for p in {p for ps in people.values() for p in ps}:
         expect(send("lms", "person.link", data={"person": p, "ref": "user-" + p}), "ACCEPTED")
-    api = g._courses[name].api
+    api = g._live[name].api
     eng = api.engine
     never, blocked, sent, used = set(), collections.Counter(), {}, {}
     while eng.status == "RUNNING":
         clock[0] += timedelta(seconds=rng.choice([0, 0, 1]))
         g.tick(clock[0].isoformat())
         open_ = [(a, i) for a in ("lms", "console") for i in g.work(a)["items"]]
-        assert all(i["kind"] == "PERFORM" for _, i in open_)                 # no scenario uses anything else
+        assert all(i["kind"] in ("PERFORM", "AGENT", "GENERATE") for _, i in open_)      # no scenario uses anything else
         open_ = [(a, i) for a, i in open_ if i["id"] not in never]
         due = api.next_wakeup and timestamp(api.next_wakeup)
         if not open_ or (due and rng.random() < 0.03):
             if g.next_wakeup is None:
-                return eng, "STUCK", blocked
+                return "STUCK", eng.history, set(), blocked
             clock[0] = max(clock[0], timestamp(g.next_wakeup))
             g.tick(clock[0].isoformat())
             continue
         adapter, item = rng.choice(open_)
+        if item["kind"] != "PERFORM":
+            type_, rest = answer_as_agent(item, rng)
+            _, receipt = send(adapter, type_, course=name, work={"id": item["id"]}, **rest)
+            assert receipt["status"] == "ACCEPTED" or receipt["code"] == "INVALID_FRAGMENT", receipt
+            continue
         instance, outputs, late = eng.instance(item["id"]), {}, False
         if item["dueAt"] and rng.random() < 0.15:                            # only a timeout ends it
             never.add(item["id"])
@@ -203,7 +296,7 @@ def play(scenario, text, seed, check_replay=True):
         if not first:
             assert receipt["status"] == "HELD", receipt                      # known only once it is linked
             expect(send("lms", "work.link", **link), "ACCEPTED")
-            receipt = g._entries["lms", id].receipt
+            receipt = store.command("lms", id)["receipt"]
         if receipt["status"] == "HELD":
             never.add(item["id"])
             seen["held while a course waited"] += 1
@@ -213,49 +306,51 @@ def play(scenario, text, seed, check_replay=True):
         assert receipt["status"] == "ACCEPTED" or late and receipt["code"] == "STALE", (late, receipt)
         seen["reached through a link"] += 1
         seen["counted thanks to grace"] += late and receipt["status"] == "ACCEPTED"
-        if check_replay and rng.random() < 0.01:                             # the gateway restarts
-            g = Gateway(*files, MemoryStore(g._store.entries))
-            api = g._courses[name].api
+        if rng.random() < 0.01 and eng.status == "RUNNING":                  # the gateway restarts
+            g = Gateway(CONFIG, store)
+            api = g._live[name].api
             eng = api.engine
             seen["restarts"] += 1
-    if check_replay:
-        check(api, model)
-        check_gateway(g, files)
-    return eng, eng.status, blocked
+    check_gateway(g, store)
+    again = check(model, name, store.log(name), api.config)
+    store.close()
+    return eng.status, again.history, {f.instance.activity for f in again.instances.values()}, blocked
 
 
-seen = collections.Counter()
-
-
-def check_gateway(g, files):
+def check_gateway(g, store):
     g.tick("2099-01-01T00:00:00Z")
-    again = Gateway(*files, MemoryStore(json.loads(json.dumps(g._store.entries))))
-    for a in g.deployment.adapters:
+    again = Gateway(CONFIG, store)
+    for a in g.config.adapters:
         feed = g.events(a, 0)
-        assert again.events(a, 0) == feed, "the gateway's replay differs"
+        assert again.events(a, 0) == feed, "another feed after a restart"
         assert [e["seq"] for e in feed] == list(range(1, len(feed) + 1)), "a gap in an adapter's feed"
         opened = [e["data"]["work"]["id"] for e in feed if e["type"] == "work.opened"]
         assert sorted(opened) == sorted(e["data"]["work"] for e in feed if e["type"] == "work.closed"), a
         settled = [e["data"]["receipt"]["command"] for e in feed if e["type"] == "command.settled"]
         assert len(settled) == len(set(settled)), "settled twice"
-    assert all(e.receipt["status"] != "HELD" for e in g._entries.values()), "held for ever"
+    assert not store.expiring() and not any(store.queued(c["name"]) for c in store.courses()), "held for ever"
 
 
-def check(api, model):
-    """What must hold after any course."""
-    feed = api.events()
-    assert [e["seq"] for e in feed] == list(range(1, len(feed) + 1)), "a gap in the feed"
+def check(model, name, feed, config):
+    """What must hold after any course. `feed` is its log as stored. Returns the engine of a second course that was
+    given the same commands at the same times."""
+    for e in feed:
+        e["data"].pop("model", None) if e["type"] == "course.started" else None    # added by the gateway
     opened = [e["data"]["work"]["id"] for e in feed if e["type"] == "work.opened"]
     closed = [e["data"]["work"] for e in feed if e["type"] == "work.closed"]
     assert len(opened) == len(set(opened)) and sorted(opened) == sorted(closed), "work not closed exactly once"
-    assert feed[-1]["type"] == "course.ended" and not api.work()["items"], "work left open"
-    again = CourseApi.replay(model, api.course_id, json.loads(json.dumps(api.journal)))
-    assert again.events() == feed, "the replay differs"
-    before = api.seq
-    for entry in api.journal:                                                # everything is delivered again
-        if "command" in entry:
-            api.submit(entry["command"], entry["at"])
-    assert api.seq == before, "a repeated command had an effect"
+    assert feed[-1]["type"] == "course.ended", "the course goes on after its end"
+    calls = RecordedApi.calls.pop(name)
+    again = CourseApi(model, name, **config)
+    for what, arguments, receipt in calls:                                   # FR-012
+        assert getattr(again, what)(*json.loads(json.dumps(arguments))) == receipt, "another answer to the same command"
+    assert [{k: v for k, v in e.items() if k != "seq"} for e in again.events()] == feed, "other events after the same commands"
+    assert not again.work()["items"], "work left open"
+    for what, arguments, _ in calls:                                         # everything is delivered again
+        if what == "submit":
+            again.submit(*arguments)
+    assert again.seq == len(feed), "a repeated command had an effect"
+    return again.engine
 
 
 def main():
@@ -264,10 +359,11 @@ def main():
     ap.add_argument("--seed", type=int)
     ap.add_argument("--runs", type=int, default=50)
     ap.add_argument("--log", action="store_true")
+    ap.add_argument("--restore-every-command", action="store_true")
     args = ap.parse_args()
+    RecordedApi.restore_every_command = args.restore_every_command
     bad = 0
-    for path in sorted(EXAMPLES.glob("SCN0*-lpmn.yaml")):
-        scenario = path.name[:5]
+    for scenario, path in SCENARIOS.items():
         if args.scenario and args.scenario != scenario:
             continue
         text = path.read_text()
@@ -276,16 +372,14 @@ def main():
         ends, reached, errors, blocked, events = (collections.Counter() for _ in range(5))
         nodes = {a.name for p in model.processes.values() for a in M.activities(p.sequence)}
         for seed in seeds:
-            eng, status, missing = play(scenario, text, seed)
+            status, history, activities, missing = play(scenario, text, seed)
             ends[status] += 1
             blocked += missing
-            events.update(e.action for e in eng.history)
-            reached.update({f.instance.activity for f in eng.instances.values()})
-            errors.update(e.details["detail"] for e in eng.history if e.action == "EXPRESSION_ERROR")
-            if eng.root.error:
-                errors[f"{eng.root.error}"] += 1
+            events.update(e.action for e in history)
+            reached.update(activities)
+            errors.update(e.details["detail"] for e in history if e.action == "EXPRESSION_ERROR")
             if args.log:
-                print(*eng.history, sep="\n")
+                print(*history, sep="\n")
         bad += sum(n for s, n in ends.items() if s != "COMPLETED")
         print(f"{scenario}: {dict(ends)}  activities reached {len(reached.keys() & nodes)}/{len(nodes)}  "
               f"timed out {events['ACTIVITY_TIMED_OUT']}, remediations {events['REMEDIATION_STARTED']}, "

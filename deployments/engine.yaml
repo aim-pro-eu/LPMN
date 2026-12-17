@@ -1,0 +1,3 @@
+# Which adapters exist, and what each may do (docs/lpmn-api.md §7). Only the operator changes this file.
+adapters:
+  trainer-console: { authors: true, manages: true, observes: [facts] }

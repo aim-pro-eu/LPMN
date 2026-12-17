@@ -1,0 +1,374 @@
+{
+ "model": "\nmodel: testModel\ncompetences: [ { name: c1 }, { name: c2 } ]\ngoals: [ { name: G1, competence: c1, targetLevel: 0.5 } ]\nartifactTypes: [ { name: Card, attributes: [ { name: ok, type: Bool } ] } ]\nstate:\n  member:\n    - { name: score, type: Real | null }\n    - { name: mate, type: Human | null }\n    - { name: spent, type: Duration | null }\n    - { name: at, type: Timestamp | null }\n    - { name: aim, type: Goal | null }\n    - { name: n,     type: Int, default: 0 }\n    - { name: card,  type: Card | null }\n    - { name: vip,   type: Bool, provided: true, default: false }\n  group:\n    - { name: mark,  type: Real, default: 0 }\n    - { name: rival, type: Group | null }\n  course:\n    - { name: x,      type: Int, default: 0 }\n    - { name: trace,  type: Set<String>, default: [] }\n    - { name: board,  type: Set<Card>, default: [] }\n    - { name: groups, type: Set<Group>, default: [] }\nservices: [ { name: lms, inputs: [ { name: sent, type: Int } ], outputs: [ { name: receipt, type: Int } ] } ]\nresources: [ { name: lab, type: LAB, capacity: 1 } ]\nagents: [ { name: bot, capabilities: [grader] } ]\nprocesses:\n\n  - process: main\n    inputs: [ { name: pace, type: EModality, default: IN_PERSON } ]\n    outputs: [ { name: best, type: Human | null } ]\n    sequence:\n      - { update: u, effects: [ 'course.trace = [\"b\", \"a\"]' ] }\n      - forEach: people(LEARNER)\n        sequence:\n          - { update: v, effects: [ member.spent = 1h - 2.5h, member.at = now() + 1.5s, member.aim = @G1, member.score = 1 / 3 ] }\n          - { activity: a, type: STUDY, performers: { LEARNER: member }, outputs: [ { name: m, type: Human } ], effects: [ member.mate = $output.m, member.score = member.score * 3 ] }\n",
+ "snapshot": {
+  "format": 1,
+  "status": "RUNNING",
+  "now": {
+   "time": "2027-01-11T09:01:00Z"
+  },
+  "ids": {
+   "main": 1,
+   "a": 2
+  },
+  "course": {
+   "x": 0,
+   "trace": {
+    "set": [
+     "b",
+     "a"
+    ]
+   },
+   "board": {
+    "set": []
+   },
+   "groups": {
+    "set": []
+   }
+  },
+  "humans": {
+   "T": {
+    "attributes": {
+     "score": null,
+     "mate": null,
+     "spent": null,
+     "at": null,
+     "aim": null,
+     "n": 0,
+     "card": null,
+     "vip": false
+    },
+    "mastery": {}
+   },
+   "L1": {
+    "attributes": {
+     "score": 1.0,
+     "mate": {
+      "human": "L2"
+     },
+     "spent": {
+      "duration": [
+       -1,
+       81000,
+       0
+      ]
+     },
+     "at": {
+      "time": "2027-01-11T09:00:01.500000Z"
+     },
+     "aim": {
+      "element": "G1"
+     },
+     "n": 0,
+     "card": null,
+     "vip": false
+    },
+    "mastery": {}
+   },
+   "L2": {
+    "attributes": {
+     "score": 0.3333333333333333,
+     "mate": null,
+     "spent": {
+      "duration": [
+       -1,
+       81000,
+       0
+      ]
+     },
+     "at": {
+      "time": "2027-01-11T09:00:01.500000Z"
+     },
+     "aim": {
+      "element": "G1"
+     },
+     "n": 0,
+     "card": null,
+     "vip": false
+    },
+    "mastery": {}
+   }
+  },
+  "groups": {},
+  "artifacts": {},
+  "completions": [
+   [
+    "L1",
+    "a"
+   ]
+  ],
+  "closed": {
+   "a#1": "COMPLETED"
+  },
+  "pools": {
+   "lab": 1,
+   "bot": 1
+  },
+  "waiting": [],
+  "work": [
+   6
+  ],
+  "timers": [],
+  "fragments": {},
+  "frames": [
+   {
+    "id": 1,
+    "parent": null,
+    "kind": "process",
+    "node": [
+     "main"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "id": "main#1",
+     "state": "RUNNING",
+     "people": {
+      "TRAINER": {
+       "set": [
+        {
+         "human": "T"
+        }
+       ]
+      },
+      "LEARNER": {
+       "set": [
+        {
+         "human": "L1"
+        },
+        {
+         "human": "L2"
+        }
+       ]
+      }
+     },
+     "inputs": {
+      "pace": "IN_PERSON"
+     },
+     "outputs": {
+      "best": null
+     },
+     "started": {
+      "a": {
+       "time": "2027-01-11T09:00:00Z"
+      }
+     },
+     "error": null,
+     "counters": []
+    }
+   },
+   {
+    "id": 2,
+    "parent": 1,
+    "kind": "sequence",
+    "node": [
+     "main"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "scope": true,
+     "index": 1
+    }
+   },
+   {
+    "id": 3,
+    "parent": 2,
+    "kind": "forEach",
+    "node": [
+     "main",
+     1
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "queue": [],
+     "total": 2,
+     "completed": 1,
+     "at_least": null,
+     "fraction": null
+    }
+   },
+   {
+    "id": 4,
+    "parent": 3,
+    "kind": "run",
+    "node": [
+     "main",
+     1
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "element": {
+      "human": "L2"
+     },
+     "state": "RUNNING",
+     "name": "_forEach_1[L2]",
+     "counters": [
+      [
+       "a",
+       null,
+       1
+      ]
+     ]
+    }
+   },
+   {
+    "id": 5,
+    "parent": 4,
+    "kind": "sequence",
+    "node": [
+     "main",
+     1,
+     "seq"
+    ],
+    "fields": {
+     "deadline": null,
+     "work": null,
+     "scope": true,
+     "index": 1
+    }
+   },
+   {
+    "id": 6,
+    "parent": 5,
+    "kind": "activity",
+    "node": [
+     "main",
+     1,
+     "seq",
+     1
+    ],
+    "fields": {
+     "deadline": null,
+     "work": "a#2",
+     "instance": {
+      "id": "a#2",
+      "activity": "a",
+      "process": "main#1",
+      "attempt": 1,
+      "state": "RUNNING",
+      "assignments": {
+       "LEARNER": {
+        "set": [
+         {
+          "human": "L2"
+         }
+        ]
+       }
+      },
+      "agents": [],
+      "uses": {
+       "set": []
+      },
+      "outputs": {},
+      "done_by": [],
+      "waiting_for": "PEOPLE",
+      "timed_out": false,
+      "agent_id": null,
+      "started_at": {
+       "time": "2027-01-11T09:00:00Z"
+      },
+      "ended_at": null
+     },
+     "held": [],
+     "unmet": null,
+     "handling": null,
+     "iteration": 0,
+     "attempts": 0,
+     "shown": null,
+     "in_fallback": false,
+     "arguments_sent": null,
+     "asked_at": null
+    }
+   }
+  ],
+  "new": [],
+  "seq": 24
+ },
+ "after": [
+  [
+   2,
+   "a#2",
+   "L2",
+   {
+    "m": "L1"
+   }
+  ]
+ ],
+ "events": [
+  {
+   "seq": 25,
+   "type": "state.changed",
+   "course": "c",
+   "time": "2027-01-11T09:02:00Z",
+   "cause": "c100",
+   "data": {
+    "path": "member.mate",
+    "operator": "SET",
+    "old": null,
+    "new": "L1",
+    "member": "L2",
+    "source": "a#2"
+   }
+  },
+  {
+   "seq": 26,
+   "type": "state.changed",
+   "course": "c",
+   "time": "2027-01-11T09:02:00Z",
+   "cause": "c100",
+   "data": {
+    "path": "member.score",
+    "operator": "SET",
+    "old": 0.3333333333333333,
+    "new": 1.0,
+    "member": "L2",
+    "source": "a#2"
+   }
+  },
+  {
+   "seq": 27,
+   "type": "trace.activity_completed",
+   "course": "c",
+   "time": "2027-01-11T09:02:00Z",
+   "cause": "c100",
+   "data": {
+    "target": "a#2"
+   }
+  },
+  {
+   "seq": 28,
+   "type": "work.closed",
+   "course": "c",
+   "time": "2027-01-11T09:02:00Z",
+   "cause": "c100",
+   "data": {
+    "reason": "COMPLETED",
+    "work": "a#2"
+   }
+  },
+  {
+   "seq": 29,
+   "type": "trace.run_ended",
+   "course": "c",
+   "time": "2027-01-11T09:02:00Z",
+   "cause": "c100",
+   "data": {
+    "target": "_forEach_1[L2]",
+    "state": "COMPLETED"
+   }
+  },
+  {
+   "seq": 30,
+   "type": "course.ended",
+   "course": "c",
+   "time": "2027-01-11T09:02:00Z",
+   "cause": "c100",
+   "data": {
+    "target": "main#1",
+    "state": "COMPLETED"
+   }
+  }
+ ]
+}

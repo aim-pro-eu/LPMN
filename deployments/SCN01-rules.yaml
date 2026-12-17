@@ -1,6 +1,4 @@
 # SCN01 with everything done at the trainer console: an in-person evening needs no other system.
 course: firstBusinessPromptWorkshop
-adapters:
-  trainer-console: { manages: true, observes: [facts] }
 routes:
   - { to: trainer-console }

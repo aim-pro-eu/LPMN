@@ -1,5 +1,4 @@
 """One test per rule of docs/lpmn-runtime.md §3 (section in each docstring). Run: python3 -m unittest"""
-import json
 import pathlib
 import re
 import sys
@@ -10,9 +9,10 @@ HERE = pathlib.Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[1]))
 from lpmn_engine import Engine, ModelError, Refused, load_model            # noqa: E402
 from lpmn_engine import expr as X                                          # noqa: E402
+from lpmn_engine import snapshot                                           # noqa: E402
 
 HEAD = """
-model: t
+model: testModel
 competences: [ { name: c1 }, { name: c2 } ]
 goals: [ { name: G1, competence: c1, targetLevel: 0.5 } ]
 artifactTypes: [ { name: Card, attributes: [ { name: ok, type: Bool } ] } ]
@@ -549,6 +549,7 @@ sequence:
     type: EXERCISE
     modality: ONLINE_ASYNC
     forEach: people(LEARNER)
+    concurrency: SEQUENTIAL
     duration: 20min
     performers: { LEARNER: member }
     outputs: [ { name: mine_%d, type: SqlSolution }, { name: level_%d, type: Real } ]
@@ -586,35 +587,40 @@ class NotationExample(unittest.TestCase):
         self.assertEqual((eng.status, eng.root.error[0]), ("FAILED", "ADAPTATION_FAILED"))
 
 
-class Persistence(unittest.TestCase):
-    def test_replay_of_the_json_journal(self):
-        eng = engine(Handlers.REMEDY % "PROCEED", 2)
-        finish(eng, "help", "L1", v=0.8)
-        eng.advance("3h")
-        again = Engine.replay(eng.model, json.loads(json.dumps(eng.journal)))
-        self.assertEqual([str(e) for e in again.history], [str(e) for e in eng.history])
-        finish(again, "work", "L1")
-        self.assertEqual(open_(again), ["help:L2"])
-
+class Refusals(unittest.TestCase):
     def test_a_refused_command_leaves_no_trace(self):
         eng = engine("- { activity: a, type: STUDY, performers: [TRAINER], outputs: [ { name: v, type: Int } ] }")
-        before = (len(eng.history), len(eng.journal))
+        before = (len(eng.history), snapshot.save(eng))
         with self.assertRaises(Refused):
             eng.done("a#1", "T")
-        self.assertEqual((len(eng.history), len(eng.journal)), before)
+        self.assertEqual((len(eng.history), snapshot.save(eng)), before)
+
+
+RESTARTING = (("SCN01", 20), ("ADAPTIVE", 22))                          # in these the simulator restarts the gateway
 
 
 class Scenarios(unittest.TestCase):
-    """A few random courses of each example; `play` also checks the replay and that no work is left open."""
+    """A few random courses of each example and of the adaptive scenario; `play` also checks that the same commands give the same course, and that no work is left open."""
 
     def test_examples(self):
         import simulate
-        for path in sorted(simulate.EXAMPLES.glob("SCN0*-lpmn.yaml")):
+        for scenario, path in simulate.SCENARIOS.items():
             text = path.read_text()
             for seed in range(5):
                 with self.subTest(path.name, seed=seed):
-                    eng, status, blocked = simulate.play(path.name[:5], text, seed)
-                    self.assertEqual(status, "COMPLETED", blocked or eng.root.error)
+                    status, _, _, blocked = simulate.play(scenario, text, seed)
+                    self.assertEqual(status, "COMPLETED", blocked)
+
+    def test_restored_after_every_command(self):
+        """Beside a course that is never interrupted (FR-030), also when the gateway restarts, which it does in these."""
+        import simulate
+        self.addCleanup(setattr, simulate.RecordedApi, "restore_every_command", False)
+        simulate.RecordedApi.restore_every_command = True
+        before = simulate.seen["restarts"]
+        for scenario, seed in RESTARTING:
+            with self.subTest(scenario, seed=seed):
+                self.assertEqual(simulate.play(scenario, simulate.SCENARIOS[scenario].read_text(), seed)[0], "COMPLETED")
+        self.assertGreater(simulate.seen["restarts"], before)
 
 
 if __name__ == "__main__":

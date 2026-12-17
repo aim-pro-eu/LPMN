@@ -7,7 +7,8 @@ from typing import Any, Dict, List, Optional
 
 from . import expr as X
 from .expr import EvalError, LSet
-from .model import Field, Model, Type
+from .model import Field, Model, Type, ValidationIssue
+from .types import ELEMENTS, ENUMERATIONS
 
 
 class Refused(Exception):
@@ -19,6 +20,11 @@ class Refused(Exception):
     def __init__(self, message: str, code: str = "INVALID_VALUE", **details):
         super().__init__(message)
         self.code, self.details = code, details
+
+
+class Mastery(dict):
+    """The whole mastery map of a person, as a value of an expression: competence → level, never changed."""
+    def __hash__(self): return hash(frozenset(self.items()))
 
 
 @dataclass(eq=False)
@@ -52,6 +58,7 @@ class Artifact:
     created_at: Optional[datetime] = None
     previous: Optional["Artifact"] = None
     content: Optional[str] = None
+    agent_id: Optional[str] = None            # the external system's identifier of the agent, if it gave one
 
     def __repr__(self): return self.id or f"<new {self.type}>"
 
@@ -84,6 +91,7 @@ class Instance:
     done_by: List[str] = field(default_factory=list)
     waiting_for: Optional[str] = None         # PEOPLE, AGENTS, SERVICE, FRAGMENT, PROCESS or RESOURCES
     timed_out: bool = False
+    agent_id: Optional[str] = None            # of the agent that last handed something in, if it was given
     started_at: Optional[datetime] = None
     ended_at: Optional[datetime] = None
 
@@ -106,6 +114,25 @@ class ChoiceInstance:
     chosen_by: Optional[str] = None
 
 
+@dataclass(eq=False)
+class GeneratedFragment:
+    """What a generator returned (runtime §1.8), for whoever stores it: the engine keeps only the one that is running."""
+    instance: str
+    uses: LSet                                # artifacts that the generating instance uses
+    iteration: int
+    attempt: int                              # within the iteration
+    process: Any                              # as it was given
+    state: Optional[Dict[str, Any]]           # what the generator was shown, as JSON
+    issues: List[ValidationIssue]
+    status: str                               # BOUND or DISCARDED: it is checked in the step in which it arrives
+    generator: Optional[str]                  # None = the engine's default generator
+    agent_id: Optional[str]
+    created_at: datetime
+
+    @property
+    def valid(self) -> bool: return self.status == "BOUND"
+
+
 @dataclass
 class LogEntry:
     at: datetime
@@ -113,6 +140,7 @@ class LogEntry:
     target: str
     actor: Optional[str] = None               # None = the engine
     details: Dict[str, Any] = field(default_factory=dict)
+    agent_id: Optional[str] = None            # the external system's identifier of the agent
 
     def __str__(self):
         extra = " ".join(f"{k}={v!r}" for k, v in self.details.items())
@@ -137,13 +165,20 @@ def conform(model: Model, t: Type, value: Any) -> Any:
 
 
 def _element(model, base, v):
-    number = X.is_number(v)
+    number = X.is_number(v) and X.is_usable(v)
     ok = {"Bool": isinstance(v, bool), "Int": number and isinstance(v, int), "Real": number,
           "String": isinstance(v, str), "Duration": isinstance(v, timedelta),
           "Timestamp": isinstance(v, datetime), "Human": isinstance(v, Human),
-          "Group": isinstance(v, Group), "Artifact": isinstance(v, Artifact)}.get(base)
+          "Group": isinstance(v, Group), "Artifact": isinstance(v, Artifact), "Mastery": isinstance(v, Mastery),
+          "Prerequisite": isinstance(v, Prerequisite)}.get(base)
     if ok is None:
-        ok = (isinstance(v, Artifact) and v.type == base) if base in model.artifact_types else isinstance(v, str)
+        if base in model.artifact_types:
+            ok = isinstance(v, Artifact) and v.type == base
+        elif base in ELEMENTS:
+            kind = isinstance(v, X.ElementRef) and model.source.kinds.get(v.name)
+            ok = kind == base or (kind, base) == ("Activity", "FlowNode")
+        else:
+            ok = isinstance(v, str) and v in (model.roles if base == "Role" else ENUMERATIONS.get(base, ()))
     if not ok:
         raise EvalError(f"{v!r} is not a {base}")
 
@@ -194,6 +229,8 @@ class Intake:
                 raise EvalError(str(e))
         elif base == "Timestamp":
             v = timestamp(raw)
+        elif base in ELEMENTS:                                                # written as in an expression: "@name"
+            v = X.ElementRef(raw[1:]) if isinstance(raw, str) and raw.startswith("@") else raw
         else:
             v = raw
         _element(self.model, base, v)

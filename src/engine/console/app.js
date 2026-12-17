@@ -57,7 +57,7 @@ async function send(type, rest) {
 
 // ------------------------------------------------------------------------------------------ state
 
-const state = { course: null, courses: [], items: [], facts: null, about: null, now: null, seq: 0,
+const state = { course: null, courses: [], items: [], facts: null, about: null, models: new Map(), now: null, seq: 0,
                 selected: null, held: new Set(), known: new Map(), forms: new Map() };
 
 const names = course => JSON.parse(localStorage.getItem("names:" + course) || "{}");
@@ -114,7 +114,7 @@ function control(schema, item, value, label) {
     return { ...single(area, () => area.value.split("\n").map(s => s.trim()).filter(Boolean).map(one)), empty: v => !v.length };
   }
   if (kind === "boolean" || schema.enum || ref) {
-    const all = kind === "boolean" ? [["true", "Yes"], ["false", "No"]] : schema.enum ? schema.enum.map(o => [o, o]) : options(ref, item);
+    const all = kind === "boolean" ? [["true", "Yes"], ["false", "No"]] : schema.enum ? schema.enum.filter(o => o !== null).map(o => [o, o]) : options(ref, item);
     const select = el("select", {}, el("option", { value: "" }, all.length ? "Choose…" : "Nothing to choose from"),
       ...all.map(([v, text]) => el("option", { value: v }, text)));
     select.value = value === undefined || value === null ? "" : String(value);
@@ -197,7 +197,7 @@ function groupsControl(schema, item, value) {
   const body = el("tbody"), details = el("div"), count = el("input", { type: "number", min: 1, max: people.length, value: (value || []).length || Math.max(1, Math.round(people.length / 3)) });
   let groups = [], selects = [];
   const letter = i => i < 26 ? String.fromCharCode(65 + i) : String(i + 1);
-  const facts = Object.keys(state.about.members).filter(k => state.facts && people.some(p => (state.facts.state.members[p] || {})[k] !== undefined));
+  const facts = Object.keys((state.about || { members: {} }).members).filter(k => state.facts && people.some(p => (state.facts.state.members[p] || {})[k] !== undefined));
   const draw = (first = false, again = false) => {
     const before = again ? {} : Object.fromEntries(selects.map(([p, s]) => [p, s.value])), n = Math.min(Math.max(1, Number(count.value) || 1), people.length || 1);
     groups = Array.from({ length: n }, (_, i) => {
@@ -343,8 +343,8 @@ function drawDetail() {
 // ------------------------------------------------------------------------------ starting a course
 
 /** A table with the provided attributes of each person; `rows` is called again when people change. */
-function attributesTable(rows) {
-  const attributes = Object.entries(state.about.members), kept = {}, box = el("div", { className: "scroll" });
+function attributesTable(about, rows) {
+  const attributes = Object.entries(about.members), kept = {}, box = el("div", { className: "scroll" });
   const draw = () => {
     if (!attributes.length) return;
     const people = rows();
@@ -370,24 +370,37 @@ function dialog(title, content, label, action) {
     error.textContent = "";
     once(ok, async () => { try { await action(); d.close(); } catch (x) { error.textContent = x.message; } });
   } }, ...content, error, el("div", { className: "actions" }, ok, el("button", { type: "button", onclick: () => d.close() }, "Cancel"))));
-  d.showModal();
+  if (!d.open) d.showModal();
 }
 
-function startDialog() {
-  const a = state.about, course = el("input", { id: "name", value: "course-" + (state.courses.length + 1) });
+/** What courses of a model version need: it never changes, so it is asked for once. */
+async function aboutModel({ name, version }) {
+  const key = version + "/" + name;
+  if (!state.models.has(key)) state.models.set(key, (await call(`models/${encodeURIComponent(name)}?version=${version}`)).start);
+  return state.models.get(key);
+}
+
+async function startDialog(chosen) {
+  const models = await call("models");
+  if (!models.length) return dialog("Start a course", [el("p", {}, "There is no model yet. Save one first.")], "OK", async () => {});
+  const model = models.find(m => m.name === chosen) || models[0], a = await aboutModel(model);
+  const pick = el("select", { id: "model", onchange: e => startDialog(e.target.value) }, ...models.map(m => el("option", { value: m.name, selected: m === model }, `${m.title || words(m.name)} (version ${m.version})`)));
+  const choice = el("div", { className: "field" }, el("label", { htmlFor: "model" }, "Model"), pick);
+  if (!a) return dialog("Start a course", [choice, el("p", { className: "bad" }, "This engine cannot read this model any more.")], "OK", async () => {});
+  const course = el("input", { id: "name", value: "course-" + (state.courses.length + 1) });
   const roles = Object.entries(a.roles).map(([r, { min, max }]) => [r, min, max, el("textarea", { id: "role-" + r, placeholder: r === "LEARNER" ? "L1 Anna\nL2 Marco" : "", oninput: () => table.draw() })]);
   const all = () => [...new Map(roles.flatMap(([, , , area]) => parsePeople(area.value)).map(p => [p.id, p])).values()];
-  const table = attributesTable(all);
+  const table = attributesTable(a, all);
   const extra = ["course", "inputs"].map(k => [k, Object.entries(a[k]).map(([n, f]) => [n, field(n, f.schema, f.required, {})])]);
   dialog("Start " + (a.title || words(a.process)), [
-    a.description && el("p", { className: "soft" }, a.description),
+    choice, a.description && el("p", { className: "soft" }, a.description),
     el("div", { className: "field" }, el("label", { htmlFor: "name" }, "Name of this course"), course),
     el("p", { className: "soft" }, "Give each person on a line of their own: an id, then the name if you like. Only the id is sent to the engine; names stay in this browser."),
     ...roles.map(([r, min, max, area]) => el("div", { className: "field" }, el("label", { htmlFor: area.id }, `${words(r)} (${max === min ? min : max === null ? (min ? `at least ${min}` : "any number") : `${min} to ${max}`})`), area)),
     table.node, ...extra.flatMap(([, parts]) => parts.map(([, p]) => p.node)),
   ], "Start", async () => {
     const name = course.value.trim(), [own, inputs] = extra.map(([, parts]) => collect(parts) || {});
-    const receipt = await send("course.start", { course: name, data: { people: Object.fromEntries(roles.map(([r, , , area]) => [r, parsePeople(area.value).map(p => p.id)]).filter(([, ps]) => ps.length)), members: table.get(), course: own, inputs } });
+    const receipt = await send("course.start", { course: name, data: { model: { name: model.name, version: model.version }, people: Object.fromEntries(roles.map(([r, , , area]) => [r, parsePeople(area.value).map(p => p.id)]).filter(([, ps]) => ps.length)), members: table.get(), course: own, inputs } });
     if (receipt.status !== "ACCEPTED") throw new Error(explain(receipt));
     remember(name, all());
     if (state.course !== name) state.selected = null;
@@ -398,7 +411,7 @@ function startDialog() {
 function enrolDialog() {
   const who = el("input", { id: "person", placeholder: "L9 Anna", oninput: () => table.draw() });
   const role = el("select", { id: "role" }, ...Object.keys(state.about.roles).map(r => el("option", { value: r, selected: r === "LEARNER" }, words(r))));
-  const one = () => parsePeople(who.value).slice(0, 1), table = attributesTable(one);
+  const one = () => parsePeople(who.value).slice(0, 1), table = attributesTable(state.about, one);
   dialog("Add a person", [el("div", { className: "field" }, el("label", { htmlFor: "person" }, "Id, then the name"), who),
     el("div", { className: "field" }, el("label", { htmlFor: "role" }, "Role"), role), table.node], "Add", async () => {
     const [p] = one();
@@ -424,8 +437,10 @@ async function load() {
   state.facts = state.course ? await call("courses/" + encodeURIComponent(state.course)).catch(e => { if (e.status === 403) return null; throw e; }) : null;
   $("course").replaceChildren(...courses.map(c => el("option", { value: c.course, selected: c.course === state.course }, c.course)));
   const course = courses.find(c => c.course === state.course);
-  $("status").textContent = course ? words(course.status) + (course.error ? ": " + course.error.join(", ") : "") : "";
-  $("enrol").hidden = !course || course.status !== "RUNNING";
+  state.about = course ? await aboutModel(course.model) : null;
+  const error = state.facts && state.facts.error;
+  $("status").textContent = course ? words(course.status) + (error ? ": " + error.join(", ") : "") : "";
+  $("enrol").hidden = !course || course.status !== "RUNNING" || !state.about;
   drawList();
   if (JSON.stringify(selected()) !== state.drawn || !selected()) drawDetail();
 }
@@ -454,9 +469,9 @@ async function follow() {
       if (e.type === "command.settled" && state.held.delete(e.data.receipt.command))
         say("A command that was kept: " + (e.data.receipt.status === "ACCEPTED" ? "applied" : explain(e.data.receipt)), e.data.receipt.status !== "ACCEPTED");
     }
-    if (events.length || state.about === null) {
-      state.about ||= await call("model");
+    if (events.length || !state.loaded) {
       await refresh();
+      state.loaded = true;
     }
     $("offline").hidden = true;
   } catch (e) {
@@ -466,7 +481,7 @@ async function follow() {
   setTimeout(follow, 2000);
 }
 
-$("new").addEventListener("click", () => state.about && startDialog());
+$("new").addEventListener("click", e => once(e.target, () => startDialog()));
 $("enrol").addEventListener("click", enrolDialog);
 $("skip").addEventListener("click", e => once(e.target, () => call("clock/skip", {})));
 $("course").addEventListener("change", e => { state.course = e.target.value; state.selected = null; once(e.target, async () => {}); drawDetail(); });

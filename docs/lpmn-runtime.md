@@ -181,6 +181,7 @@ class Evidence {                          // the history that justifies a master
   kind: EEvidenceKind
   source: Ref<ActivityInstance>
   producedBy: Ref<Participant>
+  agentId: String?                        // the external system's identifier of the agent, if it gave one
   artifact: Ref<Artifact>?
   timestamp: Timestamp
 }
@@ -211,6 +212,7 @@ class Artifact {
   attributes: Map<String, Value>          // the output's given values, the rest from the performers; fixed
   authors: Set<Ref<Human>>                // the output's authors, else the performers of producedIn
   agents: Ref<Agent>[]                    // the agents of producedIn
+  agentId: String?                        // as in Evidence
   producedIn: Ref<ActivityInstance>
   content: URI?                           // the content held by the engine (text, file, card)
   createdAt: Timestamp
@@ -231,6 +233,7 @@ class GeneratedFragment {
   iteration: Int                          // 1 .. adaptive.maxIterations
   process: Process                        // owned: the generated process
   generatedBy: Ref<Agent>?                // null = the engine's default generator
+  agentId: String?                        // as in Evidence
   inputSnapshot: RecordValue              // the state the generator saw, for reproducibility
   validation: ValidationReport
   status: EFragmentStatus
@@ -247,6 +250,8 @@ class ValidationIssue {
   severity: ESeverity
   element: ID?
   message: String
+  line: Int?                              // the place in the model's file; null for a fragment sent as data
+  column: Int?
 }
 
 class RemediationRecord {
@@ -310,6 +315,7 @@ class LogEntry {
   id: ID
   timestamp: Timestamp
   actor: Ref<Participant>?                // null = engine
+  agentId: String?                        // as in Evidence
   action: ELogAction
   target: ID
   path: StatePath?                        // STATE_UPDATED only
@@ -531,7 +537,7 @@ An instance of an adaptive activity goes through:
 
 1. **Prerequisites and binding**, as for any activity (§3.4.1).
 2. **Generation.** The generator (the profile in `adaptive.generator`, or the engine's default) receives the goals (the activity's `goals`, evaluated in the instance's scope), the constraints, the performers by role, the outputs to return, and a snapshot of the state: the paths in `adaptive.reads` or, without it, every variable visible to the activity (the member state of its `subject`, the state of its `group`, the course state, and the inputs and outputs of its process). It returns a process: the fragment (`FRAGMENT_GENERATED`).
-3. **Validation.** The fragment is checked against every rule of [metamodel §12](lpmn-metamodel.md#12-validation-rules) and every constraint; its role cardinalities against the instance's performers; its outputs against the activity's outputs; and its **soundness** (it can always complete, and completes properly), by state-space exploration of its CPN, which is feasible because fragments are small. An invalid fragment is `DISCARDED`, and generation may be retried within the same iteration.
+3. **Validation.** The fragment is checked against every rule of [metamodel §12](lpmn-metamodel.md#12-validation-rules) and every constraint; its role cardinalities against the instance's performers; its outputs against the activity's outputs; and its **soundness** (it can always complete, and completes properly), by state-space exploration of its CPN, which is feasible because fragments are small. A fragment that ends by failing also completes: what follows is the handlers' business. The exploration may be simplified in two ways, and the engine says which it uses: conditions and choices may be taken as free, so that every branch is explored; and a `forEach` may be explored with at most two runs. An invalid fragment is `DISCARDED`, and generation may be retried within the same iteration.
 4. **Execution.** The valid fragment is compiled to a CPN subpage, bound to the activity (`FRAGMENT_BOUND`), and run as a child process instance with the instance's performers as its people.
 5. **Stop check.** When the fragment ends, `until` is evaluated. Its default is `all(g in <the activity's goals> where reached(g))`, which reads `member`; so an adaptive activity outside a run over people states its own `until` ([metamodel §12.8](lpmn-metamodel.md#128-expressions)). If it holds, the activity completes with the fragment's outputs. If not, and fewer than `maxIterations` fragments have run, a new fragment is generated (step 2).
 

@@ -1,95 +1,115 @@
-# LPMN engine prototype
+# LPMN engine
 
-Executes LPMN draft-5 models with the semantics of [lpmn-runtime.md](../../docs/lpmn-runtime.md) §3. It is a pure Python library with no clock, threads, network or database, so it can later sit beside alm's `LearningService`. The engine side of the [LPMN Engine API](../../docs/lpmn-api.md) is implemented on top of it. The [gateway](lpmn_gateway.py) sits between it and the adapters. The only adapter so far is a trainer console. It is not connected to alm.
+Executes LPMN draft-5 models with the semantics of [lpmn-runtime.md](../../docs/lpmn-runtime.md), and implements the [LPMN Engine API](../../docs/lpmn-api.md) with its gateway and HTTP binding. It runs as one program on one computer, and keeps models and courses in one SQLite file. The only adapter so far is a trainer console. It is not connected to alm or to a real LMS.
 
-It runs in the project's virtual environment, managed with [uv](https://docs.astral.sh/uv/). [pyproject.toml](../../pyproject.toml) sets the Python version (3.13 or later) and the dependencies. From the repository root, `uv sync` creates the environment in `.venv`, and `uv run` runs a command in it:
+It runs in the project's virtual environment, managed with [uv](https://docs.astral.sh/uv/). [pyproject.toml](../../pyproject.toml) sets the Python version (3.13 or later) and the dependencies; the engine itself needs only PyYAML. From the repository root, `uv sync` creates the environment in `.venv`.
+
+## Running it
 
 ```bash
-uv run python src/engine/simulate.py                       # the six scenarios, 50 random courses each
-uv run python src/engine/simulate.py SCN04 --seed 3 --log  # one course, with its log
-uv run python -m unittest discover -s src/engine/tests     # the runtime rules, the API, the gateway and the server
+export C=deployments/engine.yaml S=courses.db
+uv run python src/tools/check_v5.py docs/examples/SCN01-lpmn.yaml          # every problem of a model, with rule and line
+uv run python src/engine/lpmn_admin.py save docs/examples/SCN01-lpmn.yaml deployments/SCN01-rules.yaml --config $C --store $S
+uv run python src/engine/lpmn_server.py --config $C --store $S --demo      # prints the address of the trainer console
 ```
+
+| File | Whose | What it says |
+| --- | --- | --- |
+| [engine.yaml](../../deployments/engine.yaml) | the operator's | which adapters exist, and what each may do ([API §7](../../docs/lpmn-api.md#7-configuration-and-deployment-rules)) |
+| [SCN01-rules.yaml](../../deployments/SCN01-rules.yaml) | the author's, saved with each model version | which process is the course, who gets which work, who may complete it |
+| `courses.db` | the engine's | models, courses, events, commands. It holds learners' work: only its owner can read it |
+| `courses.db.tokens.json` | the engine's | one token per adapter, made at the first start |
+
+The last two must stay out of git. `--demo` adds a button that moves the clock to the next deadline.
+
+With the server stopped, the operator can also list the courses, and delete one that has ended:
+
+```bash
+uv run python src/engine/lpmn_admin.py courses --store $S
+uv run python src/engine/lpmn_admin.py delete-course NAME --store $S --yes
+```
+
+### What to expect
+
+- **Restarts.** A command answered with a receipt is on disk. Start the program again with the same command, and every course goes on where it was.
+- **Model versions** never change. A running course keeps its version, and a new one gets the latest.
+- **A new version of the engine** reads the saved state of a course, not its past commands. So it goes on with old courses even if a rule now behaves differently, and their history stays as it was.
+- **If an unexpected error occurs in one course**, that course stops and the others go on. If the store cannot be written, for example because the disk is full, the program stops. Start it again; the adapters send again what was not answered.
+- **Stores of the prototype** (`.jsonl`) cannot be read.
+
+### The trainer console
+
+- **It is for one trainer, at one computer.** The trainer records the work of everyone, and chooses for whom (*Recorded for*). Whoever has the address can do the same, so learners should not get it.
+- **Names** typed in the console stay in that browser. The store has only ids, so use ids that do not identify anyone.
+
+## Checking it
+
+```bash
+uv run python -m unittest discover -s src/engine/tests                        # everything except the slow tests
+LPMN_SLOW_TESTS=1 uv run python -m unittest discover -s src/engine/tests      # with interruptions and load, about 8 minutes
+uv run python src/engine/simulate.py                                          # seven scenarios, 50 random courses each
+uv run python src/engine/simulate.py SCN04 --seed 3 --log                     # one course, with its log
+uv run python src/engine/simulate.py --restore-every-command                  # each course beside one that is never interrupted
+```
+
+The measured results are in the [quickstart](../../specs/001-lpmn-execution-engine/quickstart.md#results).
 
 ## How it works
 
 | File | Content |
 | --- | --- |
 | [expr.py](lpmn_engine/expr.py) | expression parser, name checks, evaluator |
-| [model.py](lpmn_engine/model.py) | YAML loader; expands the shorthands; checks names, scopes and jumps |
+| [types.py](lpmn_engine/types.py) | the types of expressions, checked before anything runs |
+| [model.py](lpmn_engine/model.py) | YAML loader; expands the shorthands |
+| [validate.py](lpmn_engine/validate.py) | the rules of metamodel §12, for models and fragments; [check_v5.py](../tools/check_v5.py) prints them |
+| [soundness.py](lpmn_engine/soundness.py) | whether a generated fragment can always end |
 | [state.py](lpmn_engine/state.py) | runtime records; checks the type of every value that enters |
 | [engine.py](lpmn_engine/engine.py) | blocks, runs, activities, timeouts, handlers, jumps, effects |
-| [api.py](lpmn_engine/api.py) | the API: JSON commands, receipts, work items, event feed |
-| [lpmn_gateway.py](lpmn_gateway.py) | the gateway: references, early and late commands, routes, permissions, clock, storage |
-| [lpmn_server.py](lpmn_server.py) | the gateway over HTTP, for adapters |
+| [snapshot.py](lpmn_engine/snapshot.py) | the live state of a course as JSON, and back |
+| [api.py](lpmn_engine/api.py) | one course through JSON: commands, receipts, work items, events |
+| [lpmn_config.py](lpmn_config.py) | the engine configuration and the deployment rules |
+| [lpmn_gateway.py](lpmn_gateway.py) | many courses and adapters: references, early and late commands, routes, permissions, clock |
+| [lpmn_store.py](lpmn_store.py) | the SQLite file |
+| [lpmn_server.py](lpmn_server.py), [lpmn_admin.py](lpmn_admin.py) | HTTP, and the operator's commands |
 | [console/](console/app.js) | the trainer console, a web page without dependencies |
-| [simulate.py](simulate.py) | plays the example scenarios through the gateway, with synthetic people and a simulated LMS |
+| [simulate.py](simulate.py) | plays the scenarios through the gateway, with synthetic people, agents and LMS |
 
-A host uses it through the API. Everything that goes in or out is JSON:
+The package `lpmn_engine` has no clock, threads, network or database. It can be used alone:
 
 ```python
 api = CourseApi(load_model(text), "c-2027-01", completion={"default": "TRAINER"})
 api.submit({"id": "1", "type": "course.start", "data": {"process": "main", "people": {"TRAINER": ["T"], "LEARNER": ["L1"]}}},
            at="2027-01-11T09:00:00Z")                 # → receipt
-item = api.work(performer="L1")["items"][0]
-api.submit({"id": "2", "type": "work.complete", "work": {"id": item["id"]}, "actor": {"id": "L1"},
-            "data": {"outputs": {"prompt": {"task": "SOCIAL_POST", "fictionalDataOnly": True}}}},
-           at="2027-01-11T10:00:00Z")
+api.work(performer="L1")["items"]                     # what L1 can do now
 api.tick("2027-01-18T09:00:00Z")                      # time has passed; due timers fire in order
-api.events(after=0)                                   # the numbered feed
+saved = api.save()                                    # JSON; CourseApi.restore(model, course, saved, completion=...) goes on from it
 ```
 
-- **Commands** are accepted completely or refused with a code. Sending one again returns the same receipt and does nothing.
-- **Who may complete work** is the `completion` policy ([API §7](../../docs/lpmn-api.md#7-deployment-file)). By default it is the activity's `TRAINER`, if it has one, otherwise any performer.
-- **Persistence:** the same commands always give the same execution, so `api.journal` (JSON) is the saved state, and `CourseApi.replay` restores the course, its receipts and its feed. Storing the journal is up to the host. If a call raises an exception instead of returning a receipt, that is a bug: discard the object and replay.
-- **In Python**, `Engine` can also be used directly (`start`, `contribute`, `complete`, `choose`, `advance`, ...), which is what the API and the runtime tests do.
+- **Commands** are accepted completely or refused with a code.
+- **Each command is one transaction** of the gateway: the state of the course, its events, the work items and the receipt are written together, or not at all.
 - **Jumps:** running work is a tree of scopes, and a jump cancels one subtree. This has the effect of the epochs of runtime §4.10.
-
-### The gateway
-
-Adapters do not call the engine but the gateway, which serves one model with its [deployment file](../../docs/lpmn-api.md#7-deployment-file) and any number of courses:
-
-```python
-from lpmn_gateway import FileStore, Gateway
-
-g = Gateway(model_text, deployment_text, FileStore("courses.jsonl"))
-g.submit("trainer-console", {"id": "1", "type": "course.start", "course": "c1",
-                             "data": {"people": {"TRAINER": ["T"], "LEARNER": ["L1", "L2"]}}}, at="2027-01-11T09:00:00Z")
-g.events("campus-lms")                                # what is new for this adapter
-g.work("campus-lms")                                  # its open work
-g.tick(g.next_wakeup)                                 # the host calls this when that time comes
-```
-
-- **The host** passes the time, and the name of the adapter after authenticating it.
-- **The store** is one file with every call that had an effect, written before the call returns. Opening the gateway again on it restores everything. It contains learners' work, so only its owner can read it.
-- **If a call raises an unexpected exception**, for example because the disk is full, the gateway stops answering. Open it again on its store; the adapter sends the command again.
-- **The store belongs to one model and deployment file.** Changing either while courses run is not supported, and an engine whose behaviour has changed may replay an old store differently.
-
-### The trainer console
-
-```bash
-uv run python src/engine/lpmn_server.py docs/examples/SCN01-lpmn.yaml deployments/SCN01-console.yaml --store scn01.jsonl --demo
-```
-
-It prints the address to open. The page starts courses, adds people, and shows the open work with a form for each. `--demo` adds a button that moves the clock to the next deadline.
-
-- **It is for one trainer, at one computer.** The trainer records the work of everyone, and chooses for whom (*Recorded for*). Whoever has the address can do the same, so learners should not get it.
-- **Names** typed in the console stay in that browser. The store has only ids, so use ids that do not identify anyone.
-- **Tokens** are in `<store>.tokens.json`. Keep both files out of git.
-- **It stops when the gateway does**, for example when the disk is full. Start it again with the same command.
 
 ## Not covered
 
-- Static type checking: a comparison of the wrong types is found only when it is evaluated. In a condition it counts as `false` and is logged as `EXPRESSION_ERROR`, so look for those.
-- The full validation of metamodel §12: use [check_v5.py](../tools/check_v5.py) too.
-- Soundness of generated fragments; constraint `strategies`.
-- Reading or writing the whole `member.mastery` map.
-- Pausing a course, and changing the model of a running one.
+- **Records that exist only as log entries.** The engine has no list of them to ask for:
 
-## What the prototype had to decide
+  | Record | Log entries |
+  | --- | --- |
+  | `Evidence` (runtime §1.6) | `EVIDENCE_RECORDED` |
+  | `ServiceCall` (§1.9) | `SERVICE_CALLED`, and the end of its work item |
+  | `RemediationRecord` (§1.8) | `PREREQUISITE_UNMET`, `REMEDIATION_STARTED`, `JUMP`, `HANDLER_EXHAUSTED` |
+
+- **Soundness has limits** (runtime §3.8). Conditions are not evaluated, so a fragment is refused if it could get stuck on a path that its conditions would never take. A `forEach` is tried with at most two runs, so a deadlock that needs three is not found. A fragment with more than 50,000 states is refused, because it could not be decided. Only fragments are checked: for an author's model, the simulator can show that it gets stuck, but not that it never does.
+- **The Coloured Petri Net** of runtime §4 is not built. The engine is meant to behave like it, which is tested rule by rule and not proved.
+- **Stored fragments** are kept for audit. No command or page shows them.
+- Pausing or cancelling a course, changing the model or the rules of a running one, and erasing one person from a course. The API does not define them.
+- TLS, accounts for several trainers, and more than one server. Put a web server with TLS in front of it.
+
+## What the engine had to decide
 
 The specification leaves these open or contradicts itself. Each needs a decision in the spec.
 
-| # | Question | What the prototype does |
+| # | Question | What the engine does |
 | --- | --- | --- |
 | 1 | Is `not null` true? Expressions §6 covers `null` only as a whole condition | `null` counts as false inside `and`, `or` and `not`, so `not null` is true |
 | 2 | `any`, `all`, `count`, `filter`, `collect` and `avg` over `null`; `size(null)` | `null` is the empty set for binders; `size(null)` is `null` |
@@ -104,10 +124,16 @@ The specification leaves these open or contradicts itself. Each needs a decision
 | 11 | *(Not a gap: metamodel §10 says a fragment is a model of its own)* | a fragment has its own names |
 | 12 | How does a new group name another one formed with it, as `challenger` in SCN04? | by `label` |
 | 13 | An effect of an update step cannot be evaluated; an update step has no `onError` | the process fails |
+| 14 | A value that may be `null` in a slot that takes none, such as `performers: { LEARNER: member.partner }` with an optional `partner` | not reported when the model is checked; at runtime an `EXPR_ERROR`, if it is `null` then. Only a literal `null` is refused |
+| 15 | `member.mastery` as a whole: its type has no name, and no text says what writing it means | it can only be copied from another person (`member.mastery = h.mastery`). Writing replaces the whole map, and evidence is recorded for each competence that changed |
+| 16 | In which order do branches and runs that start together take their first step? | in the order of the text, or of the turns |
+| 17 | A refused fragment: runtime §3.8 logs `FRAGMENT_GENERATED` before the validation, and API §4 says that a refused command changes nothing in the course | the event is logged and the attempt is counted. Nothing else changes |
+| 18 | The state for the generator (runtime §3.8) can change while it works | the state at the moment when the work item opened is shown, stored with each fragment, and shown again after a refusal |
+| 19 | `work.contribute` and `work.complete` for the same work name different agents | the last one named is recorded |
 
 ## What the simulation found in the examples
 
-The synthetic people are late for 15% of the activities that have a time limit, and can cite only artifacts shown in `uses`. With 200 courses per scenario, every course now completes.
+The synthetic people are late for 15% of the activities that have a time limit, and can cite only artifacts shown in `uses`. Every course now completes.
 
 - **SCN05 and SCN06 could get stuck (fixed).** `createOwnWorksheet` (SCN05) and `testAiAnswers` (SCN06) may time out with nothing handed in. The next activity then had to return an artifact that required the missing one, and it has no time limit. Only 69 and 143 of 200 courses completed. `MakingOfRecord.material` and `TaskSorting.basedOn` are now optional.
 - **SCN03 has an activity that can never run (open).** `planWithTutor` is for trainees without a plan, but `planFirstSegment` has no time limit, so everyone has one by then.

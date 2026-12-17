@@ -1,7 +1,8 @@
-"""Loads an LPMN v5 YAML model and expands every shorthand of notation §9.
+"""Reads an LPMN v5 YAML model (docs/lpmn-notation.md) and expands every shorthand of its §9.
 
-The loader parses every expression and checks the names and the structure the engine relies on.
-It is not the full validator of metamodel §12: run src/tools/check_v5.py as well.
+The reader reports what it cannot read: wrong shapes, unknown keys and texts that are no expression.
+The rules of metamodel §12 are in validate.py. `load_model` applies both. `read_model` only reads:
+it is for models that were stored after validation, which a later and stricter validator must not stop.
 """
 from __future__ import annotations
 
@@ -13,32 +14,36 @@ from typing import Any, Dict, List, Optional, Tuple
 import yaml
 
 from . import expr as X
+from .types import ENUMERATIONS, Scope, Type, Typing
+
+
+@dataclass(frozen=True)
+class ValidationIssue:
+    """One problem of a model (runtime §1.8). `rule` is a section of metamodel §12, such as "12.5",
+    or names another document, such as "notation 1.1"."""
+    rule: str
+    message: str
+    element: Optional[str] = None
+    severity: str = "ERROR"                   # ERROR | WARNING
+    line: Optional[int] = None
+    column: Optional[int] = None
+
+    def __str__(self): return f"{self.element}: {self.message}" if self.element else self.message
+
+    def as_json(self) -> dict:
+        return {"rule": self.rule, "severity": self.severity, "element": self.element, "message": self.message,
+                "line": self.line, "column": self.column}
 
 
 class ModelError(ValueError):
-    def __init__(self, issues: List[str]):
-        super().__init__("\n".join(issues))
+    """The model is not valid. `issues` has every problem found."""
+
+    def __init__(self, issues: List[ValidationIssue]):
+        super().__init__("\n".join(map(str, issues)))
         self.issues = issues
 
 
 # --------------------------------------------------------------------------------------- classes
-
-@dataclass(frozen=True)
-class Type:
-    base: str
-    is_set: bool = False
-    optional: bool = False
-
-    @classmethod
-    def parse(cls, text: Any) -> "Type":
-        t = str(text).strip()
-        bare = re.sub(r"\s*\|\s*null$", "", t)
-        m = re.fullmatch(r"Set<\s*(\w+)\s*>", bare)
-        return cls(m.group(1) if m else bare, bool(m), bare != t)
-
-    def __str__(self):
-        return (f"Set<{self.base}>" if self.is_set else self.base) + (" | null" if self.optional else "")
-
 
 @dataclass
 class Field:
@@ -147,8 +152,8 @@ class ForEach(Node):
     sequence: List[Node] = field(default_factory=list)
     sequential: bool = False
     order_by: Any = None
-    at_least: Optional[int] = None
-    fraction: Optional[float] = None
+    at_least: Any = None
+    fraction: Any = None
     timeout: Optional[timedelta] = None
 
 
@@ -162,9 +167,37 @@ class Repeat(Node):
 @dataclass
 class Process(Node):
     roles: Dict[str, Tuple[int, Optional[int]]] = field(default_factory=dict)
+    goals: List[str] = field(default_factory=list)
+    strategies: List[str] = field(default_factory=list)
     inputs: Dict[str, Field] = field(default_factory=dict)
     outputs: Dict[str, Field] = field(default_factory=dict)
     sequence: List[Node] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Declared:
+    """A name that an element was given, and where."""
+    name: str
+    kind: str
+    place: Optional[Tuple[int, int]] = None
+
+
+@dataclass
+class Source:
+    """What the validator needs to know about the text: every name given, in order, and the line and
+    column of each element and slot, as (element, slot) or (element,). A fragment has its own."""
+    declared: List[Declared] = field(default_factory=list)
+    places: Dict[tuple, Tuple[int, int]] = field(default_factory=dict)
+    unnamed: Dict[str, str] = field(default_factory=dict)         # names made up for blocks → their kind
+    unread: set = field(default_factory=set)      # what could not be read: elements with such a node, (element, slot)
+
+    @property
+    def kinds(self) -> Dict[str, str]: return {d.name: d.kind for d in self.declared}
+
+    def issue(self, rule, element, message, severity="ERROR", place=None) -> ValidationIssue:
+        if element in self.unnamed:
+            element = f"{self.unnamed[element]} block"
+        return ValidationIssue(rule, message, element, severity, *(place or (None, None)))
 
 
 @dataclass
@@ -172,14 +205,15 @@ class Model:
     name: str
     roles: List[str]
     goals: Dict[str, Tuple[str, float]]       # goal -> competence, target level
-    competences: List[str]
+    competences: Dict[str, Optional[str]]     # competence -> its parent
+    strategies: List[str]
     artifact_types: Dict[str, Dict[str, Field]]
     state: Dict[str, Dict[str, Field]]        # member, group, course
     agents: Dict[str, dict]
     services: Dict[str, Tuple[Dict[str, Field], Dict[str, Field]]]
     resources: Dict[str, dict]
     processes: Dict[str, Process]
-    elements: set
+    source: Source
 
     def outputs_of(self, a: Activity) -> Dict[str, Field]:
         """The fields of the activity's $output."""
@@ -217,440 +251,605 @@ class _Yaml12(yaml.SafeLoader):
 
 _Yaml12.yaml_implicit_resolvers = {
     c: [(t, r) for t, r in rs if t not in ("tag:yaml.org,2002:bool", "tag:yaml.org,2002:timestamp",
-                                           "tag:yaml.org,2002:int", "tag:yaml.org,2002:float")]
+                                           "tag:yaml.org,2002:int", "tag:yaml.org,2002:float",
+                                           "tag:yaml.org,2002:merge", "tag:yaml.org,2002:value")]
     for c, rs in yaml.SafeLoader.yaml_implicit_resolvers.items()}
 for _tag, _re, _first in (("bool", r"true|True|TRUE|false|False|FALSE", "tTfF"),
                           ("int", r"[-+]?[0-9]+", "-+0123456789"),
                           ("float", r"[-+]?([0-9]+\.[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?", "-+.0123456789")):
     _Yaml12.add_implicit_resolver(f"tag:yaml.org,2002:{_tag}", re.compile(f"^(?:{_re})$"), list(_first))
+_Yaml12.add_constructor("tag:yaml.org,2002:int", lambda loader, node: int(node.value))     # 010 is ten, not eight
+_Yaml12.add_constructor("tag:yaml.org,2002:float", lambda loader, node: float(node.value))
+
+MAX_TEXT, MAX_DEPTH, MAX_VALUES = 1024 * 1024, 60, 100_000   # hostile input ends here; SCN02 has 2,500 values
 
 
-def _no_duplicates(loader, node, deep=False):
-    keys = [loader.construct_object(k, deep=True) for k, _ in node.value]
-    for k in keys:
-        if keys.count(k) > 1:
-            raise ModelError([f"line {node.start_mark.line + 1}: key {k!r} is written twice"])
-    return yaml.SafeLoader.construct_mapping(loader, node, deep=True)
+class LocatedMap(dict):
+    """A YAML mapping that knows where it and each of its values are written."""
+    place: Optional[Tuple[int, int]] = None
+    places: Dict[Any, Tuple[int, int]] = {}
 
 
-_Yaml12.add_constructor("tag:yaml.org,2002:map", _no_duplicates)
+class LocatedList(list):
+    place: Optional[Tuple[int, int]] = None
+    places: Dict[Any, Tuple[int, int]] = {}
 
 
-def load_yaml(text: str) -> dict:
-    return yaml.load(text, Loader=_Yaml12)
+class _Reading:
+    """Turns the YAML nodes of one text into values, and goes on after a problem."""
 
+    def __init__(self):
+        self.issues: List[ValidationIssue] = []
+        self.values = 0
 
-# ---------------------------------------------------------------------------------------- loader
+    def problem(self, message, mark):
+        self.issues.append(ValidationIssue("notation 1", message, None, "ERROR", mark.line + 1, mark.column + 1))
 
-BUILTIN = {"member": {"mastery", "groups"}, "group": {"members"},
-           "artifact": {"authors", "activity", "createdAt", "previous"}}
-NODE_KEYS = {"activity": Activity, "update": Update, "wait": Wait, "if": If, "parallel": Parallel,
-             "choice": Choice, "repeat": Repeat}
-
-
-@dataclass(frozen=True)
-class _Ctx:
-    process: str
-    roots: frozenset                           # course, process, and member/group inside a block
-    member: bool = False
-
-
-class Loader:
-    def __init__(self, raw: dict, base: Optional[Model] = None):
-        self.raw, self.base, self.issues, self.auto = raw, base, [], 0
-        self.elements = set(base.elements) if base else set()
-        self.own: set = set()
-
-    def issue(self, where, text): self.issues.append(f"{where}: {text}")
-
-    def element(self, name, where):
-        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_]\w*", name):
-            self.issue(where, f"{name!r} is not an identifier")
-        elif name in self.own:
-            self.issue(where, f"the name {name} is used twice")
-        self.own.add(name)
-        self.elements.add(name)
-        return name
-
-    def auto_name(self, kind):
-        self.auto += 1
-        return f"_{kind}_{self.auto}"
-
-    # -- expressions
-
-    def _parse(self, parser, source, where):
+    def read(self, text: str) -> Any:
+        if len(text.encode("utf-8", "replace")) > MAX_TEXT:
+            raise ModelError([ValidationIssue("notation 1", f"the text is longer than {MAX_TEXT} bytes")])
+        loader = None
         try:
-            return parser(source)
+            loader = _Yaml12(text)
+            node = loader.get_single_node()
+            value = self.value(loader, node, 1) if node else None
+        except yaml.MarkedYAMLError as e:
+            self.problem(f"not valid YAML: {e.problem or e.context}", e.problem_mark or e.context_mark)
+        except yaml.YAMLError as e:                                          # a character YAML does not allow
+            self.issues.append(ValidationIssue("notation 1", f"not valid YAML: {e}".splitlines()[0]))
+        except RecursionError:
+            self.issues.append(ValidationIssue("notation 1", f"nested more than {MAX_DEPTH} deep"))
+        finally:
+            if loader:
+                loader.dispose()
+        if self.issues:
+            raise ModelError(self.issues)
+        return value
+
+    def value(self, loader, node, depth) -> Any:
+        self.values += 1                                                     # an alias counts each time it is used
+        if depth > MAX_DEPTH or self.values > MAX_VALUES:
+            what = f"nested more than {MAX_DEPTH} deep" if depth > MAX_DEPTH else f"more than {MAX_VALUES} values"
+            mark = node.start_mark
+            raise ModelError([*self.issues, ValidationIssue("notation 1", what, None, "ERROR", mark.line + 1, mark.column + 1)])
+        place = (node.start_mark.line + 1, node.start_mark.column + 1)
+        if isinstance(node, yaml.ScalarNode):
+            try:
+                return loader.construct_object(node)
+            except (yaml.YAMLError, ValueError):
+                return self.problem(f"cannot read {node.value[:40]!r} with the tag {node.tag}", node.start_mark)
+        if isinstance(node, yaml.SequenceNode):
+            out = LocatedList(self.value(loader, n, depth + 1) for n in node.value)
+            out.places = {i: (n.start_mark.line + 1, n.start_mark.column + 1) for i, n in enumerate(node.value)}
+        else:
+            out = LocatedMap()
+            out.places = {}
+            for k, v in node.value:
+                if not isinstance(k, yaml.ScalarNode):
+                    self.problem("a key is a text", k.start_mark)
+                    continue
+                key = self.value(loader, k, depth + 1)
+                if key in out:
+                    self.problem(f"key {key!r} is written twice", k.start_mark)
+                out[key] = self.value(loader, v, depth + 1)
+                out.places[key] = (k.start_mark.line + 1, k.start_mark.column + 1)
+        out.place = place
+        return out
+
+
+def load_yaml(text: str) -> Any:
+    """The value of a YAML 1.2 text. Raises ModelError with every problem found."""
+    return _Reading().read(text)
+
+
+# ---------------------------------------------------------------------------------------- reader
+
+TEXTS = {"title", "description"}
+RUN_KEYS = {"forEach", "concurrency", "orderBy", "completion"}
+ELEMENT_KEYS = {"name"} | TEXTS
+MODEL_KEYS = TEXTS | {"model", "roles", "competences", "goals", "strategies", "artifactTypes", "state", "agents",
+                      "services", "resources", "processes"}
+PROCESS_KEYS = TEXTS | {"process", "roles", "goals", "strategies", "inputs", "outputs", "sequence"}
+ACTIVITY_KEYS = TEXTS | {"activity", "type", "calls", "adaptive", "invokes", "with", "performers", "agents", "modality",
+                         "duration", "timeout", "goals", "requires", "uses", "resources", "outputs", "effects",
+                         "onUnmet", "onTimeout", "onError"}
+NODE_KEYS = {                                                                 # notation §1.1
+    "activity": ACTIVITY_KEYS,
+    "update": TEXTS | {"update", "effects"},
+    "wait": TEXTS | {"wait", "after", "at"},
+    "if": ELEMENT_KEYS | {"if", "then", "else"},
+    "parallel": ELEMENT_KEYS | {"parallel"},
+    "choice": ELEMENT_KEYS | {"choice", "by", "timeout", "default"},
+    "repeat": ELEMENT_KEYS | {"repeat", "until", "maxIterations"},
+    "forEach": ELEMENT_KEYS | RUN_KEYS | {"sequence"},
+}
+KINDS = {"activity": "Activity", "competences": "Competence", "goals": "Goal", "strategies": "Strategy",
+         "agents": "AgentProfile", "services": "Service", "resources": "Resource", "roles": "Role",
+         "artifactTypes": "Artifact type"}
+CONSTRAINT_KEYS = {"maxActivities", "maxDuration", "modalities", "types", "requiredTypes", "lastType", "agents",
+                   "resources", "strategies"}
+CARDINALITY_RE = re.compile(r"(\d+)(?:\.\.(\d+|\*))?")
+MISSING = ("lit", None)                       # stands for an expression that could not be read
+
+
+class Reader:
+    """Reads one model, or one fragment on top of a model."""
+
+    def __init__(self):
+        self.issues: List[ValidationIssue] = []
+        self.source = Source()
+
+    # -- problems and places
+
+    def problem(self, rule, element, message, place=None):
+        self.issues.append(self.source.issue(rule, element, message, place=place))
+
+    @staticmethod
+    def place(raw, key=None) -> Optional[Tuple[int, int]]:
+        return getattr(raw, "places", {}).get(key) or getattr(raw, "place", None)
+
+    def note(self, raw, key, element, slot=None):
+        """Remember where a slot of an element is written."""
+        place = self.place(raw, key)
+        if place:
+            self.source.places[element, slot or key] = place
+
+    # -- shapes
+
+    def mapping(self, raw, keys, element, rule="notation 1", place=None) -> dict:
+        if raw is None:
+            return {}
+        if not isinstance(raw, dict):
+            self.problem(rule, element, f"expected a mapping, found {_short(raw)}", place)
+            return {}
+        for k in raw:
+            if keys is not None and k not in keys:
+                self.problem(rule, element, f"unknown key `{k}`", self.place(raw, k))
+        return raw
+
+    def sequence_of(self, raw, key, element, rule="notation 1") -> list:
+        value = raw.get(key)
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            self.problem(rule, element, f"`{key}` is a list, not {_short(value)}", self.place(raw, key))
+            return []
+        return value
+
+    def names(self, raw, key, element, rule="notation 1") -> List[str]:
+        """A list of references to elements, or of labels."""
+        out = []
+        for i, v in enumerate(self.sequence_of(raw, key, element, rule)):
+            if isinstance(v, str):
+                out.append(v)
+            else:
+                self.problem(rule, element, f"`{key}` holds names, not {_short(v)}", self.place(raw[key], i))
+        self.note(raw, key, element)
+        return out
+
+    def text(self, raw, key, element, rule="notation 1") -> Optional[str]:
+        value = raw.get(key)
+        if value is None:
+            return None
+        self.note(raw, key, element)
+        if not isinstance(value, str):
+            self.problem(rule, element, f"`{key}` is a text, not {_short(value)}", self.place(raw, key))
+            return None
+        return value
+
+    def texts(self, raw, element) -> Tuple[str, str]:
+        """`title` and `description`: free text, so a bare number is taken as it is written."""
+        out = []
+        for key in ("title", "description"):
+            value = raw.get(key)
+            if isinstance(value, (dict, list)):
+                self.problem("notation 1", element, f"`{key}` is a text, not {_short(value)}", self.place(raw, key))
+                value = None
+            out.append("" if value is None else str(value))
+        return out[0], out[1]
+
+    def number(self, raw, key, element, rule, default=None, minimum=None, maximum=None, whole=True):
+        value = raw.get(key)
+        if value is None:
+            return default
+        self.note(raw, key, element)
+        if isinstance(value, bool) or not isinstance(value, int if whole else (int, float)) or (
+                minimum is not None and value < minimum) or (maximum is not None and value > maximum):
+            limits = f" of at least {minimum}" if maximum is None else f" from {minimum} to {maximum}"
+            self.problem(rule, element, f"`{key}` is {'an integer' if whole else 'a number'}"
+                                        f"{limits if minimum is not None else ''}, not {_short(value)}", self.place(raw, key))
+            return default
+        return value
+
+    def flag(self, raw, key, element) -> bool:
+        value = raw.get(key, False)
+        if not isinstance(value, bool):
+            self.problem("notation 1", element, f"`{key}` is true or false, not {_short(value)}", self.place(raw, key))
+            return False
+        return value
+
+    def literal(self, raw, key, element, enumeration, rule="notation 1") -> Optional[str]:
+        """A literal of one enumeration, or of several."""
+        value = raw.get(key)
+        if value is None:
+            return None
+        self.note(raw, key, element)
+        literals = [v for e in enumeration.split() for v in ENUMERATIONS[e]]
+        if value not in literals:
+            self.problem(rule, element, f"`{key}` is one of {', '.join(literals)}, not {_short(value)}", self.place(raw, key))
+            self.source.unread.add((element, key))
+            return None
+        return value
+
+    def duration(self, raw, key, element) -> Optional[timedelta]:
+        value = raw.get(key)
+        if value is None:
+            return None
+        self.note(raw, key, element)
+        try:
+            return X.parse_duration(value)
+        except (X.ExprSyntaxError, OverflowError) as e:
+            self.problem("notation 1", element, f"`{key}`: {e}", self.place(raw, key))
+            return timedelta(0)
+
+    def expression(self, raw, key, element, slot=None, parser=X.parse):
+        """The tree of the expression at `raw[key]`; None if the key is missing."""
+        if key not in raw if isinstance(raw, dict) else key >= len(raw):
+            return None
+        self.note(raw, key, element, slot)
+        try:
+            return parser(raw[key])
         except X.ExprSyntaxError as e:
-            self.issue(where, str(e))
+            self.problem("expressions 2", element, str(e), self.place(raw, key))
             return None
 
-    def expr(self, source, where, ctx: _Ctx, outputs=None, variables=()):
-        tree = self._parse(X.parse, source, where)
-        if tree is not None:
-            self.pending.append((tree, where, ctx, outputs, frozenset(variables)))
-        return tree
+    def required(self, raw, key, element, slot=None):
+        """An expression the node cannot do without."""
+        if raw.get(key) is None:
+            self.problem("notation 1.1", element, f"`{key}` is missing", self.place(raw))
+            return MISSING
+        return self.expression(raw, key, element, slot) or MISSING
 
-    def duration(self, source, where):
-        return None if source is None else self._parse(X.parse_duration, source, where)
+    # -- names
 
-    def fields(self, raws, where, cls=Field) -> Dict[str, Field]:
-        out = {}
-        for r in raws or []:
-            name = self.element(r["name"], where)
-            default = None
-            if "default" in r:
-                default = self._parse(X.parse, r["default"], f"{where}.{name}")
-            out[name] = cls(name, Type.parse(r["type"]), default, bool(r.get("provided")))
-        return out
+    def declare(self, raw, key, kind, owner=None) -> str:
+        """The name of an element. Whether it is a good one is for the validator to say (metamodel §12.1)."""
+        name, place = raw.get(key), self.place(raw, key)
+        if name is None:
+            self.problem("12.1", owner, f"a name is missing: `{key}`", place)
+            return self.invent(kind, place)
+        if not isinstance(name, str):
+            self.problem("12.1", owner, f"{_short(name)} is not an identifier", place)
+            return self.invent(kind, place)
+        self.source.declared.append(Declared(name, kind, place))
+        if place:
+            self.source.places.setdefault((name,), place)
+        return name
+
+    def invent(self, kind, place) -> str:
+        name = f"_{kind}_{len(self.source.unnamed) + 1}"
+        self.source.unnamed[name] = kind
+        if place:
+            self.source.places[name,] = place
+        return name
+
+    def block_name(self, raw, kind) -> str:
+        if raw.get("name") is None:
+            return self.invent(kind, self.place(raw))
+        return self.declare(raw, "name", "FlowNode")
 
     # -- model
 
-    def load(self) -> Model:
-        raw, self.pending = self.raw, []
-        named = lambda key: {self.element(r["name"], key): r for r in raw.get(key) or []}
-        state = raw.get("state") or {}
-        services = {n: (self.fields(s.get("inputs"), n), self.fields(s.get("outputs"), n))
-                    for n, s in named("services").items()}
-        self.model = Model(
-            name=raw.get("model", ""),
-            roles=["TRAINER", "LEARNER"] + list(named("roles")),
-            goals={n: (g["competence"], g.get("targetLevel", 1.0)) for n, g in named("goals").items()},
-            competences=list(named("competences")),
-            artifact_types={n: self.fields(t.get("attributes"), n) for n, t in named("artifactTypes").items()},
-            state={k: self.fields(state.get(k), f"state.{k}") for k in ("member", "group", "course")},
-            agents=named("agents"), services=services, resources=named("resources"),
-            processes={}, elements=self.elements)
-        named("strategies")
-        for p in raw.get("processes") or []:
-            self.process(p)
-        if not self.model.processes:
-            self.issue("model", "no processes")
-        self.finish()
-        return self.model
+    def model(self, raw) -> Model:
+        if not isinstance(raw, dict):
+            self.problem("notation 1", None, "a model is a YAML mapping that starts with `model:`", self.place(raw))
+            raw = {}
+        self.mapping(raw, MODEL_KEYS, "model", "notation 3")
+        name = self.declare(raw, "model", "Model", "model")
+        self.texts(raw, name)
+        self.source.declared += [Declared("TRAINER", "Role"), Declared("LEARNER", "Role")]
+        roles = list(self.elements(raw, "roles", set()))
+        competences = {n: self.text(c, "parent", n) for n, c in self.elements(raw, "competences", {"parent"}).items()}
+        goals = {}
+        for n, g in self.elements(raw, "goals", {"competence", "targetLevel", "bloomLevel"}).items():
+            for key in ("competence", "targetLevel"):
+                if g.get(key) is None:
+                    self.problem("notation 3.1", n, f"`{key}` is missing", self.place(g))
+            self.literal(g, "bloomLevel", n, "EBloomLevel")
+            goals[n] = (self.text(g, "competence", n), self.number(g, "targetLevel", n, "notation 3.1", 1.0, 0, 1, False))
+        strategies = list(self.elements(raw, "strategies", set()))
+        types = {n: self.fields(t, "attributes", n) for n, t in self.elements(raw, "artifactTypes", {"attributes"}).items()}
+        scopes = self.mapping(raw.get("state"), {"member", "group", "course"}, "state", "notation 3.3", self.place(raw, "state"))
+        state = {k: self.fields(scopes, k, f"state.{k}", True) for k in ("member", "group", "course")}
+        agents = self.elements(raw, "agents", {"capabilities"})
+        for n, a in agents.items():
+            a["capabilities"] = self.names(a, "capabilities", n)
+        services = {n: (self.fields(s, "inputs", n), self.fields(s, "outputs", n))
+                    for n, s in self.elements(raw, "services", {"inputs", "outputs"}).items()}
+        out = Model(name, ["TRAINER", "LEARNER", *roles], goals, competences, strategies, types, state, agents,
+                    services, self.resources(raw), {}, self.source)
+        for p in self.sequence_of(raw, "processes", "model", "notation 4"):
+            process = self.process(p)
+            if process:
+                out.processes[process.name] = process
+        return out
 
-    def fragment(self, raw: dict) -> Process:
-        """Load a generated process on top of a model. Its names are its own (metamodel §10)."""
-        self.model, self.pending = self.base, []
-        p = self.process(raw, register=False)
-        self.finish(p)
-        return p
+    def elements(self, raw, key, keys) -> Dict[str, dict]:
+        out = {}
+        for i, e in enumerate(self.sequence_of(raw, key, "model", "notation 3")):
+            if not isinstance(e, dict):
+                self.problem("notation 3", "model", f"`{key}` holds mappings with a `name`, not {_short(e)}", self.place(raw[key], i))
+                continue
+            name = self.declare(e, "name", KINDS[key], key)
+            self.mapping(e, ELEMENT_KEYS | keys, name, "notation 3")
+            self.texts(e, name)
+            out[name] = e
+        return out
 
-    def finish(self, fragment: Optional[Process] = None):
-        processes = {**self.model.processes, **({fragment.name: fragment} if fragment else {})}
-        for p in ([fragment] if fragment else self.model.processes.values()):
-            self.structure(p, p.sequence, [p.sequence])
-        if self.issues:
-            raise ModelError(self.issues)
-        m = self.model
-        for tree, where, ctx, outputs, variables in self.pending:
-            proc = processes[ctx.process]
-            attrs = {"member": BUILTIN["member"] | set(m.state["member"]),
-                     "group": BUILTIN["group"] | set(m.state["group"]),
-                     "course": set(m.state["course"]),
-                     "process": set(proc.inputs) | set(proc.outputs)}
-            if outputs is not None:
-                attrs["output"] = set(m.outputs_of(outputs))
-                variables = variables | {"output"}
-            for e in X.check(tree, X.Names(self.elements, ctx.roots, variables | {"attempt"}, attrs)):
-                self.issue(where, e)
-        if not fragment:
-            self.recursion()
-        if self.issues:
-            raise ModelError(self.issues)
+    def resources(self, raw) -> Dict[str, dict]:
+        out = self.elements(raw, "resources", {"type", "uri", "modality", "duration", "capacity"})
+        for n, r in out.items():
+            self.literal(r, "type", n, "EResourceType EPhysicalResourceType", "notation 3.4")
+            self.literal(r, "modality", n, "EModality")
+            self.duration(r, "duration", n)
+            physical = r.get("type") in ENUMERATIONS["EPhysicalResourceType"]
+            needs, never = ("capacity", "uri") if physical else ("uri", "capacity")
+            if r.get("type") is None:
+                self.problem("notation 3.4", n, "`type` is missing", self.place(r))
+            elif r.get(needs) is None or r.get(never) is not None:
+                self.problem("notation 3.4", n, f"a resource of type {r['type']} has `{needs}` and no `{never}`", self.place(r))
+            r["capacity"] = self.number(r, "capacity", n, "notation 3.4", None, 0)
+        return out
 
-    def recursion(self):
-        calls: Dict[str, set] = {}
-        for p in self.model.processes.values():
-            calls[p.name] = {c for a in activities(p.sequence)
-                             for c in (a.calls, a.adaptive and a.adaptive.fallback) if c}
+    def fields(self, raw, key, owner, state=False) -> Dict[str, Field]:
+        """The attributes of a state scope, an artifact type, a process or a service."""
+        out = {}
+        for i, r in enumerate(self.sequence_of(raw, key, owner, "notation 3.3")):
+            if not isinstance(r, dict):
+                self.problem("notation 3.3", owner, f"an attribute has `name` and `type`, not {_short(r)}", self.place(raw[key], i))
+                continue
+            name = self.declare(r, "name", "Attribute", owner)
+            self.mapping(r, ELEMENT_KEYS | {"type", "default"} | ({"provided"} if state else set()), name, "notation 3.3")
+            out[name] = Field(name, self.type(r, name), self.expression(r, "default", name), state and self.flag(r, "provided", name))
+        return out
 
-        def visit(n, seen):
-            if n in seen:
-                self.issue(n, "the process calls itself")
-                return
-            for c in calls[n]:
-                visit(c, seen | {n})
-        for n in calls:
-            visit(n, frozenset())
+    def type(self, raw, name) -> Type:
+        self.note(raw, "type", name)
+        if raw.get("type") is None:
+            self.problem("notation 3.3", name, "`type` is missing", self.place(raw))
+            return Type("nothing", True)
+        return Type.parse(raw["type"])
 
-    def process(self, raw, register=True) -> Process:
-        name = self.element(raw["process"], "process")
+    # -- processes and nodes
+
+    def process(self, raw) -> Optional[Process]:
+        if not isinstance(raw, dict) or "process" not in raw:
+            self.problem("notation 4", "model", "a process starts with `process: <name>`", self.place(raw))
+            return None
+        name = self.declare(raw, "process", "Process", "model")
+        self.mapping(raw, PROCESS_KEYS, name, "notation 4")
+        self.note(raw, "sequence", name)
         roles = {}
-        for role, n in (raw.get("roles") or {}).items():
-            lo, _, hi = str(n).partition("..")
-            roles[role] = (int(lo), None if hi == "*" else int(hi or lo))
-        p = Process(name, raw.get("title", ""), raw.get("description", ""), roles,
-                    self.fields(raw.get("inputs"), name), self.fields(raw.get("outputs"), name))
-        if register:
-            self.model.processes[name] = p
-        ctx = _Ctx(name, frozenset(("course", "process")))
-        p.sequence = self.sequence(raw.get("sequence"), name, ctx)
-        return p
+        cast = self.mapping(raw.get("roles"), None, name, "notation 4", self.place(raw, "roles"))
+        for role, n in cast.items():
+            m = CARDINALITY_RE.fullmatch(str(n)) if not isinstance(n, bool) else None
+            low, high = (int(m[1][:9]), m[2] or m[1]) if m else (0, "*")
+            roles[role] = (low, None if high == "*" else int(high[:9]))
+            self.note(cast, role, name, f"roles.{role}")
+            if not m or (roles[role][1] is not None and roles[role][1] < low):
+                self.problem("notation 9.3", name, f"the cardinality of {role} is n, n..m or n..*, not {_short(n)}", self.place(cast, role))
+        return Process(name, *self.texts(raw, name), roles, self.names(raw, "goals", name), self.names(raw, "strategies", name),
+                       self.fields(raw, "inputs", name), self.fields(raw, "outputs", name), self.sequence(raw, "sequence", name))
 
-    def sequence(self, raws, where, ctx) -> List[Node]:
-        return [self.node(r, f"{where}[{i}]", ctx) for i, r in enumerate(raws or [])]
+    def sequence(self, raw, key, element) -> List[Node]:
+        lines = self.sequence_of(raw, key, element, "notation 1.1")
+        nodes = [self.node(r, self.place(lines, i), element) for i, r in enumerate(lines)]
+        if None in nodes or (key in raw and raw[key] is not None and not isinstance(raw[key], list)):
+            self.source.unread.add(element)
+        return [n for n in nodes if n]
 
-    def node(self, r: dict, where, ctx) -> Node:
-        if "forEach" in r and ("activity" in r or "update" in r):              # notation §9.1
-            outer = {k: r[k] for k in ("forEach", "concurrency", "orderBy", "completion") if k in r}
-            inner = {k: v for k, v in r.items() if k not in outer}
-            return self.for_each({**outer, "sequence": [inner]}, where, ctx)
-        if "forEach" in r:
-            return self.for_each(r, where, ctx)
-        kind = next((k for k in NODE_KEYS if k in r), None)
-        if kind is None:
-            self.issue(where, f"not a node: {sorted(r)}")
-            return Update("invalid")
-        return getattr(self, "n_" + kind)(r, where, ctx)
-
-    def block_name(self, r, kind, where):
-        return self.element(r["name"], where) if r.get("name") else self.auto_name(kind)
-
-    def n_if(self, r, where, ctx):
-        n = If(self.block_name(r, "if", where), condition=self.expr(r["if"], where, ctx))
-        n.branches = {"THEN": self.sequence(r.get("then"), where, ctx),
-                      "ELSE": self.sequence(r.get("else"), where, ctx)}
-        return n
-
-    def n_parallel(self, r, where, ctx):
-        n = Parallel(self.block_name(r, "parallel", where))
-        n.branches = {str(k): self.sequence(v, f"{where}.{k}", ctx) for k, v in r["parallel"].items()}
-        return n
-
-    def n_choice(self, r, where, ctx):
-        n = Choice(self.block_name(r, "choice", where), r.get("title", ""), r.get("description", ""), by=self.expr(r.get("by"), where, ctx),
-                   timeout=self.duration(r.get("timeout"), where), default=r.get("default"))
-        n.branches = {str(k): self.sequence(v, f"{where}.{k}", ctx) for k, v in r["choice"].items()}
-        if (n.timeout is None) != (n.default is None) or n.default not in (None, *n.branches):
-            self.issue(where, "a choice needs both `timeout` and a `default` that is one of its labels, or neither")
-        return n
-
-    def n_repeat(self, r, where, ctx):
-        n = Repeat(self.block_name(r, "repeat", where), until=self.expr(r["until"], where, ctx),
-                   max_iterations=r["maxIterations"])
-        n.sequence = self.sequence(r["repeat"], where, ctx)
-        return n
-
-    def for_each(self, r, where, ctx):
-        n = ForEach(self.block_name(r, "forEach", where), over=self.expr(r["forEach"], where, ctx))
-        n.sequential = r.get("concurrency") == "SEQUENTIAL"
-        n.binds = {"Human": "member", "Group": "group"}.get(self.element_type(n.over, ctx, {}))
-        if n.binds is None:
-            self.issue(where, f"cannot tell whether `{r['forEach']}` gives people or groups")
-            n.binds = "member"
-        if n.binds in ctx.roots:
-            self.issue(where, f"nested forEach blocks both bind `{n.binds}`")
-        inner = _Ctx(ctx.process, ctx.roots | {n.binds})
-        if "orderBy" in r:
-            n.order_by = self.expr(r["orderBy"], where, inner)
-        c = r.get("completion") or {}
-        n.at_least, n.fraction = c.get("atLeast"), c.get("fraction")
-        n.timeout = self.duration(c.get("timeout"), where)
-        n.sequence = self.sequence(r["sequence"], where, inner)
-        return n
-
-    def element_type(self, tree, ctx, bound) -> Optional[str]:
-        """Human, Group or the declared type of the elements of an expression, if it can be told."""
-        if tree is None:
+    def node(self, r, place, element) -> Optional[Node]:
+        found = [k for k in NODE_KEYS if isinstance(r, dict) and k in r]
+        if "forEach" in found and len(found) == 2 and found[0] in ("activity", "update"):      # notation §9.1
+            outer = LocatedMap({k: r[k] for k in RUN_KEYS if k in r})
+            inner = LocatedMap({k: v for k, v in r.items() if k not in RUN_KEYS})
+            for part in (outer, inner):
+                part.place, part.places = self.place(r), getattr(r, "places", {})
+            outer["sequence"] = LocatedList([inner])
+            return self.n_forEach(outer, element)
+        if len(found) != 1:
+            self.problem("notation 1.1", element, f"a node has exactly one of {', '.join(NODE_KEYS)}; found "
+                                                  f"{', '.join(found) if found else 'none'}", self.place(r) or place)
             return None
-        kind = tree[0]
-        if kind == "root":
-            return {"member": "Human", "group": "Group"}.get(tree[1])
-        if kind == "bound":
-            return bound.get(tree[1])
-        if kind == "call" and tree[1] == "people":
-            return "Human"
-        if kind == "set" and tree[1]:
-            return self.element_type(tree[1][0], ctx, bound)
-        if kind == "pred" and tree[1] == "filter":
-            return self.element_type(tree[3], ctx, bound)
-        if kind == "value" and tree[1] == "collect":
-            return self.element_type(tree[4], ctx, {**bound, tree[2]: self.element_type(tree[3], ctx, bound)})
-        if kind == "nav":
-            attr = tree[2]
-            if attr in ("members", "authors"):
-                return "Human"
-            if attr == "groups" and tree[1] != ("root", "course"):
-                return "Group"
-            if tree[1] == ("root", "course"):
-                f = self.model.state["course"].get(attr)
-            elif tree[1] == ("root", "process"):
-                p = self.model.processes.get(ctx.process)
-                f = p and (p.inputs.get(attr) or p.outputs.get(attr))
+        kind = found[0]
+        named = r[kind] if kind in ("activity", "update", "wait") and isinstance(r[kind], str) else r.get("name")
+        self.mapping(r, NODE_KEYS[kind], named if isinstance(named, str) else element, "notation 1.1")
+        return getattr(self, "n_" + kind)(r, element)
+
+    def n_if(self, r, element):
+        n = If(self.block_name(r, "if"), *self.texts(r, element))
+        n.condition = self.required(r, "if", n.name)
+        if r.get("then") is None:
+            self.problem("notation 7.1", n.name if r.get("name") else element, "an `if` block has `then`", self.place(r))
+        n.branches = {"THEN": self.sequence(r, "then", n.name), "ELSE": self.sequence(r, "else", n.name)}
+        return n
+
+    def branches(self, r, key, name) -> Dict[str, List[Node]]:
+        labelled = self.mapping(r[key], None, name, "notation 1.1", self.place(r, key))
+        for label in labelled:
+            self.note(labelled, label, name, f"branch {label}")
+        return {str(label): self.sequence(labelled, label, name) for label in labelled}
+
+    def n_parallel(self, r, element):
+        n = Parallel(self.block_name(r, "parallel"), *self.texts(r, element))
+        n.branches = self.branches(r, "parallel", n.name)
+        return n
+
+    def n_choice(self, r, element):
+        n = Choice(self.block_name(r, "choice"), *self.texts(r, element))
+        n.by, n.timeout = self.required(r, "by", n.name), self.duration(r, "timeout", n.name)
+        n.default = None if r.get("default") is None else str(r["default"])
+        self.note(r, "default", n.name)
+        n.branches = self.branches(r, "choice", n.name)
+        return n
+
+    def n_repeat(self, r, element):
+        n = Repeat(self.block_name(r, "repeat"), *self.texts(r, element))
+        n.until = self.required(r, "until", n.name)
+        if r.get("maxIterations") is None:
+            self.problem("12.2", n.name, "`maxIterations` is missing", self.place(r))
+        n.max_iterations = self.number(r, "maxIterations", n.name, "12.2", 1, 1)
+        self.note(r, "repeat", n.name)
+        n.sequence = self.sequence(r, "repeat", n.name)
+        return n
+
+    def n_forEach(self, r, element):
+        n = ForEach(self.block_name(r, "forEach"), *self.texts(r, element))
+        n.over, n.order_by = self.required(r, "forEach", n.name), self.expression(r, "orderBy", n.name)
+        n.sequential = self.literal(r, "concurrency", n.name, "EConcurrency") == "SEQUENTIAL"
+        c = self.mapping(r.get("completion"), {"atLeast", "fraction", "timeout"}, n.name, "notation 7.4", self.place(r, "completion"))
+        if "completion" in r and len(c) != 1:
+            self.problem("12.2", n.name, "`completion` has exactly one of atLeast, fraction and timeout", self.place(r, "completion"))
+        n.at_least, n.fraction = self.expression(c, "atLeast", n.name), self.expression(c, "fraction", n.name)
+        n.timeout = self.duration(c, "timeout", n.name)
+        self.note(r, "sequence", n.name)
+        n.sequence = self.sequence(r, "sequence", n.name)
+        return n
+
+    def effects(self, r, element) -> List[Effect]:
+        out, lines = [], self.sequence_of(r, "effects", element, "notation 5.4")
+        for i, text in enumerate(lines):
+            parsed = self.expression(lines, i, element, f"effects.{len(out)}", X.parse_effect)
+            if parsed:
+                out.append(Effect(*parsed, str(text)))
+        return out
+
+    def n_update(self, r, element):
+        name = self.declare(r, "update", "FlowNode", element)
+        return Update(name, *self.texts(r, name), self.effects(r, name))
+
+    def n_wait(self, r, element):
+        name = self.declare(r, "wait", "FlowNode", element)
+        return Wait(name, *self.texts(r, name), self.duration(r, "after", name), self.expression(r, "at", name))
+
+    def n_activity(self, r, element):
+        name = self.declare(r, "activity", "Activity", element)
+        a = Activity(name, *self.texts(r, name), type=self.literal(r, "type", name, "EActivityType"),
+                     modality=self.literal(r, "modality", name, "EModality"), calls=self.text(r, "calls", name),
+                     invokes=self.text(r, "invokes", name), agents=self.names(r, "agents", name),
+                     resources=self.names(r, "resources", name), duration=self.duration(r, "duration", name),
+                     timeout=self.duration(r, "timeout", name), uses=self.expression(r, "uses", name))
+        a.goals = self.goals(r, name)
+        arguments = self.mapping(r.get("with"), None, name, "notation 5.6", self.place(r, "with"))
+        a.arguments = {k: self.expression(arguments, k, name, f"with.{k}") or MISSING for k in arguments}
+        a.performers = self.performers(r, name)
+        for i, q in enumerate(self.sequence_of(r, "requires", name, "notation 5.8")):
+            if not isinstance(q, dict):                                        # notation §9.6
+                a.requires.append((self.expression(r["requires"], i, name, f"requires.{i}") or MISSING, None))
+                continue
+            self.mapping(q, {"if", "goal"}, name, "notation 5.8")
+            a.requires.append((self.required(q, "if", name, f"requires.{i}"), self.text(q, "goal", name)))
+        for i, o in enumerate(self.sequence_of(r, "outputs", name, "notation 5.4")):
+            if isinstance(o, dict):
+                a.outputs.append(self.output(o, name))
             else:
-                owner = self.element_type(tree[1], ctx, bound)
-                f = {"Human": self.model.state["member"], "Group": self.model.state["group"]}.get(
-                    owner, self.model.artifact_types.get(owner, {})).get(attr)
-            return f.type.base if f else None
-        return None
-
-    def effects(self, raws, where, ctx, activity) -> List[Effect]:
-        out = []
-        for text in raws or []:
-            parsed = self._parse(X.parse_effect, text, where)
-            if parsed is None:
-                continue
-            (root, attr, key), op, value = parsed
-            self.pending.append((value, where, ctx, activity, frozenset()))
-            p = self.model.processes.get(ctx.process)
-            f = (self.model.state.get(root, {}).get(attr) if root != "process" else p and p.outputs.get(attr))
-            mastery = root == "member" and attr == "mastery" and key in self.model.competences
-            if root not in ctx.roots:
-                self.issue(where, f"`{text}` writes `{root}`, which is not available here")
-            elif not mastery and root == "process" and p is None:
-                pass                                                    # a fragment: checked at runtime
-            elif not mastery and f is None:
-                self.issue(where, f"`{text}` writes a path that does not exist")
-            elif f and f.provided:
-                self.issue(where, f"`{text}` writes a provided attribute")
-            elif op == "ADD" and not (f and f.type.is_set):
-                self.issue(where, f"`{text}` adds to something that is not a set")
-            out.append(Effect((root, attr, key), op, value, str(text)))
-        return out
-
-    def reads(self, raws, where, ctx) -> List[Tuple[str, str, Optional[str]]]:
-        """The state paths passed to a fragment generator (metamodel §12.7)."""
-        if not isinstance(raws, list) or not raws:
-            self.issue(where, "`reads` is a list of at least one state path; leave it out to pass everything")
-            return []
-        out = []
-        for text in raws:
-            path = self._parse(X.parse_path, text, where)
-            if path is None:
-                continue
-            root, attr, key = path
-            process = self.model.processes.get(ctx.process)
-            if root not in ctx.roots:
-                self.issue(where, f"`reads` names `{text}`, which is not available here")
-            elif root == "member" and attr == "mastery":
-                if key and key not in self.model.competences:
-                    self.issue(where, f"`reads` names the unknown competence {key}")
-            elif key or (attr not in self.model.state.get(root, {}) if root != "process"
-                         else process and attr not in {**process.inputs, **process.outputs}):
-                self.issue(where, f"`reads` names `{text}`, which does not exist")
-            out.append(path)
-        return out
-
-    def n_update(self, r, where, ctx):
-        n = Update(self.element(r["update"], where), r.get("title", ""))
-        n.effects = self.effects(r.get("effects"), n.name, ctx, None)
-        return n
-
-    def n_wait(self, r, where, ctx):
-        n = Wait(self.element(r["wait"], where), r.get("title", ""), after=self.duration(r.get("after"), where))
-        if "at" in r:
-            n.at = self.expr(r["at"], where, ctx)
-        if (n.after is None) == (n.at is None):
-            self.issue(where, "a wait has exactly one of `after` and `at`")
-        return n
-
-    def goal_set(self, raw, where, ctx, variables=()):
-        if raw is None:
-            return None
-        if isinstance(raw, list):
-            raw = ["@" + str(g).lstrip("@") for g in raw]                      # notation §9.5
-        return self.expr(raw, where, ctx, variables=variables)
-
-    def n_activity(self, r, where, ctx, handled=()):
-        name = where = self.element(r["activity"], where)
-        a = Activity(name, r.get("title", ""), r.get("description", ""), type=r.get("type"), modality=r.get("modality"),
-                     calls=r.get("calls"), invokes=r.get("invokes"), agents=list(r.get("agents") or []),
-                     resources=list(r.get("resources") or []), duration=self.duration(r.get("duration"), where),
-                     timeout=self.duration(r.get("timeout"), where))
-        a.goals = self.goal_set(r.get("goals"), where, ctx, handled)
-        a.arguments = {k: self.expr(v, where, ctx) for k, v in (r.get("with") or {}).items()}
-        people = r.get("performers") or {}
-        if isinstance(people, list):                                           # notation §9.2
-            people = {role: f"people({role})" for role in people}
-        a.performers = {role: self.expr(v, where, ctx) for role, v in people.items()}
-        for role in a.performers:
-            if role not in self.model.roles:
-                self.issue(where, f"unknown role {role}")
-        a.uses = self.expr(r["uses"], where, ctx) if "uses" in r else None
-        for q in r.get("requires") or []:
-            q = q if isinstance(q, dict) else {"if": q}                        # notation §9.6
-            a.requires.append((self.expr(q["if"], where, ctx), q.get("goal")))
-        for o in r.get("outputs") or []:
-            f = Output(self.element(o["name"], where), Type.parse(o["type"]))
-            f.authors = self.expr(o["authors"], where, ctx, a) if "authors" in o else None
-            f.given = {k: self.expr(v, where, ctx, a) for k, v in (o.get("given") or {}).items()}
-            f.previous = self.expr(o["previous"], where, ctx, a) if "previous" in o else None
-            f.ensure = self.expr(o["ensure"], where, ctx, a) if "ensure" in o else None
-            a.outputs.append(f)
+                self.problem("notation 5.4", name, f"an output has `name` and `type`, not {_short(o)}", self.place(r["outputs"], i))
         if "adaptive" in r:
-            d = r["adaptive"] or {}
-            a.adaptive = Adaptive(d.get("constraints") or {}, d.get("generator"),
-                                  self.expr(d["until"], where, ctx) if "until" in d else None,
-                                  d.get("maxIterations", 1), d.get("fallback"),
-                                  self.reads(d["reads"], where, ctx) if "reads" in d else None)
-            if a.adaptive.until is None and "member" not in ctx.roots:
-                self.issue(where, "an adaptive activity outside a forEach over people needs `until`")
-        a.effects = self.effects(r.get("effects"), where, ctx, a)
+            a.adaptive = self.adaptive(r, name)
+        a.effects = self.effects(r, name)
         for key in ("onUnmet", "onTimeout", "onError"):
             if key in r:
-                h = r[key] or {}
-                a.handlers[key] = Handler(
-                    self.n_activity(h["do"], where, ctx, ("unmet",) if key == "onUnmet" else ())
-                    if "do" in h else None, h.get("jumpTo"), h.get("maxAttempts", 1), h.get("exhausted", "FAIL"))
-        self.activity_rules(a)
+                self.note(r, key, name)
+                a.handlers[key] = self.handler(r, key, name)
         return a
 
-    def activity_rules(self, a: Activity):
-        known = (("calls", a.calls, {p["process"] for p in self.raw.get("processes") or []} | set(self.model.processes)),
-                 ("invokes", a.invokes, self.model.services),
-                 ("fallback", a.adaptive and a.adaptive.fallback,
-                  {p["process"] for p in self.raw.get("processes") or []} | set(self.model.processes)))
-        for key, value, where in known:
-            if value and value not in where:
-                self.issue(a.name, f"{key} names {value}, which does not exist")
-        for kind, names, where in (("agent", a.agents, self.model.agents),
-                                   ("resource", a.resources, self.model.resources),
-                                   ("goal", [g for _, g in a.requires if g], self.model.goals)):
-            for n in names:
-                if n not in where:
-                    self.issue(a.name, f"unknown {kind} {n}")
-        if sum(map(bool, (a.calls, a.adaptive, a.invokes))) > 1:
-            self.issue(a.name, "at most one of calls, adaptive and invokes")
-        if not (a.calls or a.adaptive or a.invokes or a.performers or a.agents):
-            self.issue(a.name, "nobody does this activity: it has no performers and no agents")
-        if bool(a.requires) != ("onUnmet" in a.handlers):
-            self.issue(a.name, "`requires` and `onUnmet` go together")
-        if "onTimeout" in a.handlers and not a.timeout:
-            self.issue(a.name, "`onTimeout` without `timeout`")
+    def goals(self, r, name):
+        listed = r.get("goals")
+        if isinstance(listed, list):                                           # notation §9.5
+            marked = LocatedMap(goals=["@" + str(g).lstrip("@") for g in listed])
+            marked.places = {"goals": self.place(r, "goals")}
+            return self.expression(marked, "goals", name)
+        return self.expression(r, "goals", name)
 
-    def structure(self, p: Process, nodes: List[Node], scopes: List[List[Node]]):
-        """Check arguments and handlers. `scopes` are the sequences of the enclosing scopes."""
-        for n in nodes:
-            if isinstance(n, Activity):
-                self.activity_structure(n, scopes)
-            elif isinstance(n, (If, Choice)):
-                for b in n.branches.values():
-                    self.structure(p, b, scopes)
-            elif isinstance(n, Parallel):
-                for b in n.branches.values():
-                    self.structure(p, b, scopes + [b])
-            elif isinstance(n, ForEach):
-                self.structure(p, n.sequence, [n.sequence])                    # a jump stays in its run
-            elif isinstance(n, Repeat):
-                self.structure(p, n.sequence, scopes + [n.sequence])
+    def performers(self, r, name) -> Dict[str, Any]:
+        people = r.get("performers")
+        if isinstance(people, list):                                           # notation §9.2
+            for i, role in enumerate(people):
+                self.note(people, i, name, f"performers.{role}")
+                if people.index(role) != i:
+                    self.problem("12.4", name, f"the role {role} is listed twice", self.place(people, i))
+            return {str(role): ("call", "people", (("const", str(role)),)) for role in people}
+        if not isinstance(people, (dict, type(None))):
+            self.source.unread.add((name, "performers"))
+        people = self.mapping(people, None, name, "notation 5.2", self.place(r, "performers"))
+        return {role: self.expression(people, role, name, f"performers.{role}") or MISSING for role in people}
 
-    def activity_structure(self, a: Activity, scopes):
-        if a.calls in self.model.processes or a.invokes in self.model.services:
-            inputs = self.model.processes[a.calls].inputs if a.calls else self.model.services[a.invokes][0]
-            for k in a.arguments:
-                if k not in inputs:
-                    self.issue(a.name, f"`with` gives {k}, which {a.calls or a.invokes} does not take")
-            for f in inputs.values():
-                if f.name not in a.arguments and f.default is None and not f.type.optional:
-                    self.issue(a.name, f"`with` does not give the required input {f.name}")
-        for key, h in a.handlers.items():
-            if h.jump_to and h.jump_to != a.name and not any(find_path(s, h.jump_to) for s in scopes):
-                self.issue(a.name, f"{key}.jumpTo: {h.jump_to} cannot be reached from here")
-            if h.exhausted == "PROCEED" and key != "onUnmet":
-                self.issue(a.name, "`PROCEED` is only for onUnmet")
-            if h.do:
-                self.activity_structure(h.do, scopes)
+    def output(self, o, activity) -> Output:
+        name = self.declare(o, "name", "Output", activity)
+        self.mapping(o, ELEMENT_KEYS | {"type", "default", "authors", "given", "previous", "ensure"}, name, "notation 5.4")
+        given = self.mapping(o.get("given"), None, name, "notation 5.5", self.place(o, "given"))
+        return Output(name, self.type(o, name), self.expression(o, "default", name), False, self.expression(o, "authors", name),
+                      {k: self.expression(given, k, name, f"given.{k}") or MISSING for k in given},
+                      self.expression(o, "previous", name), self.expression(o, "ensure", name))
+
+    def adaptive(self, r, name) -> Adaptive:
+        self.note(r, "adaptive", name)
+        d = self.mapping(r["adaptive"], {"constraints", "generator", "reads", "until", "maxIterations", "fallback"}, name,
+                         "notation 5.7", self.place(r, "adaptive"))
+        constraints = self.mapping(d.get("constraints"), CONSTRAINT_KEYS, name, "notation 5.7", self.place(d, "constraints"))
+        self.number(constraints, "maxActivities", name, "notation 5.7", None, 0)
+        self.duration(constraints, "maxDuration", name)
+        self.literal(constraints, "lastType", name, "EActivityType")
+        lists = {}
+        for key, enumeration in (("modalities", "EModality"), ("types", "EActivityType"), ("requiredTypes", "EActivityType"),
+                                 ("agents", None), ("resources", None), ("strategies", None)):
+            if key in constraints:
+                lists[key] = self.names(constraints, key, name, "notation 5.7")
+            for v in lists.get(key, ()):
+                if enumeration and v not in ENUMERATIONS[enumeration]:
+                    self.problem("notation 5.7", name, f"`{key}`: {v} is not a {enumeration}", self.place(constraints, key))
+        reads = None
+        if "reads" in d:
+            self.note(d, "reads", name)
+            lines, reads = self.sequence_of(d, "reads", name, "notation 5.7"), []
+            for i, _ in enumerate(lines):
+                path = self.expression(lines, i, name, f"reads.{len(reads)}", X.parse_path)
+                if path:
+                    reads.append(path)
+            if d["reads"] is None or d["reads"] == []:
+                self.problem("notation 5.7", name, "`reads` is a list of at least one state path; leave it out to pass "
+                                                   "everything", self.place(d, "reads"))
+        return Adaptive({**constraints, **lists}, self.text(d, "generator", name), self.expression(d, "until", name),
+                        self.number(d, "maxIterations", name, "notation 5.7", 1, 1), self.text(d, "fallback", name), reads)
+
+    def handler(self, r, key, name) -> Handler:
+        h = self.mapping(r[key], {"do", "jumpTo", "maxAttempts", "exhausted"}, name, "notation 8", self.place(r, key))
+        self.note(h, "jumpTo", name, f"{key}.jumpTo")
+        do = h.get("do")
+        if do is not None and (not isinstance(do, dict) or "activity" not in do):
+            self.problem("notation 8", name, f"`{key}.do` is an activity", self.place(h, "do"))
+            do = None
+        if do is not None:
+            self.mapping(do, ACTIVITY_KEYS, name, "notation 8")
+        return Handler(self.n_activity(do, name) if do else None, self.text(h, "jumpTo", name),
+                       self.number(h, "maxAttempts", name, "notation 8", 1, 1),
+                       self.literal(h, "exhausted", name, "EExhausted") or "FAIL")
+
+
+def _short(value) -> str:
+    """A value in a message: never the whole of a long one."""
+    text = {dict: "a mapping", list: "a list"}.get(type(value)) or ("a mapping" if isinstance(value, dict) else
+                                                                    "a list" if isinstance(value, list) else repr(value))
+    return text if len(text) <= 60 else text[:57] + "..."
+
+
+# --------------------------------------------------------------------------- walking a process
+
+def children(n: Node) -> List[List[Node]]:
+    """The sequences inside a block."""
+    if isinstance(n, (If, Choice, Parallel)):
+        return list(n.branches.values())
+    return [n.sequence] if isinstance(n, (ForEach, Repeat)) else []
 
 
 def activities(nodes: List[Node]):
@@ -661,16 +860,82 @@ def activities(nodes: List[Node]):
             for h in n.handlers.values():
                 if h.do:
                     yield from activities([h.do])
-        elif isinstance(n, (If, Choice, Parallel)):
-            for b in n.branches.values():
-                yield from activities(b)
-        elif isinstance(n, (ForEach, Repeat)):
-            yield from activities(n.sequence)
+        for inner in children(n):
+            yield from activities(inner)
+
+
+def bind_runs(typing: Typing, process: Process, nodes: List[Node], roots=frozenset(("course", "process"))):
+    """Say for every `forEach` whether its element is `member` or `group`, from the type of its expression."""
+    for n in nodes:
+        inner = roots
+        if isinstance(n, ForEach):
+            over = typing.infer(n.over, Scope(roots, process))
+            n.binds = {"Human": "member", "Group": "group"}.get(over.base if over else None)
+            inner = roots | {n.binds}
+        for sequence in children(n):
+            bind_runs(typing, process, sequence, inner)
+
+
+def _read(text: str) -> Tuple[Model, Reader]:
+    reader = Reader()
+    model = reader.model(load_yaml(text))
+    typing = Typing(model, model.source.kinds)
+    for p in model.processes.values():
+        bind_runs(typing, p, p.sequence)
+    return model, reader
+
+
+def read_model(text: str) -> Model:
+    """A model that was validated when it was stored."""
+    model, reader = _read(text)
+    if reader.issues:
+        raise ModelError(reader.issues)
+    return model
+
+
+def check_model(text: str) -> Tuple[Optional[Model], List[ValidationIssue]]:
+    """Every problem of a model, warnings included, in the order of the text."""
+    from .validate import validate
+    try:
+        model, reader = _read(text)
+    except ModelError as e:
+        return None, e.issues
+    issues = reader.issues + validate(model, model.processes.values(), model.source)
+    return model, sorted(dict.fromkeys(issues), key=lambda i: (i.line or 0, i.column or 0))
 
 
 def load_model(text: str) -> Model:
-    return Loader(load_yaml(text)).load()
+    """Read and validate a model."""
+    model, issues = check_model(text)
+    _raise_errors(issues)
+    return model
 
 
-def load_fragment(model: Model, raw: dict) -> Process:
-    return Loader({"processes": [raw]}, base=model).fragment(raw)
+def _raise_errors(issues: List[ValidationIssue]):
+    errors = [i for i in issues if i.severity == "ERROR"]
+    if errors:
+        raise ModelError(errors)
+
+
+def _read_fragment(model: Model, raw: dict) -> Tuple[Optional[Process], Reader]:
+    reader = Reader()
+    process = reader.process(raw)
+    if process:
+        bind_runs(Typing(model, {**model.source.kinds, **reader.source.kinds}), process, process.sequence)
+    return process, reader
+
+
+def read_fragment(model: Model, raw: dict) -> Process:
+    """A fragment that was validated when it arrived."""
+    process, reader = _read_fragment(model, raw)
+    _raise_errors(reader.issues)
+    return process
+
+
+def check_fragment(model: Model, raw: dict) -> Tuple[Optional[Process], List[ValidationIssue]]:
+    """A generated process on top of a model, and every problem of it, warnings included. It is a model of its own,
+    so its names are its own (metamodel §10)."""
+    from .validate import validate
+    process, reader = _read_fragment(model, raw)
+    issues = reader.issues + (validate(model, [process], reader.source, fragment=True) if process else [])
+    return process, list(dict.fromkeys(issues))

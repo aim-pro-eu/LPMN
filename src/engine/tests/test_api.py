@@ -334,8 +334,9 @@ class Events(unittest.TestCase):
         a = api(f"- {{ forEach: people(LEARNER), activity: a, {SOLO}, outputs: [ {{ name: c, type: Card }} ], effects: [ course.board += $output.c ] }}")
         for n in ("1", "2"):
             complete(a, "a#" + n, "L" + n, c={"ok": True, "content": "urn:x:" + n})
-        self.assertEqual([e["data"]["added"] for e in of(a, "state.changed")], [["Card#1"], ["Card#2"]])
-        self.assertNotIn("new", of(a, "state.changed")[1]["data"])
+        changes = [e["data"] for e in of(a, "state.changed") if e["data"]["path"] == "course.board"]
+        self.assertEqual([d["added"] for d in changes], [["Card#1"], ["Card#2"]])
+        self.assertNotIn("new", changes[1])
         self.assertEqual((of(a, "artifact.produced")[1]["data"]["content"], of(a, "artifact.produced")[1]["data"]["authors"]), ("urn:x:2", ["L2"]))
 
     def test_the_clock_does_not_go_back(self):
@@ -390,16 +391,15 @@ class Proposal(unittest.TestCase):
         CourseApi(load_model((root / "docs/examples/SCN01-lpmn.yaml").read_text()), "c", completion=policy)
 
 
-class Replay(unittest.TestCase):
-    def test_everything_comes_back(self):
+class Host(unittest.TestCase):
+    """What a host needs to store a course."""
+
+    def test_events_are_taken_once(self):
         a = api(BOTH)
-        complete(a, "a#1", "L1", v=1, w=2)                                    # refused
-        a.tick("2027-01-11T12:00:00Z")
-        send(a, "work.contribute", "a#1", "T", data={"outputs": {"v": 8}})
-        b = CourseApi.replay(a.model, "c", json.loads(json.dumps(a.journal)))
-        self.assertEqual((b.events(), b.course(), b.work(), b.journal), (a.events(), a.course(), a.work(), a.journal))
-        c = {"id": "c2", "type": "work.complete", "work": {"id": "a#1"}, "actor": {"id": "L1"}, "data": {"outputs": {"v": 1, "w": 2}}}
-        self.assertEqual(b.submit(c, T0)["code"], "NOT_ALLOWED")              # its receipt is known
+        first, seq = a.take_events(), a.seq
+        self.assertEqual((len(first), a.take_events()), (seq, []))
+        complete(a, "a#1", "L1", v=1, w=2)
+        self.assertEqual([e["seq"] for e in a.take_events()], list(range(seq + 1, a.seq + 1)))
 
 
 if __name__ == "__main__":
