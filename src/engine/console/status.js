@@ -11,7 +11,7 @@ let shownFor = null;                                  // the course whose values
 const lastShown = new Map(), changedAt = new Map(), openRuns = new Set();
 
 /** Overall percentage (FR-012b): COMPLETED rows over the rows that are not SKIPPED, rounded down. */
-export function percentage(course) {
+function percentage(course) {
   if (course.status === "COMPLETED") return 100;
   const counted = course.progress.filter(p => p.status !== "SKIPPED");
   return counted.length ? Math.floor(100 * counted.filter(p => p.status === "COMPLETED").length / counted.length) : 0;

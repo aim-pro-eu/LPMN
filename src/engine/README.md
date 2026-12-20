@@ -20,7 +20,9 @@ uv run python src/engine/lpmn_server.py --config $C --store $S --demo      # pri
 | `courses.db` | the engine's | models, courses, events, commands. It holds learners' work: only its owner can read it |
 | `courses.db.tokens.json` | the engine's | one token per adapter, made at the first start |
 
-The last two must stay out of git. `--demo` adds a button that moves the clock to the next deadline.
+The last two must stay out of git. `--demo` adds a button that moves the clock to the next deadline, and lets the console open from the bare address (below). Without it, the server prints a link that carries the console's token.
+
+A model can also be uploaded in the console instead of with `lpmn_admin.py save`.
 
 With the server stopped, the operator can also list the courses, and delete one that has ended:
 
@@ -41,6 +43,9 @@ uv run python src/engine/lpmn_admin.py delete-course NAME --store $S --yes
 
 - **It is for one trainer, at one computer.** The trainer records the work of everyone, and chooses for whom (*Recorded for*). Whoever has the address can do the same, so learners should not get it.
 - **Names** typed in the console stay in that browser. The store has only ids, so use ids that do not identify anyone.
+- **Three views.** *Models*: upload a model, with its deployment rules or without; the engine's problems are shown as `check_v5.py` prints them, and each stored version can start a course. *Courses*: the courses and their open work. *Status*: progress, mastery per competence, attributes, course variables and running processes, read again every 3 seconds.
+- **Default rules.** A model uploaded without rules is saved with `course: <the chosen process>` and one route, to the console's adapter. So all work comes to the console, and the trainer completes it ([API §7](../../docs/lpmn-api.md#7-configuration-and-deployment-rules)).
+- **`--demo` gives the console's token to any page of this computer** that asks `GET /console/access`: so anyone, or any program, on this computer can act as the console. It is refused for another `Host` (against DNS rebinding) and sends no CORS header, so other sites cannot read it. The route belongs to the console, not to the API. Every view says it is a demo; use only synthetic people and data.
 
 ## Checking it
 
@@ -72,7 +77,7 @@ The measured results are in the [quickstart](../../specs/001-lpmn-execution-engi
 | [lpmn_gateway.py](lpmn_gateway.py) | many courses and adapters: references, early and late commands, routes, permissions, clock |
 | [lpmn_store.py](lpmn_store.py) | the SQLite file |
 | [lpmn_server.py](lpmn_server.py), [lpmn_admin.py](lpmn_admin.py) | HTTP, and the operator's commands |
-| [console/](console/app.js) | the trainer console, a web page without dependencies |
+| [console/](console/app.js) | the trainer console, a web page without dependencies, in ES modules: `app.js` the page and its views, `gateway.js` access, calls and the event feed, `dom.js` elements and form controls, `values.js` values as the API writes them, `work.js` open work, `courses.js` starting courses and adding people, `models.js` upload and versions, `status.js` the status of a course |
 | [simulate.py](simulate.py) | plays the scenarios through the gateway, with synthetic people, agents and LMS |
 
 The package `lpmn_engine` has no clock, threads, network or database. It can be used alone:

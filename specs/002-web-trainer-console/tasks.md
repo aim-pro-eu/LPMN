@@ -146,10 +146,10 @@ that Phase 2 prints (or `--demo` once US4 is done); `test_models_api.py` for SC-
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T044 [P] Update `src/engine/README.md` *The trainer console* and *Running it*: upload, default rules, status view, `--demo` access and its trade-off (anyone on this computer can get the console's token), the new console files in *How it works*; list `/console/access` under the console as a route that is not part of the API
-- [ ] T045 [P] Handle the engine being unreachable in every new view the way the work view does (`#offline` notice, typed values kept, resume on reconnect) in `src/engine/console/models.js`, `courses.js`, `status.js` (spec edge cases; quickstart 3.14)
-- [ ] T046 Review `src/engine/` against Principle V: one responsibility per console module, no dead or commented-out code left from the split, `progress.py` cites its sections, errors name the element and rule
-- [ ] T047 Run the three quality gates of `.specify/memory/constitution.md` from the repository root; all must pass
+- [X] T044 [P] Update `src/engine/README.md` *The trainer console* and *Running it*: upload, default rules, status view, `--demo` access and its trade-off (anyone on this computer can get the console's token), the new console files in *How it works*; list `/console/access` under the console as a route that is not part of the API
+- [X] T045 [P] Handle the engine being unreachable in every new view the way the work view does (`#offline` notice, typed values kept, resume on reconnect) in `src/engine/console/models.js`, `courses.js`, `status.js` (spec edge cases; quickstart 3.14)
+- [X] T046 Review `src/engine/` against Principle V: one responsibility per console module, no dead or commented-out code left from the split, `progress.py` cites its sections, errors name the element and rule
+- [X] T047 Run the three quality gates of `.specify/memory/constitution.md` from the repository root; all must pass
 - [ ] T048 Run every scenario of `specs/002-web-trainer-console/quickstart.md` (3.1–3.15, §4, §5) in the built-in browser and record the results at the end of that file
 
 ---

@@ -4,7 +4,7 @@ import { $, collect, el, field } from "./dom.js";
 import { explain, once, send, state, say } from "./gateway.js";
 import { groupName, person, show, time, words } from "./values.js";
 
-export const titleOf = item => item.title || words(item.activity);
+const titleOf = item => item.title || words(item.activity);
 
 function forWhom(item) {
   if (item.member) return person(item.member);

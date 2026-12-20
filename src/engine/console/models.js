@@ -20,11 +20,11 @@ async function textOf(file) {
 }
 
 /** The names under `processes:` (notation §4: every model lists them as `- process: <name>`). */
-export const processNames = text => [...text.matchAll(/^\s*-\s*process:\s*([A-Za-z_][\w]*)\s*$/gm)].map(m => m[1]);
+const processNames = text => [...text.matchAll(/^\s*-\s*process:\s*([A-Za-z_][\w]*)\s*$/gm)].map(m => m[1]);
 
 /** Default deployment rules (research R5): the chosen process is the course, all work comes to this
     console, and `completion` is left out so the engine's default, TRAINER, applies (api §7). */
-export const defaultRules = (process, to) => `course: ${process}\nroutes:\n  - { to: ${to} }\n`;
+const defaultRules = (process, to) => `course: ${process}\nroutes:\n  - { to: ${to} }\n`;
 
 // ------------------------------------------------------------------------------------------ upload
 
@@ -119,12 +119,24 @@ async function versionsOf(name) {
             : el("span", { className: "bad" }, "cannot be started: this engine cannot read it any more"))));
 }
 
+let stale = false;                                 // the list could not be read: read it again once possible
+
 export async function drawModels() {
   const list = $("model-list");
   if (!list) return;
+  try {
+    list.replaceChildren(...await modelCards());
+    stale = false;
+  } catch (x) {
+    stale = true;
+    list.replaceChildren(el("p", { className: "bad" }, x.message));
+  }
+}
+
+async function modelCards() {
   const models = await call("models");
-  if (!models.length) return list.replaceChildren(el("p", { className: "soft" }, "No model yet. Upload one above."));
-  const cards = await Promise.all(models.map(async m => {
+  if (!models.length) return [el("p", { className: "soft" }, "No model yet. Upload one above.")];
+  return Promise.all(models.map(async m => {
     const shown = open.has(m.name);
     return el("div", { className: "card" },
       el("div", { className: "head" }, el("h3", {}, m.title || words(m.name)),
@@ -133,8 +145,10 @@ export async function drawModels() {
       el("p", { className: "soft" }, `${m.name} · latest version ${m.version} · saved ${time(m.savedAt)}`),
       shown && await versionsOf(m.name));
   }));
-  list.replaceChildren(...cards);
 }
+
+/** After the page has loaded again: read the list if it could not be read before. */
+export const drawModelsIfStale = () => { if (stale) drawModels(); };
 
 // ------------------------------------------------------------------------------------------- page
 

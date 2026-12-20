@@ -21,7 +21,7 @@ export const groupName = id => {
 const MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/, SECONDS = /^-?\d+(\.\d+)?s$/;
 
 /** "5400s" → "1 h 30 min". */
-export function duration(text) {
+function duration(text) {
   let s = Math.abs(Number(text.slice(0, -1)));
   const parts = [[86400, "d"], [3600, "h"], [60, "min"]].map(([n, unit]) => { const k = Math.floor(s / n); s -= k * n; return k ? `${k} ${unit}` : ""; });
   const out = [...parts, s ? `${Math.round(s)} s` : ""].filter(Boolean).join(" ") || "0 s";

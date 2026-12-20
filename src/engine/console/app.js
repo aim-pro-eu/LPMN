@@ -3,7 +3,7 @@
 import { aboutModel, choose, drawCourses, enrolDialog, startDialog } from "./courses.js";
 import { $, el } from "./dom.js";
 import { access, call, follow, once, setLoader, state, subscribe } from "./gateway.js";
-import { buildModels, drawModels, onStart } from "./models.js";
+import { buildModels, drawModels, drawModelsIfStale, onStart } from "./models.js";
 import { courseChosen, showStatus } from "./status.js";
 import { words } from "./values.js";
 import { drawDetail, drawList, selected, tellEnd } from "./work.js";
@@ -14,7 +14,7 @@ const VIEWS = ["models", "courses", "status"];
 const shown = [];                                       // `fn(view)` when a view is shown
 
 /** Show one view; the choice is kept for this tab. */
-export function view(name) {
+function view(name) {
   for (const v of VIEWS) {
     $("view-" + v).hidden = v !== name;
     $("go-" + v).setAttribute("aria-pressed", String(v === name));
@@ -22,7 +22,7 @@ export function view(name) {
   try { sessionStorage.setItem("view", name); } catch { /* only a convenience */ }
   for (const fn of shown) fn(name);
 }
-export const onView = fn => shown.push(fn);
+const onView = fn => shown.push(fn);
 
 // -------------------------------------------------------------------------------------- loading
 
@@ -42,6 +42,7 @@ async function load() {
   $("enrol").hidden = !course || course.status !== "RUNNING" || !state.about;
   drawCourses();
   courseChosen();
+  drawModelsIfStale();
   drawList();
   if (JSON.stringify(selected()) !== state.drawn || !selected()) drawDetail();
 }
@@ -50,7 +51,7 @@ async function load() {
 
 setLoader(load);
 buildModels();
-onView(v => { if (v === "models") drawModels().catch(() => {}); });   // `follow` tells when it is offline
+onView(v => { if (v === "models") drawModels(); });
 onView(v => showStatus(v === "status"));
 onStart(async (name, version) => { await startDialog(name, version); });
 subscribe(e => { if (e.type === "work.closed") tellEnd(e); });

@@ -42,11 +42,16 @@ export const state = { course: null, courses: [], items: [], facts: null, about:
 // ---------------------------------------------------------------------------------------- calling
 
 export async function call(path, body) {
-  const r = await fetch(path, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { Authorization: "Bearer " + (sessionStorage.getItem("token") || "") },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let r;
+  try {
+    r = await fetch(path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { Authorization: "Bearer " + (sessionStorage.getItem("token") || "") },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw Object.assign(new Error("No connection to the server. What you typed is kept: try again when it is back."), { status: 0 });
+  }
   const data = await r.json();
   if (!r.ok) throw Object.assign(new Error(data.error || r.statusText), { status: r.status });
   return data;
@@ -92,7 +97,7 @@ let loader = async () => {}, last = Promise.resolve();
 /** What `refresh` runs: the page's `load`. */
 export const setLoader = fn => { loader = fn; };
 /** One at a time: an old answer must not win. */
-export const refresh = () => last = last.catch(() => {}).then(loader);
+const refresh = () => last = last.catch(() => {}).then(loader);
 
 /** Run it with the button off, so that a double click is one action. */
 export async function once(button, action) {
