@@ -70,3 +70,28 @@ curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8731/courses/demo-1
 
 Start the server without `--demo`. Expected: the printed link has `#token=…&adapter=…`, the bare address asks
 for it, and `GET /console/access` is 404.
+
+## Results (2026-12-20, T048)
+
+Run in the built-in browser of the Claude desktop app, on a fresh store, with the server in `--demo`
+mode unless noted. A cleared `sessionStorage` stood in for a new private window.
+
+| # | Result |
+| --- | --- |
+| 3.1 | pass: both lists empty, no login, the notice in the header; the page got its access from `/console/access` |
+| 3.2 | pass: "Saved as scn01FirstBusinessPrompt, version 1", with the default-rules note |
+| 3.3 | pass: "Nothing changed: the same as … version 1" |
+| 3.4 | pass: version 2 with `SCN01-rules.yaml`; version 1 still under *Versions* |
+| 3.5 | pass: one problem, `16:11`, rule 12.1, element `a`, as `check_v5.py` reports; `test_models_api.py` compares every invalid fixture |
+| 3.6 | pass: "empty.yaml is empty."; "binary.yaml is not a text file (it is not UTF-8)." Nothing sent |
+| 3.7 | pass: SCN03 offers its six processes, the first preselected |
+| 3.8 | pass: `demo-1` running, the first work items listed with names |
+| 3.9 | pass: "demo-1 has already started", beside the name field; the form kept |
+| 3.10 | pass: summary, ten progress rows, every competence a column (empty until written), course variables |
+| 3.11 | pass: a second client (a script calling the API) completed the course in 12 steps, 4 s apart; the status view changed after each within 0.5–1.2 s (at most 1207 ms), with highlighted values, mastery included |
+| 3.12 | pass: *Completed*, 100%, eight rows completed and two skipped |
+| 3.13 | not run in the console. The simulator runs all six examples through the gateway, 50 courses each, and now checks that every progress row ends completed or skipped: all pass |
+| 3.14 | pass: the start form was open while the server stopped; the notice appeared, submitting said there is no connection and kept the form; after the restart the notice went away and the same form started `demo-2` |
+| 3.15 | not run: it needs a person who has not seen the console, with a stopwatch |
+| §4 | pass: mastery (0.80 for two competences, empty for the parent), statuses and skipped rows agree with `GET /courses/demo-1` |
+| §5 | pass: the printed link has `token=` and `adapter=`; the bare address says to use it or `--demo`; `/console/access` is 401 without a token and 404 with one, as any unknown path |
