@@ -1,0 +1,11 @@
+# A jump back (tests/test_progress.py): `b` refuses 0 and its handler jumps back to `a`.
+model: progressJump
+processes:
+  - process: main
+    sequence:
+      - { activity: a, type: STUDY, performers: [TRAINER] }
+      - activity: b
+        type: EXERCISE
+        performers: [TRAINER]
+        outputs: [ { name: v, type: Int, ensure: $output.v > 0 } ]
+        onError: { jumpTo: a, maxAttempts: 2 }

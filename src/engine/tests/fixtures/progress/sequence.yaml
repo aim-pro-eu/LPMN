@@ -1,0 +1,15 @@
+# A sequence (tests/test_progress.py). `b` refuses a value of 0, with no handler: the course fails.
+model: progressSequence
+competences:
+  - { name: c1, title: "Writing a first prompt" }
+  - { name: c2 }
+goals: [ { name: G1, competence: c1, targetLevel: 0.5 } ]
+processes:
+  - process: main
+    sequence:
+      - { activity: a, title: "Read the card", type: STUDY, performers: [TRAINER] }
+      - activity: b
+        type: EXERCISE
+        performers: [TRAINER]
+        outputs: [ { name: v, type: Int, ensure: $output.v > 0 } ]
+      - { activity: c, type: STUDY, performers: [TRAINER] }

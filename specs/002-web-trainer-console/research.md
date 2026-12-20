@@ -46,8 +46,12 @@ adapters ignore the new keys.
   (`calls`), depth-first in the order of the text; a called process's activities are nested under
   the calling activity. Activities of generated fragments are not listed; the adaptive activity
   itself is. Activity names are unique in a model (metamodel §12.1), so the name identifies the node.
-- **Runs**: counted from the engine's records: ended instances in `Engine.closed` (with their reason)
-  and open ones in the live frames. An instance waiting for an agent counts as open.
+- **Runs**: counted from the engine's records: `started` from the saved counter of instance ids
+  (`activity#n`), ended instances in `Engine.closed` (with their reason) and open ones in the live
+  frames. An instance waiting for an agent counts as open. *Found while implementing:* `closed` held
+  only work items, so an activity with `calls` or `adaptive` left no record of how it ended. The
+  engine now also records there how every instance ended (`SKIPPED` for one that never ran, which is
+  not counted). The snapshot format is unchanged.
 - **Can still start**: per kind of live part, as in the table *Can still start* of
   [contracts/course-query.md](contracts/course-query.md). An ended course has nothing that can start.
 - **Called by several activities**: a process is listed once, under its first caller in text order,

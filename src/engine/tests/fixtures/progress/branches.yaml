@@ -1,0 +1,16 @@
+# An `if` and a choice (tests/test_progress.py): the branch not taken is skipped once decided.
+model: progressBranches
+state:
+  course:
+    - { name: x, type: Int, default: 0 }
+processes:
+  - process: main
+    sequence:
+      - { activity: first, type: STUDY, performers: [TRAINER] }
+      - if: course.x > 0
+        then: [ { activity: high, type: STUDY, performers: [TRAINER] } ]
+        else: [ { activity: low, type: STUDY, performers: [TRAINER] } ]
+      - choice:
+          left: [ { activity: l, type: STUDY, performers: [TRAINER] } ]
+          right: [ { activity: r, type: STUDY, performers: [TRAINER] } ]
+        by: people(TRAINER)

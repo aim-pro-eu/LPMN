@@ -1,0 +1,7 @@
+# A forEach over the learners (tests/test_progress.py).
+model: progressForEach
+processes:
+  - process: main
+    sequence:
+      - { forEach: people(LEARNER), activity: a, type: EXERCISE, performers: { LEARNER: member } }
+      - { activity: z, type: STUDY, performers: [TRAINER] }

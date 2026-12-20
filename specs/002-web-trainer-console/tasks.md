@@ -99,22 +99,22 @@ that Phase 2 prints (or `--demo` once US4 is done); `test_models_api.py` for SC-
 
 ### Specification first (Principle I)
 
-- [ ] T024 [US3] Amend `docs/lpmn-api.md` §2 with the whole section *Text to add to api §2* of `specs/002-web-trainer-console/contracts/course-query.md` (the new keys, the example answer and its key table, and *Can still start*), as a subsection *The state of a course*, and add `competences`, `progress`, `runs` to the description of `GET /courses/{course}` in §8; get the maintainer's approval before the engine tasks T027–T033 are merged
+- [X] T024 [US3] Amend `docs/lpmn-api.md` §2 with the whole section *Text to add to api §2* of `specs/002-web-trainer-console/contracts/course-query.md` (the new keys, the example answer and its key table, and *Can still start*), as a subsection *The state of a course*, and add `competences`, `progress`, `runs` to the description of `GET /courses/{course}` in §8; get the maintainer's approval before the engine tasks T027–T033 are merged
 
 ### Tests (write first; they fail until T027–T032)
 
-- [ ] T025 [P] [US3] Add small dedicated models in `src/engine/tests/fixtures/progress/`: `sequence.yaml`, `branches.yaml` (an `if` and a choice), `foreach.yaml` (three learners), `calls.yaml`, `parallel.yaml`, `repeat.yaml`, `jump.yaml` (a handler jumping back), each valid for `src/tools/check_v5.py`
-- [ ] T026 [US3] Write `src/engine/tests/test_progress.py` with every case of `contracts/course-query.md` *Tests* except the examples, and one case per row of its *Can still start* table, through `CourseApi.course()` on the fixtures of T025
+- [X] T025 [P] [US3] Add small dedicated models in `src/engine/tests/fixtures/progress/`: `sequence.yaml`, `branches.yaml` (an `if` and a choice), `foreach.yaml` (three learners), `calls.yaml`, `parallel.yaml`, `repeat.yaml`, `jump.yaml` (a handler jumping back), each valid for `src/tools/check_v5.py`
+- [X] T026 [US3] Write `src/engine/tests/test_progress.py` with every case of `contracts/course-query.md` *Tests* except the examples, and one case per row of its *Can still start* table, through `CourseApi.course()` on the fixtures of T025
 
 ### Engine
 
-- [ ] T027 [US3] Create `src/engine/lpmn_engine/progress.py` with `progress(engine) -> list`: the activities of the root process and of the processes it calls, depth-first in text order, fragments excluded, a process called by several activities listed once under its first caller with the counts of all its calls; fields per `data-model.md` `ProgressEntry.activity`, `data-model.md` `ProgressEntry.process`, `data-model.md` `ProgressEntry.depth`; counts per `data-model.md` `ProgressEntry.runs` from `Engine.closed` and the live frames (an instance waiting for an agent counts as open)
-- [ ] T028 [US3] In `src/engine/lpmn_engine/progress.py`, decide "can still start" from the live frames by *Can still start* in `docs/lpmn-api.md` §2 (from T024), citing the runtime section of each row, and set `data-model.md` `ProgressEntry.status`; cite `api §2` and `runtime §4.10` for the jump-back case
-- [ ] T029 [US3] In `src/engine/lpmn_engine/progress.py`, add `runs(engine) -> list` per `data-model.md` `ProcessRun.process`, `data-model.md` `ProcessRun.calledBy`, `data-model.md` `ProcessRun.member`, `data-model.md` `ProcessRun.group`, `data-model.md` `ProcessRun.inputs`, `data-model.md` `ProcessRun.outputs`, values written with `encode` of `api.py`
-- [ ] T030 [US3] In `CourseApi.course` of `src/engine/lpmn_engine/api.py`, add `competences` (`data-model.md` `Competence.name`, `data-model.md` `Competence.title`), `progress` and `runs` from `progress.py`; check that `Gateway.course` in `src/engine/lpmn_gateway.py` passes them on unchanged
-- [ ] T031 [US3] In `src/engine/simulate.py`, check at the end of every course that each `progress` entry is `COMPLETED` or `SKIPPED`, and exit with status 1 otherwise; this covers the six examples (`contracts/course-query.md` *Tests*, last case)
-- [ ] T032 [US3] Run `uv run python -m unittest discover -s src/engine/tests` and `uv run python src/engine/simulate.py` until both pass; a failing example is judged against the specification, never changed only to pass (Principle III)
-- [ ] T033 [US3] Document the new keys in `src/engine/README.md` (*How it works*: `progress.py`) and point to `docs/lpmn-api.md` §2 for their meaning
+- [X] T027 [US3] Create `src/engine/lpmn_engine/progress.py` with `progress(engine) -> list`: the activities of the root process and of the processes it calls, depth-first in text order, fragments excluded, a process called by several activities listed once under its first caller with the counts of all its calls; fields per `data-model.md` `ProgressEntry.activity`, `data-model.md` `ProgressEntry.process`, `data-model.md` `ProgressEntry.depth`; counts per `data-model.md` `ProgressEntry.runs` from `Engine.closed` and the live frames (an instance waiting for an agent counts as open)
+- [X] T028 [US3] In `src/engine/lpmn_engine/progress.py`, decide "can still start" from the live frames by *Can still start* in `docs/lpmn-api.md` §2 (from T024), citing the runtime section of each row, and set `data-model.md` `ProgressEntry.status`; cite `api §2` and `runtime §4.10` for the jump-back case
+- [X] T029 [US3] In `src/engine/lpmn_engine/progress.py`, add `runs(engine) -> list` per `data-model.md` `ProcessRun.process`, `data-model.md` `ProcessRun.calledBy`, `data-model.md` `ProcessRun.member`, `data-model.md` `ProcessRun.group`, `data-model.md` `ProcessRun.inputs`, `data-model.md` `ProcessRun.outputs`, values written with `encode` of `api.py`
+- [X] T030 [US3] In `CourseApi.course` of `src/engine/lpmn_engine/api.py`, add `competences` (`data-model.md` `Competence.name`, `data-model.md` `Competence.title`), `progress` and `runs` from `progress.py`; check that `Gateway.course` in `src/engine/lpmn_gateway.py` passes them on unchanged
+- [X] T031 [US3] In `src/engine/simulate.py`, check at the end of every course that each `progress` entry is `COMPLETED` or `SKIPPED`, and exit with status 1 otherwise; this covers the six examples (`contracts/course-query.md` *Tests*, last case)
+- [X] T032 [US3] Run `uv run python -m unittest discover -s src/engine/tests` and `uv run python src/engine/simulate.py` until both pass; a failing example is judged against the specification, never changed only to pass (Principle III)
+- [X] T033 [US3] Document the new keys in `src/engine/README.md` (*How it works*: `progress.py`) and point to `docs/lpmn-api.md` §2 for their meaning
 
 ### Console
 

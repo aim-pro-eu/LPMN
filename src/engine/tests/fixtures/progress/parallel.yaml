@@ -1,0 +1,9 @@
+# A parallel block (tests/test_progress.py): a branch that has ended reaches nothing more.
+model: progressParallel
+processes:
+  - process: main
+    sequence:
+      - parallel:
+          one: [ { activity: a, type: STUDY, performers: [TRAINER] } ]
+          two: [ { activity: b, type: STUDY, performers: [TRAINER] }, { activity: c, type: STUDY, performers: [TRAINER] } ]
+      - { activity: d, type: STUDY, performers: [TRAINER] }

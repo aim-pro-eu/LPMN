@@ -67,6 +67,7 @@ The measured results are in the [quickstart](../../specs/001-lpmn-execution-engi
 | [engine.py](lpmn_engine/engine.py) | blocks, runs, activities, timeouts, handlers, jumps, effects |
 | [snapshot.py](lpmn_engine/snapshot.py) | the live state of a course as JSON, and back |
 | [api.py](lpmn_engine/api.py) | one course through JSON: commands, receipts, work items, events |
+| [progress.py](lpmn_engine/progress.py) | `progress` and `runs` of the `course` query: what has run and what can still start ([API §2](../../docs/lpmn-api.md), *The state of a course*) |
 | [lpmn_config.py](lpmn_config.py) | the engine configuration and the deployment rules |
 | [lpmn_gateway.py](lpmn_gateway.py) | many courses and adapters: references, early and late commands, routes, permissions, clock |
 | [lpmn_store.py](lpmn_store.py) | the SQLite file |
@@ -88,6 +89,7 @@ saved = api.save()                                    # JSON; CourseApi.restore(
 - **Commands** are accepted completely or refused with a code.
 - **Each command is one transaction** of the gateway: the state of the course, its events, the work items and the receipt are written together, or not at all.
 - **Jumps:** running work is a tree of scopes, and a jump cancels one subtree. This has the effect of the epochs of runtime §4.10.
+- **Progress** is computed when the `course` query is asked, and nothing is added to the state for it. Instance ids are `activity#n` and their counter is saved, so `started` is known. An instance that ended is in `closed` with how it ended, also when it had no work item of its own (`calls`, `adaptive`, or it failed first); one skipped by `onUnmet` never ran and is not counted. Courses saved before this was kept do not count such instances. If a generated fragment uses the name of an activity of the model, its instances are counted with that activity.
 
 ## Not covered
 

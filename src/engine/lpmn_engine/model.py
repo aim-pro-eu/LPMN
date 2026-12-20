@@ -214,6 +214,7 @@ class Model:
     resources: Dict[str, dict]
     processes: Dict[str, Process]
     source: Source
+    competence_titles: Dict[str, Optional[str]] = field(default_factory=dict)   # null: the model gives none
 
     def outputs_of(self, a: Activity) -> Dict[str, Field]:
         """The fields of the activity's $output."""
@@ -549,7 +550,8 @@ class Reader:
         self.texts(raw, name)
         self.source.declared += [Declared("TRAINER", "Role"), Declared("LEARNER", "Role")]
         roles = list(self.elements(raw, "roles", set()))
-        competences = {n: self.text(c, "parent", n) for n, c in self.elements(raw, "competences", {"parent"}).items()}
+        raw_competences = self.elements(raw, "competences", {"parent"})
+        competences = {n: self.text(c, "parent", n) for n, c in raw_competences.items()}
         goals = {}
         for n, g in self.elements(raw, "goals", {"competence", "targetLevel", "bloomLevel"}).items():
             for key in ("competence", "targetLevel"):
@@ -567,7 +569,9 @@ class Reader:
         services = {n: (self.fields(s, "inputs", n), self.fields(s, "outputs", n))
                     for n, s in self.elements(raw, "services", {"inputs", "outputs"}).items()}
         out = Model(name, ["TRAINER", "LEARNER", *roles], goals, competences, strategies, types, state, agents,
-                    services, self.resources(raw), {}, self.source)
+                    services, self.resources(raw), {}, self.source,
+                    {n: None if c.get("title") in (None, "") or isinstance(c["title"], (dict, list)) else str(c["title"])
+                     for n, c in raw_competences.items()})              # `elements` has reported a bad title
         for p in self.sequence_of(raw, "processes", "model", "notation 4"):
             process = self.process(p)
             if process:

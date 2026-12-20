@@ -47,7 +47,7 @@ Example of an answer:
   ],
 
   "runs": [
-    { "process": "exercise", "calledBy": "practice#2", "member": { "human": "L2" }, "group": null,
+    { "process": "exercise", "calledBy": "practice#2", "member": "L2", "group": null,
       "inputs": { "dataset": "urn:store:12" }, "outputs": { "score": null } }
   ]
 }

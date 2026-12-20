@@ -671,6 +671,18 @@ class ActivityFrame(Frame):
             self.eng.log("ACTIVITY_CANCELLED", i.id)
             self.close_work("CANCELLED")
             self.release()
+        self.ended()
+
+    def finish(self):
+        self.ended()
+        super().finish()
+
+    def ended(self):
+        """Keep how the instance ended, also when it had no work item of its own (`calls`, `adaptive`, or it
+        failed first): `progress` counts instances from `closed` (docs/lpmn-api.md §2, *The state of a course*)."""
+        i = getattr(self, "instance", None)
+        if i:
+            self.eng.closed.setdefault(i.id, outcome(i))
 
     # -- handlers (§3.6)
 
@@ -702,6 +714,14 @@ class ActivityFrame(Frame):
             self.eng.jump(self, h.jump_to)
         else:
             self.finish()
+
+
+def outcome(i: Instance) -> str:
+    """How an instance that is no longer open ended: a reason of `work.closed`, or SKIPPED if it never ran
+    (`onUnmet`, runtime §3.6)."""
+    if i.state == "COMPLETED":
+        return "TIMED_OUT" if i.timed_out else "COMPLETED"
+    return i.state if i.state in ("FAILED", "SKIPPED") else "CANCELLED"
 
 
 FRAMES = {M.Activity: ActivityFrame, M.Update: UpdateFrame, M.Wait: WaitFrame, M.If: IfFrame,

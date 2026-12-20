@@ -1,0 +1,18 @@
+# A repeat (tests/test_progress.py): its body can start again until the block ends.
+model: progressRepeat
+state:
+  course:
+    - { name: x, type: Int, default: 0 }
+processes:
+  - process: main
+    sequence:
+      - repeat:
+          - { activity: a, type: STUDY, performers: [TRAINER] }
+          - activity: b
+            type: EXERCISE
+            performers: [TRAINER]
+            outputs: [ { name: v, type: Int } ]
+            effects: [ course.x = course.x + $output.v ]
+        until: course.x >= 2
+        maxIterations: 3
+      - { activity: z, type: STUDY, performers: [TRAINER] }

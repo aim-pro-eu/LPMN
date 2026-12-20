@@ -1,0 +1,14 @@
+# A process called by two activities (tests/test_progress.py): listed once, under `first`.
+model: progressCalls
+processes:
+  - process: main
+    sequence:
+      - { activity: before, type: STUDY, performers: [TRAINER] }
+      - { activity: first, calls: sub, performers: [TRAINER], with: { n: 1 } }
+      - { activity: second, calls: sub, performers: [TRAINER], with: { n: 2 } }
+  - process: sub
+    inputs: [ { name: n, type: Int } ]
+    outputs: [ { name: done, type: Bool, default: false } ]
+    sequence:
+      - { activity: inner, type: STUDY, performers: [TRAINER] }
+      - { activity: last, type: STUDY, performers: [TRAINER], effects: [ process.done = true ] }

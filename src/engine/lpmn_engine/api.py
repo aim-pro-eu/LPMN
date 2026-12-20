@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 
 from . import expr as X
 from . import model as M
-from . import snapshot
+from . import progress, snapshot
 from .engine import ActivityFrame, ChoiceFrame, Engine, ForEachFrame
 from .expr import ElementRef, EvalError, LSet
 from .types import ELEMENTS, ENUMERATIONS
@@ -355,7 +355,10 @@ class CourseApi:
                           "members": {h.id: {**encode(h.attributes), "mastery": dict(h.mastery)}
                                       for h in eng.humans.values()},
                           "groups": {g.id: {"label": g.label, "members": encode(g.members), **encode(g.attributes)}
-                                     for g in eng.groups.values()}}}
+                                     for g in eng.groups.values()}},
+                # api §2, *The state of a course*
+                "competences": [{"name": n, "title": self.model.competence_titles.get(n)} for n in self.model.competences],
+                "progress": progress.progress(eng), "runs": encode(progress.runs(eng))}
 
     # -- work items
 

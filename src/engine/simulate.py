@@ -346,6 +346,8 @@ def check(model, name, feed, config):
         assert getattr(again, what)(*json.loads(json.dumps(arguments))) == receipt, "another answer to the same command"
     assert [{k: v for k, v in e.items() if k != "seq"} for e in again.events()] == feed, "other events after the same commands"
     assert not again.work()["items"], "work left open"
+    left = [(p["activity"], p["status"]) for p in again.course()["progress"] if p["status"] not in ("COMPLETED", "SKIPPED")]
+    assert not left, f"the course has ended, but its progress says otherwise (api §2): {left}"
     for what, arguments, _ in calls:                                         # everything is delivered again
         if what == "submit":
             again.submit(*arguments)
