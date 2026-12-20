@@ -68,3 +68,15 @@ table.problems td:first-child { white-space: nowrap; font-variant-numeric: tabul
 .versions { margin: .4rem 0 0; padding-left: 1.2rem; }
 .versions li { margin: .3rem 0; }
 .versions button { margin-left: .4rem; }
+
+/* courses */
+.side { display: flex; flex-direction: column; min-width: 0; }
+ul.courses { list-style: none; margin: .4rem 0 0; padding: 0; }
+ul.courses button { width: 100%; text-align: left; margin: .2rem 0; display: flex; flex-wrap: wrap; gap: .3rem; align-items: baseline; }
+ul.courses button[aria-pressed=true] { background: var(--pick); border-color: var(--main); }
+.tag { font-size: .8em; border: 1px solid var(--line); border-radius: 99px; padding: 0 .5rem; margin-left: auto; }
+.tag.running { border-color: var(--main); }
+.tag.failed { border-color: var(--bad); color: var(--bad); }
+.row { display: flex; gap: 1rem; flex-wrap: wrap; }
+.row > .field { flex: 1 1 12rem; }
+.field-error { margin: -.4rem 0 .8rem; }

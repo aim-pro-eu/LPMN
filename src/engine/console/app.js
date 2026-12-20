@@ -1,6 +1,6 @@
 // The trainer console: an adapter of the LPMN gateway (docs/lpmn-api.md) that runs in the browser.
 // This module is the page: the header, the three views, and what is loaded when something changes.
-import { aboutModel, enrolDialog, startDialog } from "./courses.js";
+import { aboutModel, choose, drawCourses, enrolDialog, startDialog } from "./courses.js";
 import { $, el } from "./dom.js";
 import { call, follow, once, setLoader, state, subscribe } from "./gateway.js";
 import { buildModels, drawModels, onStart } from "./models.js";
@@ -39,6 +39,7 @@ async function load() {
   const error = state.facts && state.facts.error;
   $("status").textContent = course ? words(course.status) + (error ? ": " + error.join(", ") : "") : "";
   $("enrol").hidden = !course || course.status !== "RUNNING" || !state.about;
+  drawCourses();
   drawList();
   if (JSON.stringify(selected()) !== state.drawn || !selected()) drawDetail();
 }
@@ -54,7 +55,7 @@ for (const v of VIEWS) $("go-" + v).addEventListener("click", () => view(v));
 $("new").addEventListener("click", e => once(e.target, () => startDialog()));
 $("enrol").addEventListener("click", enrolDialog);
 $("skip").addEventListener("click", e => once(e.target, () => call("clock/skip", {})));
-$("course").addEventListener("change", e => { state.course = e.target.value; state.selected = null; once(e.target, async () => {}); drawDetail(); });
+$("course").addEventListener("change", e => { choose(e.target.value, e.target); drawDetail(); });
 
 let first = "courses";
 try { first = sessionStorage.getItem("view") || first; } catch { /* only a convenience */ }

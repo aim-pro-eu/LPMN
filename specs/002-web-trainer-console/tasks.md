@@ -81,11 +81,11 @@ that Phase 2 prints (or `--demo` once US4 is done); `test_models_api.py` for SC-
 
 **Independent test**: quickstart 3.8 and 3.9 after saving SCN01 (by US1, or by `lpmn_admin.py`).
 
-- [ ] T019 [US2] In `src/engine/console/models.js`, add *Start a course* to each model and version that can be started; it opens the start dialog of `src/engine/console/courses.js` for that model and `data-model.md` `ModelVersion.version`
-- [ ] T020 [US2] In `src/engine/console/courses.js`, let the start dialog choose the version (default the latest) and build its fields from `data-model.md` `ModelVersion.start`: people per role with min/max, provided member and course attributes, process inputs; mark the required ones
-- [ ] T021 [US2] In `src/engine/console/courses.js`, show a `course.start` refusal next to a field when its `details` or message names one (for example `people.LEARNER`, `members.L1`, or the name for `data-model.md` `Course.course`), otherwise above the form; keep what was typed. First check what the engine does with `people: { LEARNER: [L1, L1] }` and with one id under two roles: if it refuses, show the refusal; if it accepts, record it as an open question in `src/engine/README.md` and raise it for `docs/lpmn-api.md`, without adding the rule only in the console (Principle I)
-- [ ] T022 [US2] In `src/engine/console/courses.js`, list the courses from `GET /courses` with `data-model.md` `Course.model`, `data-model.md` `Course.version` and `data-model.md` `Course.status`, and switch the selected course from the list as well as from the header
-- [ ] T023 [P] [US2] Add the styles of the course list and field errors to `src/engine/console/style.css`
+- [X] T019 [US2] In `src/engine/console/models.js`, add *Start a course* to each model and version that can be started; it opens the start dialog of `src/engine/console/courses.js` for that model and `data-model.md` `ModelVersion.version`
+- [X] T020 [US2] In `src/engine/console/courses.js`, let the start dialog choose the version (default the latest) and build its fields from `data-model.md` `ModelVersion.start`: people per role with min/max, provided member and course attributes, process inputs; mark the required ones
+- [X] T021 [US2] In `src/engine/console/courses.js`, show a `course.start` refusal next to a field when its `details` or message names one (for example `people.LEARNER`, `members.L1`, or the name for `data-model.md` `Course.course`), otherwise above the form; keep what was typed. First check what the engine does with `people: { LEARNER: [L1, L1] }` and with one id under two roles: if it refuses, show the refusal; if it accepts, record it as an open question in `src/engine/README.md` and raise it for `docs/lpmn-api.md`, without adding the rule only in the console (Principle I)
+- [X] T022 [US2] In `src/engine/console/courses.js`, list the courses from `GET /courses` with `data-model.md` `Course.model`, `data-model.md` `Course.version` and `data-model.md` `Course.status`, and switch the selected course from the list as well as from the header
+- [X] T023 [P] [US2] Add the styles of the course list and field errors to `src/engine/console/style.css`
 
 **Checkpoint**: US1 + US2 make a complete demo without the status view.
 

@@ -130,6 +130,7 @@ The specification leaves these open or contradicts itself. Each needs a decision
 | 17 | A refused fragment: runtime §3.8 logs `FRAGMENT_GENERATED` before the validation, and API §4 says that a refused command changes nothing in the course | the event is logged and the attempt is counted. Nothing else changes |
 | 18 | The state for the generator (runtime §3.8) can change while it works | the state at the moment when the work item opened is shown, stored with each fragment, and shown again after a refusal |
 | 19 | `work.contribute` and `work.complete` for the same work name different agents | the last one named is recorded |
+| 20 | `course.start` names an id twice under one role, or under two roles (API §4 says nothing) | accepted: twice under one role is one person; under two roles the person has both. Raised for `docs/lpmn-api.md` |
 
 ## What the simulation found in the examples
 

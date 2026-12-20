@@ -1,7 +1,7 @@
 // Courses: starting one from a stored model, adding people, and choosing which course is shown
 // (docs/lpmn-api.md §4 `course.start`, `course.enrol`).
-import { collect, control, dialog, el, field } from "./dom.js";
-import { call, explain, send, state } from "./gateway.js";
+import { $, collect, control, dialog, el, field } from "./dom.js";
+import { call, explain, once, send, state } from "./gateway.js";
 import { remember, words } from "./values.js";
 
 /** A table with the provided attributes of each person; `rows` is called again when people change. */
@@ -29,28 +29,56 @@ export async function aboutModel({ name, version }) {
   return state.models.get(key);
 }
 
-export async function startDialog(chosen) {
+/** Where a refusal belongs: the field its message names (`course.start` gives no `details`, but its
+    message names the role, the person, "the course" or `course`), or null for above the buttons. */
+function placeOf(message, places) {
+  const said = new Set(message.split(/[^\w-]+/));
+  for (const [names, node] of places) if (names.some(n => /^[\w-]+$/.test(n) ? said.has(n) : message.includes(n))) return node;
+  return null;
+}
+
+/** Show `message` after `node`, or throw it so the dialog shows it above the buttons; what was typed stays. */
+function refuse(message, places) {
+  for (const old of document.querySelectorAll("#dialog .field-error")) old.remove();
+  const node = placeOf(message, places);
+  if (!node) throw new Error(message);
+  node.after(el("p", { className: "bad field-error", role: "alert" }, message));
+  throw new Error("Not started: see the note above.");
+}
+
+/** Start a course of a model version (the latest if none is given). */
+export async function startDialog(chosen, version) {
   const models = await call("models");
   if (!models.length) return dialog("Start a course", [el("p", {}, "There is no model yet. Save one first.")], "OK", async () => {});
-  const model = models.find(m => m.name === chosen) || models[0], a = await aboutModel(model);
-  const pick = el("select", { id: "model", onchange: e => startDialog(e.target.value) }, ...models.map(m => el("option", { value: m.name, selected: m === model }, `${m.title || words(m.name)} (version ${m.version})`)));
-  const choice = el("div", { className: "field" }, el("label", { htmlFor: "model" }, "Model"), pick);
-  if (!a) return dialog("Start a course", [choice, el("p", { className: "bad" }, "This engine cannot read this model any more.")], "OK", async () => {});
-  const course = el("input", { id: "name", value: "course-" + (state.courses.length + 1) });
-  const roles = Object.entries(a.roles).map(([r, { min, max }]) => [r, min, max, el("textarea", { id: "role-" + r, placeholder: r === "LEARNER" ? "L1 Anna\nL2 Marco" : "", oninput: () => table.draw() })]);
+  const latest = models.find(m => m.name === chosen) || models[0];
+  const versions = (await call("models/" + encodeURIComponent(latest.name))).versions.map(v => v.version).reverse();
+  const model = { name: latest.name, version: versions.includes(version) ? version : latest.version };
+  const a = await aboutModel(model);
+  const pick = el("select", { id: "model", onchange: e => startDialog(e.target.value) }, ...models.map(m => el("option", { value: m.name, selected: m === latest }, m.title || words(m.name))));
+  const pickVersion = el("select", { id: "version", onchange: e => startDialog(model.name, Number(e.target.value)) },
+    ...versions.map(v => el("option", { value: v, selected: v === model.version }, v === latest.version ? `${v} (latest)` : String(v))));
+  const choice = el("div", { className: "row" }, el("div", { className: "field" }, el("label", { htmlFor: "model" }, "Model"), pick),
+    el("div", { className: "field" }, el("label", { htmlFor: "version" }, "Version"), pickVersion));
+  if (!a) return dialog("Start a course", [choice, el("p", { className: "bad" }, "This engine cannot read this version any more.")], "OK", async () => {});
+  const course = el("input", { id: "name", required: true, value: "course-" + (state.courses.length + 1) });
+  const roles = Object.entries(a.roles).map(([r, { min, max }]) => [r, min, max, el("textarea", { id: "role-" + r, required: min > 0, placeholder: r === "LEARNER" ? "L1 Anna\nL2 Marco" : "", oninput: () => table.draw() })]);
   const all = () => [...new Map(roles.flatMap(([, , , area]) => parsePeople(area.value)).map(p => [p.id, p])).values()];
   const table = attributesTable(a, all);
   const extra = ["course", "inputs"].map(k => [k, Object.entries(a[k]).map(([n, f]) => [n, field(n, f.schema, f.required, {})])]);
+  const [ownBox, inputBox] = extra.map(([k, parts]) => el("div", {}, parts.length > 0 && el("h3", {}, k === "course" ? "About the course" : "Inputs of " + words(a.process)), ...parts.map(([, p]) => p.node)));
+  const nameField = el("div", { className: "field" }, el("label", { htmlFor: "name" }, "Name of this course"), course);
+  const roleFields = roles.map(([r, min, max, area]) => [r, el("div", { className: "field" }, el("label", { htmlFor: area.id }, `${words(r)} (${max === min ? min : max === null ? (min ? `at least ${min}` : "any number") : `${min} to ${max}`})`), area)]);
   dialog("Start " + (a.title || words(a.process)), [
-    choice, a.description && el("p", { className: "soft" }, a.description),
-    el("div", { className: "field" }, el("label", { htmlFor: "name" }, "Name of this course"), course),
+    choice, a.description && el("p", { className: "soft" }, a.description), nameField,
     el("p", { className: "soft" }, "Give each person on a line of their own: an id, then the name if you like. Only the id is sent to the engine; names stay in this browser."),
-    ...roles.map(([r, min, max, area]) => el("div", { className: "field" }, el("label", { htmlFor: area.id }, `${words(r)} (${max === min ? min : max === null ? (min ? `at least ${min}` : "any number") : `${min} to ${max}`})`), area)),
-    table.node, ...extra.flatMap(([, parts]) => parts.map(([, p]) => p.node)),
+    ...roleFields.map(([, node]) => node), table.node, ownBox, inputBox,
   ], "Start", async () => {
     const name = course.value.trim(), [own, inputs] = extra.map(([, parts]) => collect(parts) || {});
-    const receipt = await send("course.start", { course: name, data: { model: { name: model.name, version: model.version }, people: Object.fromEntries(roles.map(([r, , , area]) => [r, parsePeople(area.value).map(p => p.id)]).filter(([, ps]) => ps.length)), members: table.get(), course: own, inputs } });
-    if (receipt.status !== "ACCEPTED") throw new Error(explain(receipt));
+    const places = [[["`course`", "already started"], nameField], ...roleFields.map(([r, node]) => [[r], node]),
+      [all().map(p => p.id), table.node], [["the course"], ownBox], [["input", "inputs"], inputBox]];
+    if (!name) refuse("Give the course a name.", places);
+    const receipt = await send("course.start", { course: name, data: { model, people: Object.fromEntries(roles.map(([r, , , area]) => [r, parsePeople(area.value).map(p => p.id)]).filter(([, ps]) => ps.length)), members: table.get(), course: own, inputs } });
+    if (receipt.status !== "ACCEPTED") refuse(explain(receipt), places);
     remember(name, all());
     if (state.course !== name) state.selected = null;
     state.course = name;
@@ -69,4 +97,21 @@ export function enrolDialog() {
     if (receipt.status === "REFUSED") throw new Error(explain(receipt));
     remember(state.course, [p]);
   });
+}
+
+/** Show another course: in the header and in the list below it. */
+export function choose(course, control) {
+  state.course = course;
+  state.selected = null;
+  return once(control, async () => {});                                        // `once` loads again
+}
+
+/** The courses with their model version and status; the shown one is marked. */
+export function drawCourses() {
+  if (!state.courses.length) return $("course-list").replaceChildren();
+  $("course-list").replaceChildren(el("div", { className: "card" }, el("h3", {}, "Courses"),
+    el("ul", { className: "courses" }, ...[...state.courses].reverse().map(c => el("li", {},
+      el("button", { type: "button", "aria-pressed": String(c.course === state.course), onclick: e => choose(c.course, e.currentTarget) },
+        el("strong", {}, c.course), " ", el("span", { className: "soft" }, `${words(c.model.name)} v${c.model.version}`), " ",
+        el("span", { className: "tag " + c.status.toLowerCase() }, words(c.status))))))));
 }
