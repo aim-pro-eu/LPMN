@@ -195,3 +195,6 @@ pip-selfcheck.json
 *.jsonl
 *.tokens.json
 *.db.lock
+
+# Universal
+.DS_Store
