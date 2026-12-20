@@ -9,12 +9,13 @@ import tempfile
 import threading
 import unittest
 import unittest.mock
+from urllib.parse import parse_qs, urlsplit
 
 HERE = pathlib.Path(__file__).resolve()
 sys.path[:0] = [str(HERE.parents[1]), str(HERE.parent)]
 from lpmn_config import EngineConfig                                        # noqa: E402
 from lpmn_gateway import Gateway                                            # noqa: E402
-from lpmn_server import Server, load_tokens                                 # noqa: E402
+from lpmn_server import MODULES, Server, console_link, load_tokens         # noqa: E402
 from lpmn_store import Store                                                # noqa: E402
 
 ROOT = HERE.parents[3]
@@ -105,13 +106,20 @@ class Http(unittest.TestCase):
         self.assertEqual(self.ask("/work")[0], 200)
 
     def test_the_page(self):
-        for path in ("/", "/app.js", "/style.css"):
-            self.assertEqual(self.ask(path, who=None)[0], 200)
+        for path in ("/", "/style.css", *(f"/{m}.js" for m in MODULES)):
+            self.assertEqual(self.ask(path, who=None)[0], 200, path)
         for path in ("/../lpmn_server.py", "/console/app.js", "/%2e%2e/README.md"):
             self.assertEqual(self.ask(path, who=None)[0], 401, path)
-        page = (ROOT / "src/engine/console/app.js").read_text()
-        for unsafe in ("innerHTML", "insertAdjacentHTML", "document.write", "eval("):
-            self.assertNotIn(unsafe, page)
+        scripts = sorted((ROOT / "src/engine/console").glob("*.js"))
+        self.assertEqual({s.stem for s in scripts}, set(MODULES))             # every module is served
+        for script in scripts:
+            for unsafe in ("innerHTML", "insertAdjacentHTML", "document.write", "eval("):
+                self.assertNotIn(unsafe, script.read_text(), script.name)
+
+    def test_the_printed_link(self):
+        """contracts/console-access.md: the link names the adapter, which the default rules route to."""
+        link = urlsplit(console_link(8731, "trainer-console", "abc-_1"))
+        self.assertEqual((link.netloc, parse_qs(link.fragment)), ("127.0.0.1:8731", {"token": ["abc-_1"], "adapter": ["trainer-console"]}))
 
     def test_restart(self):
         self.start()

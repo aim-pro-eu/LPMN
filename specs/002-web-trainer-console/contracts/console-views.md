@@ -48,6 +48,6 @@ For the course chosen in the header. Refreshed after every event of that course,
 Overall percentage: `COMPLETED` rows over all rows minus `SKIPPED` rows, rounded down; 100% when the
 course `status` is `COMPLETED`. A failed course keeps its percentage and shows *Failed*.
 
-Values are written as in the snapshot contract's *Values* table: a person, group or artifact by its
-id (a person also by the name kept in this browser, if any); a time in local time; a duration in
+Values come as the API encodes them (`encode` in `src/engine/lpmn_engine/api.py`) and are shown: a
+person, group or artifact by its id (a person also by the name kept in this browser, if any); a time in local time; a duration in
 days, hours and minutes; a set as its size, expanded on demand.

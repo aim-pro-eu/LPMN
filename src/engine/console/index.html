@@ -6,6 +6,11 @@
 <link rel="stylesheet" href="style.css">
 <header>
   <h1>Trainer console</h1>
+  <nav aria-label="Views">
+    <button id="go-models" aria-pressed="false">Models</button>
+    <button id="go-courses" aria-pressed="true">Courses</button>
+    <button id="go-status" aria-pressed="false">Status</button>
+  </nav>
   <label>Course <select id="course"></select></label>
   <span id="status"></span>
   <span class="space"></span>
@@ -15,11 +20,13 @@
   <button id="new">Start a course</button>
 </header>
 <p id="offline" role="alert" hidden></p>
-<main>
+<section id="view-models" aria-label="Models" hidden></section>
+<main id="view-courses">
   <section id="list" aria-label="Open work"></section>
   <section id="detail" aria-label="Selected work"></section>
 </main>
+<section id="view-status" aria-label="Status of the course" hidden></section>
 <section id="log" aria-label="Messages" aria-live="polite"></section>
 <dialog id="dialog"></dialog>
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </html>

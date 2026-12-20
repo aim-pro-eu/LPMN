@@ -22,7 +22,7 @@ import sys
 import threading
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from lpmn_engine import Refused                                             # noqa: E402
@@ -32,7 +32,9 @@ from lpmn_config import ConfigError, EngineConfig                           # no
 from lpmn_gateway import CourseStopped, Gateway                             # noqa: E402
 from lpmn_store import Store, StoreError                                    # noqa: E402
 
-PAGES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
+MODULES = ("app", "gateway", "dom", "values", "work", "courses", "models", "status")
+PAGES = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
+         **{f"/{m}.js": (f"{m}.js", "text/javascript") for m in MODULES}}
 MAX_BODY = 1 << 20
 log = logging.getLogger("lpmn")
 
@@ -191,6 +193,11 @@ class Handler(BaseHTTPRequestHandler):
         raise Problem(404, "no such page")
 
 
+def console_link(port: int, adapter: str, token: str) -> str:
+    """The address of the console. It carries the adapter's name too: default rules route work to it."""
+    return f"http://127.0.0.1:{port}/#" + urlencode({"token": token, "adapter": adapter})
+
+
 def load_tokens(path: str, adapters) -> dict:
     """Read the tokens; make the missing ones. Only the owner can read the file."""
     p = pathlib.Path(path)
@@ -223,7 +230,7 @@ def main():
         gateway.tick(server.clock.now())                                     # the deadlines that passed meanwhile
     except (ConfigError, StoreError, ValueError, OSError) as e:
         sys.exit(str(e))
-    print(f"Trainer console: http://127.0.0.1:{server.server_port}/#token={tokens[args.console]}", flush=True)
+    print(f"Trainer console: {console_link(server.server_port, args.console, tokens[args.console])}", flush=True)
     try:
         server.serve()
     except KeyboardInterrupt:

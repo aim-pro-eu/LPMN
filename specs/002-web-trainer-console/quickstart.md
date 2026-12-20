@@ -26,6 +26,9 @@ uv run python src/engine/simulate.py
 
 Expected: all succeed. The tests include those listed in the two contracts.
 
+Baseline on `main` before this feature (2026-12-20, T002): all three pass; 338 tests (3 skipped),
+every simulator scenario completes.
+
 ## 2. Start the demo
 
 ```bash

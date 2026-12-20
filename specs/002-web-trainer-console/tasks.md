@@ -29,8 +29,8 @@ automated tests (research R10); it is validated with the quickstart's browser sc
 
 **Purpose**: the files every later phase builds on.
 
-- [ ] T001 Create the branch `002-web-trainer-console` from `main` and commit the design documents in `specs/002-web-trainer-console/` there, so implementation commits land on the feature branch
-- [ ] T002 Run the three quality gates of `.specify/memory/constitution.md` (check_v5 on `docs/examples/*.yaml`, `unittest discover -s src/engine/tests`, `src/engine/simulate.py`) and note in `specs/002-web-trainer-console/quickstart.md` §1 any gate that already fails on `main`, so later failures are not blamed on this feature
+- [X] T001 Create the branch `002-web-trainer-console` from `main` and commit the design documents in `specs/002-web-trainer-console/` there, so implementation commits land on the feature branch
+- [X] T002 Run the three quality gates of `.specify/memory/constitution.md` (check_v5 on `docs/examples/*.yaml`, `unittest discover -s src/engine/tests`, `src/engine/simulate.py`) and note in `specs/002-web-trainer-console/quickstart.md` §1 any gate that already fails on `main`, so later failures are not blamed on this feature
 
 ---
 
@@ -42,15 +42,15 @@ somewhere to go. Behaviour must stay exactly as today.
 **⚠️ CRITICAL**: US1–US4 console work starts only after this phase. Specification and engine work of US3 (T024–T033)
 does not depend on it and may start at once.
 
-- [ ] T003 Switch `src/engine/console/index.html` to `<script type="module" src="app.js">` and add `gateway.js`, `dom.js`, `values.js`, `work.js`, `courses.js`, `models.js`, `status.js` to `PAGES` in `src/engine/lpmn_server.py` (served as `text/javascript`)
-- [ ] T004 [P] Move `el`, `$` and the form controls (`control`, `field`, `objectControl`, `listControl`, `groupsControl`, `collect`, `options`, `dialog`) from `src/engine/console/app.js` to `src/engine/console/dom.js`, exported
-- [ ] T005 [P] Move the token handling, `call`, `send`, `once`, `explain`, `say` and the event loop `follow` from `src/engine/console/app.js` to `src/engine/console/gateway.js`; `follow` gains a subscriber list so views can react to events (needed by T042)
-- [ ] T006 In `main()` of `src/engine/lpmn_server.py`, print the console link as `#token=…&adapter=…` (the `--console` name; `contracts/console-access.md`); in `src/engine/console/gateway.js`, read `adapter=` with the token and keep both as `data-model.md` `BrowserState.token` and `data-model.md` `BrowserState.adapter`; add a test to `src/engine/tests/test_server.py` that the printed link has `adapter=` (depends on T005)
-- [ ] T007 [P] Create `src/engine/console/values.js`: one exported `show(value)` that writes every value form of `specs/001-lpmn-execution-engine/contracts/snapshot.md` *Values* readably (time in local time, duration in days/hours/minutes, person by id and by the name in `data-model.md` `BrowserState.names` when known, set as its size and expandable); replace the value formatting now in `app.js` with it
-- [ ] T008 Move the open-work list, detail and answering (`drawList`, `drawDetail`, `select`, `finish`, `forWhom`, `due`, `attributesTable`, `tellEnd`) to `src/engine/console/work.js` (depends on T004, T005, T007)
-- [ ] T009 Move the start and enrol dialogs (`startDialog`, `enrolDialog`, `aboutModel`) and the course selector to `src/engine/console/courses.js` (depends on T004, T005)
-- [ ] T010 Reduce `src/engine/console/app.js` to the page: header, navigation between the views *Models*, *Courses* (today's work view), *Status*, and `load`; add the view containers and the navigation to `src/engine/console/index.html` (depends on T008, T009)
-- [ ] T011 Check by hand that today's flow is unchanged: with a model saved by `lpmn_admin.py`, start a course, answer work, enrol a person, skip to a deadline (quickstart 3.8 and 3.11, without the status view); fix any regression in `src/engine/console/`
+- [X] T003 Switch `src/engine/console/index.html` to `<script type="module" src="app.js">` and add `gateway.js`, `dom.js`, `values.js`, `work.js`, `courses.js`, `models.js`, `status.js` to `PAGES` in `src/engine/lpmn_server.py` (served as `text/javascript`)
+- [X] T004 [P] Move `el`, `$` and the form controls (`control`, `field`, `objectControl`, `listControl`, `groupsControl`, `collect`, `options`, `dialog`) from `src/engine/console/app.js` to `src/engine/console/dom.js`, exported
+- [X] T005 [P] Move the token handling, `call`, `send`, `once`, `explain`, `say` and the event loop `follow` from `src/engine/console/app.js` to `src/engine/console/gateway.js`; `follow` gains a subscriber list so views can react to events (needed by T042)
+- [X] T006 In `main()` of `src/engine/lpmn_server.py`, print the console link as `#token=…&adapter=…` (the `--console` name; `contracts/console-access.md`); in `src/engine/console/gateway.js`, read `adapter=` with the token and keep both as `data-model.md` `BrowserState.token` and `data-model.md` `BrowserState.adapter`; add a test to `src/engine/tests/test_server.py` that the printed link has `adapter=` (depends on T005)
+- [X] T007 [P] Create `src/engine/console/values.js`: one exported `show(value)` that writes every value as the API encodes it (`encode` in `src/engine/lpmn_engine/api.py`: ids, ISO times, durations in seconds, `@element`, lists) readably (time in local time, duration in days/hours/minutes, person by id and by the name in `data-model.md` `BrowserState.names` when known, set as its size and expandable); replace the value formatting now in `app.js` with it
+- [X] T008 Move the open-work list, detail and answering (`drawList`, `drawDetail`, `select`, `finish`, `forWhom`, `due`, `tellEnd`) to `src/engine/console/work.js` (depends on T004, T005, T007)
+- [X] T009 Move the start and enrol dialogs (`startDialog`, `enrolDialog`, `aboutModel`, `attributesTable`) and the course selector to `src/engine/console/courses.js` (depends on T004, T005)
+- [X] T010 Reduce `src/engine/console/app.js` to the page: header, navigation between the views *Models*, *Courses* (today's work view), *Status*, and `load`; add the view containers and the navigation to `src/engine/console/index.html` (depends on T008, T009)
+- [X] T011 Check by hand that today's flow is unchanged: with a model saved by `lpmn_admin.py`, start a course, answer work, enrol a person, skip to a deadline (quickstart 3.8 and 3.11, without the status view); fix any regression in `src/engine/console/`
 
 **Checkpoint**: the console works as before, from modules, with empty *Models* and *Status* views.
 
