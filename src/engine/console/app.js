@@ -2,7 +2,7 @@
 // This module is the page: the header, the three views, and what is loaded when something changes.
 import { aboutModel, choose, drawCourses, enrolDialog, startDialog } from "./courses.js";
 import { $, el } from "./dom.js";
-import { call, follow, once, setLoader, state, subscribe } from "./gateway.js";
+import { access, call, follow, once, setLoader, state, subscribe } from "./gateway.js";
 import { buildModels, drawModels, onStart } from "./models.js";
 import { courseChosen, showStatus } from "./status.js";
 import { words } from "./values.js";
@@ -64,6 +64,7 @@ let first = "courses";
 try { first = sessionStorage.getItem("view") || first; } catch { /* only a convenience */ }
 view(VIEWS.includes(first) ? first : "courses");
 (async () => {
+  await access();                                                               // `follow` tells if there is none
   try { state.seq = (await call("work")).seq; } catch { /* `follow` tells */ }
   follow();
 })();

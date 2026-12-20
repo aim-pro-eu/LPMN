@@ -66,9 +66,9 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 1024                                                # after a restart everyone connects at once
 
-    def __init__(self, gateway: Gateway, tokens: dict, port: int = 0, demo: bool = False):
+    def __init__(self, gateway: Gateway, tokens: dict, port: int = 0, demo: bool = False, console: str = "trainer-console"):
         super().__init__(("127.0.0.1", port), Handler)
-        self.gateway, self.tokens, self.clock = gateway, tokens, Clock(gateway, demo)
+        self.gateway, self.tokens, self.clock, self.console = gateway, tokens, Clock(gateway, demo), console
         self._stop = threading.Event()
 
     def serve(self):
@@ -150,6 +150,8 @@ class Handler(BaseHTTPRequestHandler):
         if path in PAGES:
             name, kind = PAGES[path]
             return 200, kind, (pathlib.Path(__file__).resolve().parent / "console" / name).read_bytes()
+        if path == "/console/access" and self.server.clock.demo:
+            return 200, "application/json", self._access()
         g, a, out = self.server.gateway, self._adapter(), None
         def number(k):
             if k in q and not (q[k].isdecimal() and len(q[k]) <= 18):
@@ -174,6 +176,14 @@ class Handler(BaseHTTPRequestHandler):
             raise Problem(404, "no such page")
         return 200, "application/json", out
 
+    def _access(self) -> dict:
+        """The console's token for a page of this server, in a demo only (specs/002-web-trainer-console/
+        contracts/console-access.md). No CORS header is sent, and the Host check stops DNS rebinding."""
+        port = self.server.server_port
+        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            raise Problem(403, "the console's access is given only to a page of this computer")
+        return {"adapter": self.server.console, "token": self.server.tokens[self.server.console], "demo": True}
+
     def _post(self, path, q):
         g, a = self.server.gateway, self._adapter()
         length = self.headers.get("Content-Length", "")
@@ -193,9 +203,10 @@ class Handler(BaseHTTPRequestHandler):
         raise Problem(404, "no such page")
 
 
-def console_link(port: int, adapter: str, token: str) -> str:
-    """The address of the console. It carries the adapter's name too: default rules route work to it."""
-    return f"http://127.0.0.1:{port}/#" + urlencode({"token": token, "adapter": adapter})
+def console_link(port: int, adapter: str, token: str, demo: bool = False) -> str:
+    """The address of the console. In a demo the page asks for its access; otherwise the link carries
+    the token, and the adapter's name, since the default rules route work to it."""
+    return f"http://127.0.0.1:{port}/" + ("" if demo else "#" + urlencode({"token": token, "adapter": adapter}))
 
 
 def load_tokens(path: str, adapters) -> dict:
@@ -226,11 +237,11 @@ def main():
             sys.exit(f"the engine configuration has no adapter {args.console}; use --console")
         gateway = Gateway(config, Store(args.store))
         tokens = load_tokens(args.tokens or args.store + ".tokens.json", config.adapters)
-        server = Server(gateway, tokens, args.port, args.demo)
+        server = Server(gateway, tokens, args.port, args.demo, args.console)
         gateway.tick(server.clock.now())                                     # the deadlines that passed meanwhile
     except (ConfigError, StoreError, ValueError, OSError) as e:
         sys.exit(str(e))
-    print(f"Trainer console: {console_link(server.server_port, args.console, tokens[args.console])}", flush=True)
+    print(f"Trainer console: {console_link(server.server_port, args.console, tokens[args.console], args.demo)}", flush=True)
     try:
         server.serve()
     except KeyboardInterrupt:

@@ -116,10 +116,40 @@ class Http(unittest.TestCase):
             for unsafe in ("innerHTML", "insertAdjacentHTML", "document.write", "eval("):
                 self.assertNotIn(unsafe, script.read_text(), script.name)
 
+    def access(self, host):
+        c = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        c.request("GET", "/console/access", headers={"Host": host.format(port=self.server.server_port)})
+        r = c.getresponse()
+        out = r.status, dict(r.getheaders()), json.loads(r.read())
+        c.close()
+        return out
+
+    def test_access_in_a_demo(self):
+        """contracts/console-access.md: the page of this computer gets the console's token, and it works."""
+        for host in ("127.0.0.1:{port}", "localhost:{port}"):
+            status, headers, body = self.access(host)
+            self.assertEqual((status, body), (200, {"adapter": "trainer-console", "token": self.tokens["trainer-console"], "demo": True}))
+            self.assertFalse([h for h in headers if h.lower().startswith("access-control-")])   # no other site may read it
+        c = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        c.request("GET", "/courses", headers={"Authorization": "Bearer " + body["token"]})
+        self.assertEqual(c.getresponse().status, 200)
+        c.close()
+
+    def test_access_from_another_host(self):
+        for host in ("example.com", "example.com:{port}", "127.0.0.1:1"):
+            self.assertEqual(self.access(host)[0], 403, host)
+
+    def test_no_access_without_demo(self):
+        self.stop()
+        self.run_server(demo=False)
+        self.assertEqual(self.access("127.0.0.1:{port}")[0], 401)               # an unknown path, without a token
+        self.assertEqual(self.ask("/console/access")[0], 404)                  # an unknown path, with one
+
     def test_the_printed_link(self):
         """contracts/console-access.md: the link names the adapter, which the default rules route to."""
         link = urlsplit(console_link(8731, "trainer-console", "abc-_1"))
         self.assertEqual((link.netloc, parse_qs(link.fragment)), ("127.0.0.1:8731", {"token": ["abc-_1"], "adapter": ["trainer-console"]}))
+        self.assertEqual(console_link(8731, "trainer-console", "abc-_1", demo=True), "http://127.0.0.1:8731/")   # it asks
 
     def test_restart(self):
         self.start()

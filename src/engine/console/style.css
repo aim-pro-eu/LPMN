@@ -108,3 +108,6 @@ details.run h3 { font-size: .9rem; margin: .6rem 0 .2rem; }
 .changed { background: var(--pick); outline: 1px solid var(--main); transition: background 1s; }
 table.pairs { width: auto; min-width: 50%; }
 table.people th { white-space: nowrap; }
+
+/* the demo notice (FR-017): always shown, on every view */
+#demo { flex: 1 0 100%; margin: 0; padding: .3rem .7rem; border-radius: 6px; background: light-dark(#fff4d6, #3d3214); color: light-dark(#5c4300, #f3dc9b); font-size: .9rem; }

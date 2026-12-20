@@ -135,10 +135,10 @@ that Phase 2 prints (or `--demo` once US4 is done); `test_models_api.py` for SC-
 
 **Independent test**: quickstart 3.1 and §5; `test_server.py`.
 
-- [ ] T040 [P] [US4] Add to `src/engine/tests/test_server.py` the first four cases of `contracts/console-access.md` *Tests* (the fifth is in T006)
-- [ ] T041 [US4] In `src/engine/lpmn_server.py`, answer `GET /console/access` only with `--demo` and a `Host` of `127.0.0.1:<port>` or `localhost:<port>` (403 otherwise, 404 without `--demo`), with no CORS header; with `--demo`, print the bare address instead of the link (`contracts/console-access.md`)
-- [ ] T042 [US4] In `src/engine/console/gateway.js`, add `/console/access` as step 2 of the order in `contracts/console-access.md` *The page*, after the link read in Phase 2, for `data-model.md` `BrowserState.token` and `data-model.md` `BrowserState.adapter`; without either, show how to start the server with `--demo` or to use the printed link
-- [ ] T043 [US4] Show the demo notice of `contracts/console-access.md` in the header of `src/engine/console/index.html`, on every view, not dismissable, styled in `src/engine/console/style.css`
+- [X] T040 [P] [US4] Add to `src/engine/tests/test_server.py` the first four cases of `contracts/console-access.md` *Tests* (the fifth is in T006)
+- [X] T041 [US4] In `src/engine/lpmn_server.py`, answer `GET /console/access` only with `--demo` and a `Host` of `127.0.0.1:<port>` or `localhost:<port>` (403 otherwise, 404 without `--demo`), with no CORS header; with `--demo`, print the bare address instead of the link (`contracts/console-access.md`)
+- [X] T042 [US4] In `src/engine/console/gateway.js`, add `/console/access` as step 2 of the order in `contracts/console-access.md` *The page*, after the link read in Phase 2, for `data-model.md` `BrowserState.token` and `data-model.md` `BrowserState.adapter`; without either, show how to start the server with `--demo` or to use the printed link
+- [X] T043 [US4] Show the demo notice of `contracts/console-access.md` in the header of `src/engine/console/index.html`, on every view, not dismissable, styled in `src/engine/console/style.css`
 
 **Checkpoint**: all four stories work; quickstart 3.1 passes in a fresh private window.
 

@@ -16,6 +16,24 @@ if (given.get("token")) {
 /** The adapter the console works as: default rules route work to it (research R5). */
 export const adapter = () => sessionStorage.getItem("adapter");
 
+const NO_ACCESS = "No access: start the server with --demo, or open this page with the address it printed.";
+
+/** The access, in the order of contracts/console-access.md *The page*: the link (read above), then, in a
+    demo, the server's `/console/access`. False if there is none. */
+export async function access() {
+  if (sessionStorage.getItem("token")) return true;
+  try {
+    const r = await fetch("console/access");
+    if (!r.ok) return false;
+    const { token, adapter: name } = await r.json();
+    sessionStorage.setItem("token", token);
+    sessionStorage.setItem("adapter", name);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // ------------------------------------------------------------------------------------------ state
 
 export const state = { course: null, courses: [], items: [], facts: null, about: null, models: new Map(), now: null, seq: 0,
@@ -108,7 +126,8 @@ export async function follow() {
     }
     $("offline").hidden = true;
   } catch (e) {
-    $("offline").textContent = e.status === 401 ? "Open this page with the address the server printed when it started." : "No connection to the server. Trying again…";
+    if (e.status === 401) sessionStorage.removeItem("token");                  // a demo may give a new one
+    $("offline").textContent = e.status === 401 && !(await access()) ? NO_ACCESS : "No connection to the server. Trying again…";
     $("offline").hidden = false;
   }
   setTimeout(follow, 2000);
