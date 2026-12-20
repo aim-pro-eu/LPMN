@@ -51,3 +51,20 @@ dialog::backdrop { background: #0008; }
 #log p { pointer-events: auto; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--main); border-radius: 6px; margin: .4rem 0 0; padding: .5rem .8rem; box-shadow: 0 2px 8px #0003; }
 #log p.bad { border-left-color: var(--bad); }
 #offline { margin: 0; padding: .6rem 1.2rem; background: var(--bad); color: var(--card); }
+
+/* views */
+nav { display: flex; gap: .3rem; }
+nav [aria-pressed=true] { background: var(--pick); border-color: var(--main); font-weight: 600; }
+#view-models, #view-status { padding: 1.2rem; max-width: 70rem; }
+@media (max-width: 760px) { #view-models, #view-status { padding: .8rem; } }
+.good { color: var(--main); font-weight: 600; }
+button.link { border: 0; background: none; color: var(--main); text-decoration: underline; min-height: 0; padding: 0 .4rem; }
+
+/* models */
+.drop { border: 2px dashed var(--line); border-radius: 10px; padding: .4rem 1rem; }
+.drop.over { border-color: var(--main); background: var(--pick); }
+table.problems caption { text-align: left; font-weight: 600; padding: .6rem 0 .3rem; }
+table.problems td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.versions { margin: .4rem 0 0; padding-left: 1.2rem; }
+.versions li { margin: .3rem 0; }
+.versions button { margin-left: .4rem; }

@@ -4,7 +4,7 @@ import unittest
 from support import FIXTURES, MINIMAL, check_store
 from test_gateway import t
 from lpmn_config import EngineConfig
-from lpmn_engine import Refused
+from lpmn_engine import Refused, check_model
 from lpmn_gateway import Gateway
 from lpmn_store import Store
 
@@ -71,6 +71,19 @@ class Models(unittest.TestCase):
         for part in ("nope", "adapters", "stranger"):
             self.assertIn(part, str(receipt["details"]["problems"]))
         self.assertEqual(self.store.models(), [])
+
+    def test_the_problems_are_those_of_the_checker(self):
+        """SC-003: a refused model.save lists what check_v5.py prints, so the console shows the same."""
+        for path in sorted((FIXTURES / "invalid").glob("*.yaml")):
+            text = path.read_text()
+            _, issues = check_model(text)
+            if not any(i.severity == "ERROR" for i in issues):
+                continue
+            with self.subTest(path.name):
+                receipt = self.refused(self.save(text), "INVALID_MODEL")
+                self.assertEqual(receipt["details"]["problems"],
+                                 [{"rule": i.rule, "severity": i.severity, "element": i.element, "message": i.message,
+                                   "line": i.line, "column": i.column} for i in issues])
 
     def test_warnings_do_not_refuse(self):
         receipt = self.save((FIXTURES / "invalid/12.6-agents-alone.yaml").read_text())

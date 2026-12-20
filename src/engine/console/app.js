@@ -3,6 +3,7 @@
 import { aboutModel, enrolDialog, startDialog } from "./courses.js";
 import { $, el } from "./dom.js";
 import { call, follow, once, setLoader, state, subscribe } from "./gateway.js";
+import { buildModels, drawModels, onStart } from "./models.js";
 import { words } from "./values.js";
 import { drawDetail, drawList, selected, tellEnd } from "./work.js";
 
@@ -45,6 +46,9 @@ async function load() {
 // ----------------------------------------------------------------------------------------- wiring
 
 setLoader(load);
+buildModels();
+onView(v => { if (v === "models") drawModels().catch(() => {}); });   // `follow` tells when it is offline
+onStart(async (name, version) => { await startDialog(name, version); });
 subscribe(e => { if (e.type === "work.closed") tellEnd(e); });
 for (const v of VIEWS) $("go-" + v).addEventListener("click", () => view(v));
 $("new").addEventListener("click", e => once(e.target, () => startDialog()));
