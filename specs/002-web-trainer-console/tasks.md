@@ -118,12 +118,12 @@ that Phase 2 prints (or `--demo` once US4 is done); `test_models_api.py` for SC-
 
 ### Console
 
-- [ ] T034 [US3] Create `src/engine/console/status.js`: the summary (status, `error` for a failed course, model and version, clock, next deadline) and the overall percentage of FR-012b: `COMPLETED` over all entries minus `SKIPPED`, rounded down, 100% when `data-model.md` `Course.status` is `COMPLETED`
-- [ ] T035 [US3] In `src/engine/console/status.js`, draw one progress row per entry, indented by `data-model.md` `ProgressEntry.depth`, with its status and "*n* of *m* done" when `data-model.md` `ProgressEntry.runs.started` > 1, plus timed-out and failed counts when not zero; `SKIPPED` rows greyed out
-- [ ] T036 [US3] In `src/engine/console/status.js`, draw the learner table: one row per member of `data-model.md` `Course.people`, one column per `Competence` in order (value and a bar, empty when absent from `data-model.md` `Course.state.members` mastery), then the member attributes of `data-model.md` `Course.state.members`; headers stay in view when it scrolls
-- [ ] T037 [US3] In `src/engine/console/status.js`, list the course variables (`data-model.md` `Course.state.course`, `data-model.md` `Course.outputs`) and one collapsed group per `ProcessRun` (process, called by, member or group; inside, inputs and outputs), all values through `values.js`
-- [ ] T038 [US3] In `src/engine/console/status.js`, refresh from `GET /courses/{course}` after every event of that course (subscriber of T005) and at least every 3 seconds while the view is shown (research R7); compare with `data-model.md` `BrowserState.lastShown` and highlight changed values for 3 seconds; stop the timer when the view is hidden
-- [ ] T039 [P] [US3] Add the styles of the summary, progress rows, mastery bars, sticky headers, collapsed runs and the change highlight to `src/engine/console/style.css`
+- [X] T034 [US3] Create `src/engine/console/status.js`: the summary (status, `error` for a failed course, model and version, clock, next deadline) and the overall percentage of FR-012b: `COMPLETED` over all entries minus `SKIPPED`, rounded down, 100% when `data-model.md` `Course.status` is `COMPLETED`
+- [X] T035 [US3] In `src/engine/console/status.js`, draw one progress row per entry, indented by `data-model.md` `ProgressEntry.depth`, with its status and "*n* of *m* done" when `data-model.md` `ProgressEntry.runs.started` > 1, plus timed-out and failed counts when not zero; `SKIPPED` rows greyed out
+- [X] T036 [US3] In `src/engine/console/status.js`, draw the learner table: one row per member of `data-model.md` `Course.people`, one column per `Competence` in order (value and a bar, empty when absent from `data-model.md` `Course.state.members` mastery), then the member attributes of `data-model.md` `Course.state.members`; headers stay in view when it scrolls
+- [X] T037 [US3] In `src/engine/console/status.js`, list the course variables (`data-model.md` `Course.state.course`, `data-model.md` `Course.outputs`) and one collapsed group per `ProcessRun` (process, called by, member or group; inside, inputs and outputs), all values through `values.js`
+- [X] T038 [US3] In `src/engine/console/status.js`, refresh from `GET /courses/{course}` after every event of that course (subscriber of T005) and at least every 3 seconds while the view is shown (research R7); compare with `data-model.md` `BrowserState.lastShown` and highlight changed values for 3 seconds; stop the timer when the view is hidden
+- [X] T039 [P] [US3] Add the styles of the summary, progress rows, mastery bars, sticky headers, collapsed runs and the change highlight to `src/engine/console/style.css`
 
 **Checkpoint**: the status view shows the engine's values (quickstart §4) and follows the course.
 

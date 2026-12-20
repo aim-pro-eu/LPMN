@@ -4,6 +4,7 @@ import { aboutModel, choose, drawCourses, enrolDialog, startDialog } from "./cou
 import { $, el } from "./dom.js";
 import { call, follow, once, setLoader, state, subscribe } from "./gateway.js";
 import { buildModels, drawModels, onStart } from "./models.js";
+import { courseChosen, showStatus } from "./status.js";
 import { words } from "./values.js";
 import { drawDetail, drawList, selected, tellEnd } from "./work.js";
 
@@ -40,6 +41,7 @@ async function load() {
   $("status").textContent = course ? words(course.status) + (error ? ": " + error.join(", ") : "") : "";
   $("enrol").hidden = !course || course.status !== "RUNNING" || !state.about;
   drawCourses();
+  courseChosen();
   drawList();
   if (JSON.stringify(selected()) !== state.drawn || !selected()) drawDetail();
 }
@@ -49,6 +51,7 @@ async function load() {
 setLoader(load);
 buildModels();
 onView(v => { if (v === "models") drawModels().catch(() => {}); });   // `follow` tells when it is offline
+onView(v => showStatus(v === "status"));
 onStart(async (name, version) => { await startDialog(name, version); });
 subscribe(e => { if (e.type === "work.closed") tellEnd(e); });
 for (const v of VIEWS) $("go-" + v).addEventListener("click", () => view(v));
