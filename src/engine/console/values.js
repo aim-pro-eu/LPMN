@@ -28,6 +28,17 @@ function duration(text) {
   return text.startsWith("-") ? "minus " + out : out;
 }
 
+/** What to do when an artifact id is chosen: set by `artifacts.js`, which imports this module (research R6). */
+let artifactChosen = null;
+export const onArtifact = fn => { artifactChosen = fn; };
+
+let listed = null, artifactIds = new Set();
+const isArtifact = v => {
+  const list = state.facts && state.facts.artifacts;
+  if (list && list !== listed) { listed = list; artifactIds = new Set(list.map(a => a.artifact)); }
+  return !!list && artifactIds.has(v);
+};
+
 const isPerson = v => Object.values(state.facts ? state.facts.people : {}).flat().includes(v);
 const LONG = 6;                                                               // longer sets are folded
 
@@ -42,13 +53,15 @@ export function show(v) {
     if (v.startsWith("@")) return words(v.slice(1));
     if (isPerson(v)) return person(v);
     if (state.facts && state.facts.state.groups[v]) return groupName(v);
+    if (isArtifact(v)) return el("button", { type: "button", className: "link", onclick: () => artifactChosen && artifactChosen(v) }, v);
     return v;
   }
   if (Array.isArray(v)) {
     if (!v.length) return "–";
-    const shown = v.map(x => { const s = show(x); return typeof s === "string" ? s : JSON.stringify(x); });
-    if (v.length < LONG) return shown.join(", ");
-    return el("details", {}, el("summary", {}, `${v.length} items`), shown.join(", "));
+    const shown = v.map(x => { const s = show(x); return typeof s === "string" || s.tagName === "BUTTON" ? s : JSON.stringify(x); });
+    const all = shown.every(s => typeof s === "string") ? shown.join(", ") : el("span", {}, ...shown.flatMap((s, i) => i ? [", ", s] : [s]));
+    if (v.length < LONG) return all;
+    return el("details", {}, el("summary", {}, `${v.length} items`), all);
   }
   if (typeof v === "object") {
     const text = JSON.stringify(v);

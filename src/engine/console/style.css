@@ -111,3 +111,18 @@ table.people th { white-space: nowrap; }
 
 /* the demo notice (FR-017): always shown, on every view */
 #demo { flex: 1 0 100%; margin: 0; padding: .3rem .7rem; border-radius: 6px; background: light-dark(#fff4d6, #3d3214); color: light-dark(#5c4300, #f3dc9b); font-size: .9rem; }
+
+/* Artifacts (specs/003-status-artifacts/contracts/console-views.md) */
+#view-status > .artifacts { grid-column: 1 / -1; }
+.artifacts .head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.artifacts .filter select { margin-left: .3rem; }
+details.group { border-top: 1px solid var(--line); padding: .4rem 0; }
+details.group > summary { font-weight: 600; cursor: pointer; }
+.artifact { margin: .5rem 0 .5rem 1rem; padding-left: .7rem; border-left: 3px solid var(--line); }
+.artifact .about { margin: .2rem 0; }
+.artifact a, .artifact code { overflow-wrap: anywhere; }
+.artifact code { user-select: all; }
+details.history { margin: .3rem 0 0 .6rem; }
+details.history > summary { color: var(--soft); cursor: pointer; }
+details.history .version { margin: .4rem 0 .4rem .8rem; padding-top: .3rem; border-top: 1px dashed var(--line); }
+button.link { background: none; border: 0; padding: 0; color: var(--main); text-decoration: underline; cursor: pointer; font: inherit; }
