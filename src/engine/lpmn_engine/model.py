@@ -215,6 +215,7 @@ class Model:
     processes: Dict[str, Process]
     source: Source
     competence_titles: Dict[str, Optional[str]] = field(default_factory=dict)   # null: the model gives none
+    artifact_type_titles: Dict[str, Optional[str]] = field(default_factory=dict)  # likewise
 
     def outputs_of(self, a: Activity) -> Dict[str, Field]:
         """The fields of the activity's $output."""
@@ -348,6 +349,12 @@ def load_yaml(text: str) -> Any:
 TEXTS = {"title", "description"}
 RUN_KEYS = {"forEach", "concurrency", "orderBy", "completion"}
 ELEMENT_KEYS = {"name"} | TEXTS
+def titles(raw: Dict[str, dict]) -> Dict[str, Optional[str]]:
+    """The `title` of each element, or None. A bad title has already been reported by `elements`."""
+    return {n: None if e.get("title") in (None, "") or isinstance(e["title"], (dict, list)) else str(e["title"])
+            for n, e in raw.items()}
+
+
 MODEL_KEYS = TEXTS | {"model", "roles", "competences", "goals", "strategies", "artifactTypes", "state", "agents",
                       "services", "resources", "processes"}
 PROCESS_KEYS = TEXTS | {"process", "roles", "goals", "strategies", "inputs", "outputs", "sequence"}
@@ -560,7 +567,8 @@ class Reader:
             self.literal(g, "bloomLevel", n, "EBloomLevel")
             goals[n] = (self.text(g, "competence", n), self.number(g, "targetLevel", n, "notation 3.1", 1.0, 0, 1, False))
         strategies = list(self.elements(raw, "strategies", set()))
-        types = {n: self.fields(t, "attributes", n) for n, t in self.elements(raw, "artifactTypes", {"attributes"}).items()}
+        raw_types = self.elements(raw, "artifactTypes", {"attributes"})
+        types = {n: self.fields(t, "attributes", n) for n, t in raw_types.items()}
         scopes = self.mapping(raw.get("state"), {"member", "group", "course"}, "state", "notation 3.3", self.place(raw, "state"))
         state = {k: self.fields(scopes, k, f"state.{k}", True) for k in ("member", "group", "course")}
         agents = self.elements(raw, "agents", {"capabilities"})
@@ -569,9 +577,7 @@ class Reader:
         services = {n: (self.fields(s, "inputs", n), self.fields(s, "outputs", n))
                     for n, s in self.elements(raw, "services", {"inputs", "outputs"}).items()}
         out = Model(name, ["TRAINER", "LEARNER", *roles], goals, competences, strategies, types, state, agents,
-                    services, self.resources(raw), {}, self.source,
-                    {n: None if c.get("title") in (None, "") or isinstance(c["title"], (dict, list)) else str(c["title"])
-                     for n, c in raw_competences.items()})              # `elements` has reported a bad title
+                    services, self.resources(raw), {}, self.source, titles(raw_competences), titles(raw_types))
         for p in self.sequence_of(raw, "processes", "model", "notation 4"):
             process = self.process(p)
             if process:

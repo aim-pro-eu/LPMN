@@ -4,6 +4,7 @@
 import { $, el } from "./dom.js";
 import { call, state, subscribe } from "./gateway.js";
 import { person, show, time, words } from "./values.js";
+import { artifactsPart, forgetArtifacts } from "./artifacts.js";
 
 const EVERY = 3000, MARKED = 3000;
 let timer = null, drawing = null, again = false;
@@ -110,10 +111,11 @@ async function draw() {
     throw e;                                                                  // `follow` shows when it is offline
   }
   if (c.course !== state.course) return;                                      // another course was chosen meanwhile
-  if (shownFor !== c.course) { lastShown.clear(); changedAt.clear(); openRuns.clear(); shownFor = c.course; }
+  if (shownFor !== c.course) { lastShown.clear(); changedAt.clear(); openRuns.clear(); forgetArtifacts(); shownFor = c.course; }
   state.facts = c;
   const scroll = $("people-scroll"), left = scroll ? scroll.scrollLeft : 0;
-  view.replaceChildren(el("h2", { className: "sr-only" }, `Status of ${c.course}`), summary(c), progressPart(c), learners(c), variables(c), processRuns(c));
+  view.replaceChildren(el("h2", { className: "sr-only" }, `Status of ${c.course}`), summary(c), progressPart(c), learners(c), variables(c),
+    artifactsPart(c, { cell, changedAt, redraw }), processRuns(c));
   if ($("people-scroll")) $("people-scroll").scrollLeft = left;
 }
 

@@ -358,7 +358,10 @@ class CourseApi:
                                      for g in eng.groups.values()}},
                 # api §2, *The state of a course*
                 "competences": [{"name": n, "title": self.model.competence_titles.get(n)} for n in self.model.competences],
-                "progress": progress.progress(eng), "runs": encode(progress.runs(eng))}
+                "progress": progress.progress(eng), "runs": encode(progress.runs(eng)),
+                "artifactTypes": [{"name": n, "title": self.model.artifact_type_titles.get(n), "attributes": list(fields)}
+                                  for n, fields in self.model.artifact_types.items()],
+                "artifacts": [_artifact(a) for a in eng.artifacts.values()]}      # in the order recorded
 
     # -- work items
 

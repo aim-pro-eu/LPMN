@@ -22,6 +22,7 @@ from datetime import timedelta
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from lpmn_engine import CourseApi, load_model                         # noqa: E402
 from lpmn_engine import model as M                                          # noqa: E402
+from lpmn_engine.api import _artifact                                       # noqa: E402
 from lpmn_engine.state import timestamp                                     # noqa: E402
 import lpmn_gateway                                                         # noqa: E402
 from lpmn_config import EngineConfig                                        # noqa: E402
@@ -348,6 +349,8 @@ def check(model, name, feed, config):
     assert not again.work()["items"], "work left open"
     left = [(p["activity"], p["status"]) for p in again.course()["progress"] if p["status"] not in ("COMPLETED", "SKIPPED")]
     assert not left, f"the course has ended, but its progress says otherwise (api §2): {left}"
+    made = again.course()["artifacts"]
+    assert made == [_artifact(x) for x in again.engine.artifacts.values()], "the artifacts reported are not those recorded (api §2)"
     for what, arguments, _ in calls:                                         # everything is delivered again
         if what == "submit":
             again.submit(*arguments)

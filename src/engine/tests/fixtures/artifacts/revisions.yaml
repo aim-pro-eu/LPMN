@@ -1,0 +1,43 @@
+# Revisions (tests/test_artifacts.py, quickstart 2.5–2.6): the trainer writes a draft and revises it
+# twice, a chain of three versions; then each learner revises the first version, two artifacts with
+# the same `previous`. No conditions, so every run records the chain and the branch.
+model: artifactsRevisions
+artifactTypes:
+  - name: Draft
+    attributes:
+      - { name: words, type: Int }
+state:
+  member:
+    - { name: base,  type: Draft | null }        # the first version, shown in the people table
+    - { name: revision, type: Draft | null }
+  course:
+    - { name: first,  type: Draft | null }
+    - { name: latest, type: Draft | null }
+processes:
+  - process: main
+    roles: { TRAINER: 1, LEARNER: 2 }
+    sequence:
+      - activity: write
+        type: EXERCISE
+        performers: [TRAINER]
+        outputs: [ { name: original, type: Draft } ]
+        effects: [ course.first = $output.original, course.latest = $output.original ]
+      - activity: reviseOnce
+        type: EXERCISE
+        performers: [TRAINER]
+        uses: course.latest
+        outputs: [ { name: second, type: Draft, previous: course.latest } ]
+        effects: [ course.latest = $output.second ]
+      - activity: reviseTwice
+        type: EXERCISE
+        performers: [TRAINER]
+        uses: course.latest
+        outputs: [ { name: third, type: Draft, previous: course.latest } ]
+        effects: [ course.latest = $output.third ]
+      - forEach: people(LEARNER)
+        activity: reviseFirst
+        type: EXERCISE
+        performers: { LEARNER: member }
+        uses: course.first
+        outputs: [ { name: branch, type: Draft, previous: course.first } ]
+        effects: [ member.base = course.first, member.revision = $output.branch ]

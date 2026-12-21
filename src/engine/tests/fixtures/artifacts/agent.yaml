@@ -1,0 +1,26 @@
+# Artifacts made with agents (tests/test_artifacts.py, quickstart 2.11): by a learner with an agent,
+# then by the agent alone, which may give its own id (`agentId`, api §4).
+model: artifactsAgent
+artifactTypes:
+  - name: Feedback
+    title: "Feedback on a prompt"
+    attributes:
+      - { name: score,   type: Int }
+      - { name: comment, type: String | null }
+agents:
+  - { name: reviewer, capabilities: [review] }
+processes:
+  - process: main
+    roles: { TRAINER: 1, LEARNER: 1 }
+    sequence:
+      - activity: reviewPrompt
+        title: "Review the prompt"
+        type: EXERCISE
+        performers: [LEARNER]
+        agents: [reviewer]
+        outputs: [ { name: feedback, type: Feedback } ]
+      - activity: summarise
+        title: "Summarise the feedback"
+        type: EXERCISE
+        agents: [reviewer]
+        outputs: [ { name: summary, type: Feedback } ]

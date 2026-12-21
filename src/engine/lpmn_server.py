@@ -32,7 +32,7 @@ from lpmn_config import ConfigError, EngineConfig                           # no
 from lpmn_gateway import CourseStopped, Gateway                             # noqa: E402
 from lpmn_store import Store, StoreError                                    # noqa: E402
 
-MODULES = ("app", "gateway", "dom", "values", "work", "courses", "models", "status")
+MODULES = ("app", "gateway", "dom", "values", "work", "courses", "models", "status", "artifacts")
 PAGES = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
          **{f"/{m}.js": (f"{m}.js", "text/javascript") for m in MODULES}}
 MAX_BODY = 1 << 20

@@ -58,6 +58,10 @@ The gateway uses the same three on the engine, with three differences: work is a
   Activities of generated fragments are not listed; their adaptive activity is.
 - `runs`: the process instances that are running, other than the root, with their inputs and the
   outputs written so far.
+- `artifactTypes`: the artifact types of the course's model version, in model order, so a view can
+  show an attribute that has no value yet.
+- `artifacts`: every artifact recorded in the course (runtime §1.7), in the order recorded, which a
+  restore keeps. Each is written as in `uses` (§3).
 
 `progress` describes the course as it is. A jump back (runtime §4.10) can make an activity that was
 `COMPLETED` `OPEN` again.
@@ -88,6 +92,16 @@ Example of an answer:
   "runs": [
     { "process": "exercise", "calledBy": "practice#2", "member": "L2", "group": null,
       "inputs": { "dataset": "urn:store:12" }, "outputs": { "score": null } }
+  ],
+
+  "artifactTypes": [ { "name": "Query", "title": "SQL query", "attributes": ["correct"] } ],
+  "artifacts": [
+    { "artifact": "Query#1", "type": "Query", "attributes": { "correct": false }, "authors": ["L2"],
+      "agents": [], "activity": "solve", "createdAt": "2027-01-12T17:40:00Z", "previous": null,
+      "content": "urn:store:31" },
+    { "artifact": "Query#2", "type": "Query", "attributes": { "correct": true }, "authors": ["L2"],
+      "agents": [], "activity": "solve", "createdAt": "2027-01-12T18:01:00Z", "previous": "Query#1",
+      "content": "urn:store:32" }
   ]
 }
 ```
@@ -99,6 +113,8 @@ Example of an answer:
 | `progress[].status` | `NOT_REACHED`: none started, one can still start. `OPEN`: one started, and one is open or more can start. `COMPLETED`: one started, none open, none can start. `SKIPPED`: none started and none can start |
 | `progress[].runs` | instance counts. `started` = `open` + the four reasons of `work.closed` (§6). An instance waiting for an agent is `open` |
 | `runs[]` | `calledBy` is the instance id of the calling activity; values are written as in the other queries |
+| `artifactTypes[]` | `name`; `title` (null if the model gives none); `attributes`: the declared attribute names, in model order |
+| `artifacts[]` | `artifact` (the id), `type`, `attributes` (values as in the other queries), `authors`, `agents` (agent profiles), `activity` (its name), `createdAt`, `previous` (the id of the artifact it revises, or null), `content` (null if none), and `agentId` only when the external system gave one. The runtime record without `producedIn`. A model without artifact types gives two empty lists |
 
 
 **Can still start.** An activity *can still start* while the course is running and a live part of it
@@ -427,5 +443,6 @@ Real external systems were **not** tried.
 | An agent fails | `onError` runs, with code `AGENT_FAILED`. Adapters retry first, and `check_v5.py` warns if there is no handler. Added to the v5 specification |
 | Wrong enrolment data | not a matter for LPMN either: provided attributes stay fixed in the model's semantics (runtime §3.1). A correction would be an audited engine command that affects only later decisions; `person.correct` is reserved, not designed |
 | What a dashboard shows of a course | `course` also gives `competences`, `progress` and `runs`, computed from the state, which is unchanged (§2) (20 Dec 2026) |
+| What a view shows of the work produced | `course` also gives `artifactTypes` and every recorded `artifact`, in the form of `uses`. One query, so a view refreshed from it is never out of step with itself; a separate query would need a second request per refresh, and a view built from `artifact.produced` misses what came before it started (§2) (21 Dec 2026) |
 
 No decision is open.

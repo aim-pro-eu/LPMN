@@ -29,9 +29,9 @@ R10); it is validated with the quickstart's browser scenarios.
 
 **Purpose**: the new console module is served and placed, with no visible change yet.
 
-- [ ] T001 Create `src/engine/console/artifacts.js` exporting `artifactsPart(c, view)` (returns `""` for now; `view` is `{ cell, changedAt, redraw }` given by `status.js`, so `artifacts.js` does not import `status.js`) and `forgetArtifacts()` (resets the section state of `data-model.md` *Section state*), with a header comment citing api §2 *The state of a course* and contracts/console-views.md
-- [ ] T002 Add `"artifacts"` to `MODULES` in `src/engine/lpmn_server.py`, and to the served-module and no-`innerHTML` checks of `test_the_page` in `src/engine/tests/test_server.py`
-- [ ] T003 In `src/engine/console/status.js`, call `artifactsPart(c, { cell, changedAt, redraw })` between `variables(c)` and `processRuns(c)` in `draw()`, and call `forgetArtifacts()` where `lastShown`/`openRuns` are cleared for a new course
+- [X] T001 Create `src/engine/console/artifacts.js` exporting `artifactsPart(c, view)` (returns `""` for now; `view` is `{ cell, changedAt, redraw }` given by `status.js`, so `artifacts.js` does not import `status.js`) and `forgetArtifacts()` (resets the section state of `data-model.md` *Section state*), with a header comment citing api §2 *The state of a course* and contracts/console-views.md
+- [X] T002 Add `"artifacts"` to `MODULES` in `src/engine/lpmn_server.py`, and to the served-module and no-`innerHTML` checks of `test_the_page` in `src/engine/tests/test_server.py`
+- [X] T003 In `src/engine/console/status.js`, call `artifactsPart(c, { cell, changedAt, redraw })` between `variables(c)` and `processRuns(c)` in `draw()`, and call `forgetArtifacts()` where `lastShown`/`openRuns` are cleared for a new course
 
 **Checkpoint**: `uv run python -m unittest src/engine/tests/test_server.py` passes; the Status view looks as before.
 
@@ -45,13 +45,13 @@ R10); it is validated with the quickstart's browser scenarios.
 
 ### Specification first (Principle I)
 
-- [ ] T004 Amend `docs/lpmn-api.md` §2 *The state of a course*. Add `artifactTypes` and `artifacts` to the bullet list, the example and the key table, as in contracts/course-query.md, defining `data-model.md` `Artifact` (runtime §1.7 without `producedIn`) and `Artifact type`. Add a §10 *Decisions* row dated 2026-12-21: why the artifacts go in the course query and not a separate query (research R1)
+- [X] T004 Amend `docs/lpmn-api.md` §2 *The state of a course*. Add `artifactTypes` and `artifacts` to the bullet list, the example and the key table, as in contracts/course-query.md, defining `data-model.md` `Artifact` (runtime §1.7 without `producedIn`) and `Artifact type`. Add a §10 *Decisions* row dated 2026-12-21: why the artifacts go in the course query and not a separate query (research R1)
 
 ### Tests (write first; they fail until T008–T009)
 
-- [ ] T005 [P] Create the fixture `src/engine/tests/fixtures/artifacts/agent.yaml`: a minimal valid model with one artifact type that has a `title` and two attributes, one optional. One activity has performers and an agent, and produces that artifact. Check it with `uv run python src/tools/check_v5.py`
-- [ ] T005b [P] Create the fixture `src/engine/tests/fixtures/artifacts/revisions.yaml`: a minimal valid model in which one learner produces a `Draft`, then revises it twice in sequence (`previous:` the last version), and two learners each revise the same first `Draft` in parallel. No conditions, so every run records the chain and the branch. Each version is also stored in a member variable, so its id shows in the people table (quickstart 2.6). Check it with `check_v5.py`
-- [ ] T006 Create `src/engine/tests/test_artifacts.py`:
+- [X] T005 [P] Create the fixture `src/engine/tests/fixtures/artifacts/agent.yaml`: a minimal valid model with one artifact type that has a `title` and two attributes, one optional. One activity has performers and an agent, and produces that artifact. Check it with `uv run python src/tools/check_v5.py`
+- [X] T005b [P] Create the fixture `src/engine/tests/fixtures/artifacts/revisions.yaml`: a minimal valid model in which one learner produces a `Draft`, then revises it twice in sequence (`previous:` the last version), and two learners each revise the same first `Draft` in parallel. No conditions, so every run records the chain and the branch. Each version is also stored in a member variable, so its id shows in the people table (quickstart 2.6). Check it with `check_v5.py`
+- [X] T006 Create `src/engine/tests/test_artifacts.py`:
   - (a) a model without artifact types gives `artifactTypes == []` and `artifacts == []`;
   - (b) for `agent.yaml`, `artifactTypes` is in model order, with `title` and the attribute names (`data-model.md` `Artifact type.attributes`);
   - (c) after work is completed with content, `artifacts` has one entry per item of `Engine.artifacts`, in the form of `api._artifact`, with `agents` and `agentId` when the command gave one (`data-model.md` `Artifact.agents`, `Artifact.agentId`);
@@ -61,10 +61,10 @@ R10); it is validated with the quickstart's browser scenarios.
 
 ### Engine
 
-- [ ] T007 Add `Model.artifact_type_titles: Dict[str, Optional[str]]` in `src/engine/lpmn_engine/model.py`, filled from the raw artifact types' `title` exactly as `competence_titles` is
-- [ ] T008 In `CourseApi.course()` (`src/engine/lpmn_engine/api.py`), add `artifactTypes` (from `model.artifact_types` and `artifact_type_titles`) and `artifacts` (`[_artifact(a) for a in ...]`, in the order of `Engine.artifacts`, R3), citing api §2. Run T006 until it passes
-- [ ] T009 In `check()` of `src/engine/simulate.py`, assert at the end of every scenario that the ids in `course()["artifacts"]` equal the keys of `Engine.artifacts`, and each entry equals `_artifact` of the record (SC-002)
-- [ ] T010 [P] Update `src/engine/README.md`: the course query bullet (artifacts and artifact types), and the console bullet (the *Artifacts* section, content opened only as a web link)
+- [X] T007 Add `Model.artifact_type_titles: Dict[str, Optional[str]]` in `src/engine/lpmn_engine/model.py`, filled from the raw artifact types' `title` exactly as `competence_titles` is
+- [X] T008 In `CourseApi.course()` (`src/engine/lpmn_engine/api.py`), add `artifactTypes` (from `model.artifact_types` and `artifact_type_titles`) and `artifacts` (`[_artifact(a) for a in ...]`, in the order of `Engine.artifacts`, R3), citing api §2. Run T006 until it passes
+- [X] T009 In `check()` of `src/engine/simulate.py`, assert at the end of every scenario that the ids in `course()["artifacts"]` equal the keys of `Engine.artifacts`, and each entry equals `_artifact` of the record (SC-002)
+- [X] T010 [P] Update `src/engine/README.md`: the course query bullet (artifacts and artifact types), and the console bullet (the *Artifacts* section, content opened only as a web link)
 
 **Checkpoint**: the three gates pass. `curl /courses/<id>` shows `artifactTypes` and `artifacts`.
 
