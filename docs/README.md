@@ -13,6 +13,8 @@ Draft 5 makes draft 4.5 simpler to read and write, with one way to say each thin
 | [lpmn-expressions.md](lpmn-expressions.md) | the expression language: grammar, types, roots and variables, functions and binders, null rules, state paths and effect lines | write conditions, bindings and effects, or build a parser or type checker |
 | [lpmn-runtime.md](lpmn-runtime.md) | the runtime model, the execution semantics of every construct, the mapping to Coloured Petri Nets | build engines, simulators or verifiers |
 | [lpmn-api.md](lpmn-api.md) | the APIs and interfaces of an engine: work items, commands, events, the gateway, the engine configuration and the deployment rules | build an engine, or want to connect an engine to an LMS, an agent or alm |
+| [lpmn-adapters.md](lpmn-adapters.md) | how to write an adapter, with code: an AI grader, an LMS and a records system. Not normative | want to connect a system to an engine |
+| [lpmn-engine-library.md](lpmn-engine-library.md) | the Python package `lpmn_engine`: its functions, classes and methods, with examples. Not normative | want to run courses from a Python program, without the gateway |
 | [simplification-plan.md](old/simplification-plan.md) | the analysis of draft 4 and the decisions behind draft 5 | want to know why |
 | [examples/](examples/) | the six Rennes scenarios (SCN01–SCN06) in the v5 notation | want complete models |
 | [jjodel/](../jjodel/) | the metamodel as a Jjodel JjScript and the structural rules as JjEL validation rules | want to edit or validate models in Jjodel |
