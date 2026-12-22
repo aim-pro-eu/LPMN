@@ -1,4 +1,4 @@
-"""Engine configuration and deployment rules (docs/lpmn-api.md §7)."""
+"""Engine configuration and deployment rules (docs/lpmn-api.md §7, §8)."""
 import re
 import unittest
 
@@ -100,10 +100,14 @@ class Rules(unittest.TestCase):
             "no route for GENERATE work of generated fragments", "no route for SERVICE work of generated fragments (lab)"])
 
     def test_the_ones_in_the_document_fit_scn01(self):
-        blocks = re.findall(r"```yaml\n(.*?)```", (ROOT / "docs/lpmn-api.md").read_text(), re.S)
-        config = EngineConfig(next(b for b in blocks if b.startswith("adapters:")))
-        rules = next(b for b in blocks if b.startswith("course:")).replace("agents: { grader: 5 }", "#")
-        DeploymentRules(load_model((ROOT / "docs/examples/SCN01-lpmn.yaml").read_text()), rules, config)
+        found = re.findall(r"^( *)```yaml\n(.*?)```", (ROOT / "docs/lpmn-api.md").read_text(), re.S | re.M)
+        blocks = [re.sub(f"^{indent}", "", text, flags=re.M) for indent, text in found]
+        configs = [EngineConfig(b) for b in blocks if b.startswith("adapters:")]
+        rules = [b.replace("agents: { grader: 5 }", "#") for b in blocks if b.startswith("course:")]
+        self.assertEqual((len(configs), len(rules)), (2, 2))
+        model = load_model((ROOT / "docs/examples/SCN01-lpmn.yaml").read_text())
+        for text in rules:
+            DeploymentRules(model, text, configs[-1])                            # the one with all the adapters
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The gateway over HTTP, for adapters (docs/lpmn-api.md §8), and the trainer console.
+"""The gateway over HTTP, for adapters (docs/lpmn-api.md §9), and the trainer console.
 
     python3 src/engine/lpmn_server.py --config deployments/engine.yaml --store courses.db
 

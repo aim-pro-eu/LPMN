@@ -193,12 +193,12 @@ An integrator connects a grader and a fragment generator. The engine asks them f
 
 #### HTTP interface
 
-- **FR-024**: The engine MUST offer the operations, messages, receipts and refusal codes of API §2–§6, over HTTP as defined in API §8.
-- **FR-025**: It MUST apply the rules of API §7, held in two parts:
+- **FR-024**: The engine MUST offer the operations, messages, receipts and refusal codes of API §2–§6, over HTTP as defined in API §9.
+- **FR-025**: It MUST apply the rules of API §7 and §8, held in two parts:
   - the **engine configuration**, set by the operator for the whole engine: the adapters, their permissions and their grace periods. It MUST NOT be changeable through the HTTP API.
   - the **model's deployment rules**, saved with each model through the API: routes, early holding and completion policy. Rules that name an unknown adapter, or leave work without a route, MUST be refused.
 - **FR-026**: It MUST authenticate each adapter by its own token, and show it only its own work and the facts it has been granted.
-- **FR-027**: It MUST keep every delivery rule of API §8 that is assigned to the gateway or the engine.
+- **FR-027**: It MUST keep every delivery rule of API §9 that is assigned to the gateway or the engine.
 - **FR-028**: Errors and diagnostic logs MUST NOT disclose tokens or participants' data.
 
 #### Verification
@@ -239,7 +239,7 @@ An integrator connects a grader and a fragment generator. The engine asks them f
 - The specification is LPMN draft 5 as in `docs/` on 2026-12-17. `docs/old/` is not used.
 - "Diagrams" means LPMN models in YAML, the normative form. Graphical layout and editing are out of scope.
 - The expression language document is in scope, although the request does not name it among the specification documents.
-- "REST API" means the HTTP binding in API §8, which is based on commands and feeds.
+- "REST API" means the HTTP binding in API §9, which is based on commands and feeds.
 - The gateway is in scope, because the HTTP interface is defined in terms of it. Adapters for real systems are not. The existing trainer console must keep working but gains no features.
 - The engine runs as one instance on one computer. Encrypted transport is provided by a web server in front of it. Clustering is out of scope.
 - The Coloured Petri Net mapping (runtime §4) explains the semantics. The engine must behave equivalently, but need not build nets, except as far as fragment soundness requires.

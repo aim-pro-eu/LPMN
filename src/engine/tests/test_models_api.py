@@ -1,4 +1,4 @@
-"""Saving, listing and fetching models through the API (docs/lpmn-api.md §2, §4 and §7; FR-018, FR-019)."""
+"""Saving, listing and fetching models through the API (docs/lpmn-api.md §2, §4 and §8; FR-018, FR-019)."""
 import unittest
 
 from support import FIXTURES, MINIMAL, check_store

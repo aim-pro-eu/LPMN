@@ -101,13 +101,13 @@ routes:
   - { to: <the adapter the console works as> }
 ```
 
-`completion` is left out, so the engine's default (`TRAINER`) applies (api §7). The console offers the
+`completion` is left out, so the engine's default (`TRAINER`) applies (api §8). The console offers the
 root processes by reading the lines `- process: <name>` under `processes:` (notation §4: every model
 lists its processes so); it preselects the first, and with one process asks nothing. The engine
 remains the judge: a wrong name is refused with `INVALID_RULES`, shown like any other problem.
 
 **Rationale**: the rules are an ordinary rules text stored with the version (spec assumption), and
-one route without conditions also covers fragments (api §7). Reading the process names is a
+one route without conditions also covers fragments (api §8). Reading the process names is a
 convenience for the form, not an interpretation of the model.
 
 **Alternatives considered**: a new optional `rules` in `model.save` (an API change for a console
@@ -122,11 +122,11 @@ other sites cannot read it. Without `--demo` the route does not exist, and the c
 printed link, now `#token=…&adapter=…`. The demo notice (FR-017) is always shown. See
 [contracts/console-access.md](contracts/console-access.md).
 
-**Rationale**: the adapter still authenticates with its token, as api §7 and §8 require; only the
+**Rationale**: the adapter still authenticates with its token, as api §7 and §9 require; only the
 way the page gets it changes, and only in a mode that is already marked as a demo. The server keeps
 listening on 127.0.0.1 only.
 
-**Alternatives considered**: removing tokens from the server (changes api §8 for every adapter);
+**Alternatives considered**: removing tokens from the server (changes api §9 for every adapter);
 keeping only the `#token=…&adapter=…` link (the bare address fails, against US4).
 
 ## R7. Staying current within 5 seconds

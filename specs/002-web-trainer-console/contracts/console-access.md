@@ -1,7 +1,7 @@
 # Contract: how the console page gets its access in demo mode
 
 This is part of the console that the engine serves, beside the pages. It is not an operation of the
-LPMN Engine API: adapters still authenticate with their bearer token (api §8), and the console still
+LPMN Engine API: adapters still authenticate with their bearer token (api §9), and the console still
 works as the adapter named by `--console`.
 
 ## `GET /console/access`

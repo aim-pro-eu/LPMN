@@ -1,4 +1,4 @@
-"""The engine configuration and the deployment rules of a model (docs/lpmn-api.md §7).
+"""The engine configuration and the deployment rules of a model (docs/lpmn-api.md §7, §8).
 
 The configuration belongs to the operator and says what each adapter may do. The rules are saved with
 a model version and say where its work goes. They cannot grant a permission: `adapters` is no key of them.

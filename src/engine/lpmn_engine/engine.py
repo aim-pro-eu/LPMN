@@ -745,7 +745,7 @@ def cardinality_problem(definition: M.Process, people: Dict[str, LSet]) -> Optio
 # ---------------------------------------------------------------------------------------- policy
 
 class CompletionPolicy:
-    """Who may complete, and hand in, the work of people (docs/lpmn-api.md §7).
+    """Who may complete, and hand in, the work of people (docs/lpmn-api.md §8).
 
     {"default": ROLE | "ANY", "activities": {name: {"completeBy": [ROLE, ...] | "ANY" | "ALL",
                                                     "contributeBy": [ROLE, ...] | "ANY"}}}

@@ -49,7 +49,7 @@ class Client:
     def send(self, type_, **rest):
         self.sent += 1
         command = {"id": f"evt-{self.sent}", "type": type_, **rest}
-        for _ in range(self.rng.choice([1, 1, 2, 3])):                       # delivered at least once (§8)
+        for _ in range(self.rng.choice([1, 1, 2, 3])):                       # delivered at least once (§9)
             status, receipt = self.ask("/commands", command)
             assert status == 200, receipt
             self.receipts[command["id"]] = receipt
@@ -95,7 +95,7 @@ class Lms(Client):
             if event["type"] == "work.opened":
                 item = event["data"]["work"]
                 if item["refs"] or any(a["work"] == item["id"] for a in self.assignments.values()):
-                    continue                                                 # it exists already (§8)
+                    continue                                                 # it exists already (§9)
                 ref = f"assignment-{item['activity']}/{item['member'] or item['group']}/{len(self.assignments)}"
                 self.assignments[ref] = {"work": item["id"], "course": item["course"], "item": item}
                 self.late += [("link", ref), ("submit", ref)]

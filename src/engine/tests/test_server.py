@@ -174,7 +174,7 @@ class Http(unittest.TestCase):
             self.assertEqual(c.getresponse().status, 200)
 
     def test_every_status(self):
-        """The table of docs/lpmn-api.md §8."""
+        """The table of docs/lpmn-api.md §9."""
         self.start()
         for status, path, options in ((200, "/commands", dict(body={"id": "r", "type": "nope"})),
                                       (400, "/commands", dict(raw="not JSON")), (400, "/commands", dict(raw="[" * 100000)), (400, "/events?limit=-1", {}),

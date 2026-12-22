@@ -2,7 +2,7 @@
 
 How an LPMN engine is connected to the systems around it: an LMS, a chat tool, a grader, an AI agent, a records system such as alm.
 
-**Status:** working draft, Dec 2026. Normative for the APIs and interfaces used to implement an LPMN engine and to integrate it with other systems. The engine side, the gateway, its HTTP binding and one adapter, the trainer console, are implemented in [src/engine](../src/engine/README.md). It builds on [lpmn-runtime.md](lpmn-runtime.md). Decisions are in [§10](#10-decisions).
+**Status:** working draft, Dec 2026. Normative for the APIs and interfaces used to implement an LPMN engine and to integrate it with other systems. The engine side, the gateway, its HTTP binding and one adapter, the trainer console, are implemented in [src/engine](../src/engine/README.md). It builds on [lpmn-runtime.md](lpmn-runtime.md). Decisions are in [§11](#11-decisions).
 
 ## 1. The idea
 
@@ -18,7 +18,7 @@ A running course only ever waits for two things: **time**, and **someone or some
 | --- | --- | --- |
 | **Adapter** | turns one system's events into commands, and work items into that system's tasks | keep LPMN state, retry, or decide anything about the course |
 | **Gateway** | matches references, holds early events, removes duplicates, routes, checks permissions, runs the clock | know any system's formats, or the meaning of a model |
-| **Engine** | executes the model, and applies the completion policy (§7) | know that adapters, systems or routes exist |
+| **Engine** | executes the model, and applies the completion policy (§8) | know that adapters, systems or routes exist |
 
 The adapter is meant to be small: connecting a new system takes a translation, not a distributed-systems project. Everything hard is solved once, in the gateway.
 
@@ -27,7 +27,7 @@ The adapter is meant to be small: connecting a new system takes a translation, n
 | Agnostic to | How |
 | --- | --- |
 | the external system | its names and formats stay in its adapter; its ids are opaque strings everywhere else. Test: replacing one LMS with another changes one adapter and the routes, nothing else |
-| the transport | the contract is JSON messages. HTTP, a queue, webhooks or a function call are bindings (§8) |
+| the transport | the contract is JSON messages. HTTP, a queue, webhooks or a function call are bindings (§9) |
 | who does the work | a person, an agent, a service and a fragment generator get the same work item and answer with the same commands |
 | the engine | nothing here depends on the Python engine |
 | the subject | activities, outputs and artifact types come from the model, as data |
@@ -158,7 +158,7 @@ once the jump happens, and then its status changes (runtime §4.10). In an ended
 }
 ```
 
-`accepts` is a JSON Schema per output, derived from the model, so an adapter can build a form or check a payload without knowing LPMN. (The schema above is shortened.) Not shown: the activity's description and resources; `outputs` handed in so far; `contributeBy` and `doneBy`; and for agents, `state`: that of the work's member and group, and of the course (runtime §3.4.2). `agents` lists the agent profiles of the activity, and `capabilities` gives the capabilities of each, and of the generator for `GENERATE`, so that the external system can choose the right agent. `refs` holds the references this adapter has linked to the work, and `people` those it has linked to the people in it (§5). Both are as they are when the item is read, also in an old event. `completeBy` lists who may complete it under the engine's policy (§7), so an adapter shows the button only to them.
+`accepts` is a JSON Schema per output, derived from the model, so an adapter can build a form or check a payload without knowing LPMN. (The schema above is shortened.) Not shown: the activity's description and resources; `outputs` handed in so far; `contributeBy` and `doneBy`; and for agents, `state`: that of the work's member and group, and of the course (runtime §3.4.2). `agents` lists the agent profiles of the activity, and `capabilities` gives the capabilities of each, and of the generator for `GENERATE`, so that the external system can choose the right agent. `refs` holds the references this adapter has linked to the work, and `people` those it has linked to the people in it (§5). Both are as they are when the item is read, also in an old event. `completeBy` lists who may complete it under the engine's policy (§8), so an adapter shows the button only to them.
 
 | `kind` | Opened when | Who may answer | `accepts` |
 | --- | --- | --- | --- |
@@ -202,7 +202,7 @@ An id in a schema is marked with `x-lpmn-type`: `Human`, `Group`, `Artifact` or 
 
 **Agents.** A profile only says what kind of agent the work needs. `work.contribute`, `work.complete` and `work.fail` may therefore name the agent that did it, with `"agent": "<its identifier>"` beside `actor`; for a `GENERATE` item, it is the agent that generated the process. It is opaque, at most 200 characters, and has no effect on permission or execution. The engine records it as `agentId` (runtime §1). On work that is not done for an agent profile it is `INVALID_COMMAND`.
 
-**Models.** `model.save` has the YAML texts of the model and of its deployment rules (§7):
+**Models.** `model.save` has the YAML texts of the model and of its deployment rules (§8):
 
 ```json
 { "id": "save-17", "type": "model.save",
@@ -299,22 +299,114 @@ The gateway stores the links, so the adapter keeps nothing.
 - `work.opened` carries the whole work item, as it was when it opened.
 - `state.changed` gives the old and new value, or for `+=` only what was `added`, so a growing set is not repeated each time.
 
-## 7. Configuration and deployment rules
+## 7. Engine configuration
 
-The model says what is done and by whom. It does not say which system is involved, or whose word ends the work. Two texts beside it do.
+The model says what is done and by whom. It does not say which system is involved, or whose word ends the work. Two YAML texts beside it do:
 
-The **engine configuration** says which adapters exist and what they may do. There is one for the whole engine. Only its operator can change it, never an adapter:
+| | Engine configuration (this chapter) | Deployment rules ([§8](#8-deployment-rules)) |
+| --- | --- | --- |
+| Says | which adapters exist, and what each may do | where the work of a model goes, and who may complete it |
+| There is | one for the whole engine | one for each version of a model |
+| Written by | the operator, never an adapter | whoever saves the model, with `model.save` (§4) |
+| Takes effect | when the engine starts, for all courses | for courses started from that version |
+
+They are separate so that saving a model can grant nothing: permissions are only in the engine configuration.
+
+### Keys
+
+The only key of the file is `adapters`. It maps the name of each adapter to its settings:
+
+| Key | Values | If left out | Meaning |
+| --- | --- | --- | --- |
+| `authors` | `true`, `false` | `false` | may save models, and list and fetch them |
+| `manages` | `true`, `false` | `false` | may start courses, enrol people and list courses; may list and fetch models |
+| `observes` | a list of `facts` and `trace` | nothing | the groups of events (§6) it receives besides those of its own work. `facts` also allows the query `course` |
+| `grace` | a duration | `0s` | how late it may deliver work that was done on time (see *Deadlines and grace*) |
+
+An adapter without settings, `{}`, can still do the work that is routed to it.
+
+### How to write it
+
+1. Give each outside system one adapter, with a name of its own. The deployment rules use this name in `to`.
+2. Add only the permissions that it needs. An adapter that only does work needs none.
+3. Add `grace` only if the system delivers late and its clock can be trusted.
+
+The smallest useful file has one adapter that does everything, as when a trainer works only with the console:
+
+```yaml
+adapters:
+  trainer-console: { authors: true, manages: true, observes: [facts] }
+```
+
+With several systems, each has its own part:
 
 ```yaml
 adapters:
   course-designer: { authors: true }                      # may save models
-  campus-lms:      { grace: 2min }
+  campus-lms:      { grace: 2min }                        # only does work, and may deliver it late
   trainer-console: { manages: true, observes: [facts] }   # may start courses and enrol people
-  tutor-service:   {}
-  alm:             { observes: [facts] }
+  tutor-service:   {}                                     # only does work
+  alm:             { observes: [facts] }                  # does work, and follows the results
 ```
 
-The **deployment rules** belong to one model, and are saved with each version of it (§4):
+### Rules for the text
+
+The engine does not start with a configuration that breaks one of these:
+
+- There is at least one adapter.
+- The name of an adapter is a text that is not empty and has no `/`, because `cause` (§6) is written `adapter/command`.
+- There are no other keys, and no key is written twice.
+- `authors` and `manages` are `true` or `false`. `yes` and `1` are not.
+- `observes` is a list, also with one value: `[facts]`, not `facts`.
+- A duration is one number with one unit, `s`, `min`, `h`, `d` or `w`, and at most 3650 days: `90s`, `2min`, `1.5h`. `1h30min` is not one.
+
+The file has no tokens or passwords. How an adapter is authenticated is a matter of the transport (§9).
+
+A change takes effect when the engine is started again. **An adapter cannot be removed while the rules of a running course name it:** the engine then does not start. Stored models that name it do not matter until a course is started from them, which is refused with `INVALID_RULES`.
+
+### Permissions
+
+- Only an adapter with `manages: true` may start a course or enrol people.
+- Only an adapter with `authors: true` may save a model. Both kinds may list and fetch models.
+- An adapter is authenticated by the transport. It may answer only work routed to it, and it vouches for the `actor` it names. The engine checks that the actor takes part in the work.
+- An adapter sees only its own work items. Facts and trace contain learners' results, so `observes` grants them explicitly. The query `course` needs `observes: [facts]`.
+- `uses` lists what this item's performers may see. An adapter must not show it to anyone else.
+- Person ids are opaque, so no name or email needs to enter the engine or the gateway. Links replace the single `Human.externalId` of runtime §1.5, which cannot serve two systems.
+- Content (texts, files) is passed by URI, never inside messages.
+
+### Deadlines and grace
+
+Arrival time decides whether work is on time. `grace` (default none) is for a system that delivers late: a command from it still counts if it arrives within the grace period and its `occurredAt` is not after the deadline.
+
+For example, with `campus-lms: { grace: 2min }` and work due at 10:00:
+
+| Happened | Arrived | Result |
+| --- | --- | --- |
+| 09:59 | 10:01 | counts |
+| 10:00:30 | 10:01 | `HELD` until 10:02, then refused as `CLOSED` |
+| 09:59 | 10:03 | refused as `CLOSED` |
+
+- It applies only to deadlines of open work routed to that adapter.
+- **The whole course pauses at that deadline** for the grace period, because a course has one clock. Other commands are `HELD` until it ends. So keep it to minutes.
+- Setting it means trusting that system's clock.
+- Afterwards the course continues as if the deadline had fired on time, so later waits are not shifted.
+
+`grace` is for work that comes too late. For events that come too early, see `holdEarly` in §8.
+
+## 8. Deployment rules
+
+The deployment rules belong to one model, and are saved with each version of it (§4). They say which process is the course, which adapter gets each work item, and who may complete it.
+
+### Keys
+
+| Key | Values | If left out | Used by |
+| --- | --- | --- | --- |
+| `course` | the name of a process of the model: the root process | not allowed | gateway |
+| `routes` | a list of routes | allowed only if the model has no work | gateway |
+| `completion` | who may complete the work of people | the `TRAINER` completes it | engine |
+| `agents` | for each agent profile, how many activities it does at once | no limit | engine |
+
+A whole text:
 
 ```yaml
 course: firstBusinessPromptWorkshop       # the root process
@@ -330,38 +422,97 @@ completion:                               # for the engine
 agents: { grader: 5 }                     # for the engine: at most 5 activities at once; default: no limit
 ```
 
-The gateway does not accept deployment rules that name an adapter missing from the configuration, or that leave some work without a route. `adapters` is not a key of the rules, so saving a model can grant nothing. If the model has an adaptive activity, this includes any work a generated fragment could add, so a last route without conditions is the simplest.
+### How to write them
 
-**Agents.** `agents` limits how many activity instances a profile serves at once (runtime §3.4.2). An instance that finds no free agent waits.
+1. Name the root process in `course`.
+2. Write a last route without conditions, to the adapter that takes everything else. This is often enough:
 
-**Completion policy.** LPMN defines what happens when work completes, not who may say so: an activity often has a trainer and a learner together, and its output may be the learner's score. The engine therefore applies a policy to every `PERFORM` item:
+   ```yaml
+   course: firstBusinessPromptWorkshop
+   routes:
+     - { to: trainer-console }
+   ```
+
+3. Above it, add a route for each kind of work, service or activity that goes to another system.
+4. Add `completion` only for activities that someone other than the trainer completes.
+5. Add `agents` only if an agent can do a limited number of activities at once.
+
+### Routes
 
 | Key | Values | If left out |
 | --- | --- | --- |
-| `completeBy` | a list of roles of the activity: any one person in them; `ANY`: any performer; `ALL`: every performer must send `work.complete` | the `default` |
-| `contributeBy` | a list of roles, or `ANY` | the same people as `completeBy` |
+| `kind` | a kind of work item (§3): `PERFORM`, `AGENT`, `SERVICE`, `GENERATE`, `CHOOSE` | any kind |
+| `activity` | the name of an activity or a choice of the model | any |
+| `service` | the name of a service of the model. Only `SERVICE` work has one | any |
+| `to` | an adapter of the engine configuration | not allowed |
+| `holdEarly` | a duration, as in §7; `0s` for none | `10min` |
+
+- A route fits if **all** its conditions do.
+- **The first route that fits wins.** So write the special ones first: a route below one without conditions is never used, and this is not reported.
+- **All work must have a route.** If the model has an adaptive activity, this includes any work a generated fragment could add. Its activities have names that nobody knows yet, so only a route without `activity` is sure to fit them, and a last route without conditions is the simplest.
+
+```yaml
+routes:
+  - { activity: finalQuiz, to: campus-lms, holdEarly: 0s }   # one activity; nothing may be handed in early
+  - { service: plagiarismCheck, to: checker }                # one service, wherever it is called
+  - { kind: AGENT, to: tutor-service }                       # all work of agents alone
+  - { to: trainer-console }                                  # everything else
+```
+
+`holdEarly` is how long the gateway keeps a command that comes before its work is linked (§5). The default covers the delay of linking. A longer time, such as `7d`, lets learners work ahead.
+
+### Completion policy
+
+LPMN defines what happens when work completes, not who may say so: an activity often has a trainer and a learner together, and its output may be the learner's score. The engine therefore applies a policy to every `PERFORM` item. `completion` has a `default`, and exceptions by name in `activities`:
+
+| Key | Values | If left out |
+| --- | --- | --- |
 | `default` | a role, or `ANY`: that role's people if the activity has any, otherwise any performer | `TRAINER` |
+| `activities.<name>.completeBy` | a list of roles of the activity: any one person in them; `ANY`: any performer; `ALL`: every performer must send `work.complete` | the `default` |
+| `activities.<name>.contributeBy` | a list of roles of the activity, or `ANY` | the same people as `completeBy` |
 
-The role is the one played *in that activity*, so in a peer review the learner acting as `TRAINER` completes it. With the default, a learner can neither hand in their own score nor end a lecture. Where a learner produces the work beside the trainer, as in `writeCardNow` of SCN04, a rule lets them. If nobody plays the roles of a rule, any performer may act, so the work can still end. Agents that assist people may hand in outputs but not complete. With `ALL`, earlier `work.complete` commands are accepted and the last one completes the work.
+```yaml
+completion:
+  default: TRAINER                                  # one role, not a list
+  activities:
+    annotateTranscript: { completeBy: ALL }         # each of the pair says "done"
+    explainChoices:                                 # the trainer decides, and a peer owner may hand in outputs
+      completeBy: [TRAINER]
+      contributeBy: [TRAINER, PEER_OWNER]
+```
 
-**Permissions**
+- The role is the one played *in that activity*, so in a peer review the learner acting as `TRAINER` completes it.
+- With the default, a learner can neither hand in their own score nor end a lecture. Where a learner produces the work beside the trainer, as in `writeCardNow` of SCN04, a rule lets them.
+- If nobody plays the roles of a rule, any performer may act, so the work can still end.
+- Agents that assist people may hand in outputs but not complete.
+- With `ALL`, earlier `work.complete` commands are accepted and the last one completes the work.
+- `activities` can name only activities that people do: not a choice, and not an activity with `calls` or `adaptive`.
 
-- Only an adapter with `manages: true` may start a course or enrol people.
-- Only an adapter with `authors: true` may save a model. Both kinds may list and fetch models.
-- An adapter is authenticated by the transport. It may answer only work routed to it, and it vouches for the `actor` it names. The engine checks that the actor takes part in the work.
-- An adapter sees only its own work items. Facts and trace contain learners' results, so `observes` grants them explicitly. The query `course` needs `observes: [facts]`.
-- `uses` lists what this item's performers may see. An adapter must not show it to anyone else.
-- Person ids are opaque, so no name or email needs to enter the engine or the gateway. Links replace the single `Human.externalId` of runtime §1.5, which cannot serve two systems.
-- Content (texts, files) is passed by URI, never inside messages.
+### Agents
 
-**Deadlines and grace.** Arrival time decides whether work is on time. `grace` (default none) is for a system that delivers late: a command from it still counts if it arrives within the grace period and its `occurredAt` is not after the deadline.
+`agents` limits how many activity instances a profile serves at once (runtime §3.4.2). An instance that finds no free agent waits.
 
-- It applies only to deadlines of open work routed to that adapter.
-- **The whole course pauses at that deadline** for the grace period, because a course has one clock. Other commands are `HELD` until it ends. So keep it to minutes.
-- Setting it means trusting that system's clock.
-- Afterwards the course continues as if the deadline had fired on time, so later waits are not shifted.
+```yaml
+agents: { grader: 5, tutor: 20 }          # any other profile has no limit
+```
 
-## 8. Delivery rules
+Each key is an agent profile of the model, and each limit is an integer of at least 1.
+
+### When they are checked
+
+The gateway checks the rules against the model and the engine configuration when they are saved, and again when a course is started. If anything is wrong they are refused with `INVALID_RULES`, and the receipt lists the problems. Common mistakes:
+
+| Mistake | Instead |
+| --- | --- |
+| no last route without conditions, so some work has no route | add `- { to: <adapter> }` at the end |
+| `to` names an adapter that is not in the engine configuration | correct the name, or ask the operator to add the adapter |
+| `adapters` in the rules, to grant a permission | only the operator can, in the engine configuration (§7) |
+| `completeBy: TRAINER` | roles are a list: `completeBy: [TRAINER]`. Only `ANY` and `ALL` are written alone |
+| `completeBy` with a role that the activity does not have | use the roles in its `performers` |
+
+To change the rules, save the model again with the new ones: this makes a new version. A running course keeps the version, and so the rules, it was started from.
+
+## 9. Delivery rules
 
 | Rule | Kept by | Why |
 | --- | --- | --- |
@@ -398,7 +549,7 @@ Each adapter authenticates with its own bearer token. A receipt is always status
 
 **Deleted data.** The operator can delete an ended course with all its data; there is no command for it. An adapter is then told that the course does not exist, and the course's events are gone from the feeds. So `seq` may have gaps: it only grows, and no number is used twice. The content of a command that belongs to no course (`person.link`, a refused `course.start`, work whose reference was never linked) is erased once it is settled. Sent again, it is still recognised, and the receipt then has only `command`, `status` and `code`.
 
-## 9. The same contract with different systems
+## 10. The same contract with different systems
 
 | System | On `work.opened` | Sends |
 | --- | --- | --- |
@@ -413,7 +564,7 @@ Each adapter authenticates with its own bearer token. A receipt is always status
 With automatic tests, in [src/engine/tests/](../src/engine/tests/):
 
 - **Engine.** Every rule of runtime §3 and every refusal code of §4 has a test. 350 simulated courses (50 for each of the six scenarios, and 50 with generated fragments and AI agents) run through the JSON messages to the end.
-- **Gateway.** Every rule of §5, §7 and §8. In the simulated courses, half of the activities go to a simulated LMS that links late, delivers twice, and sometimes delivers after the deadline. Every command held was settled exactly once.
+- **Gateway.** Every rule of §5 and §7 to §9. In the simulated courses, half of the activities go to a simulated LMS that links late, delivers twice, and sometimes delivers after the deadline. Every command held was settled exactly once.
 - **Restarts.** The same courses were restored from their saved state after every command, and gave the same events as a copy that was never interrupted. 1,000 simulated failures and 50 real kills of the program lost no accepted command, and repeated none.
 - **HTTP.** A simulated LMS that knows only this document completes a course. 3,000 malformed models, fragments and messages were refused, and changed nothing.
 - **Load.** 100 courses of 30 learners at once, on a laptop.
@@ -430,16 +581,16 @@ Real external systems were **not** tried.
 | **HTTP binding** | done for one computer. Missing: TLS, and accounts for several trainers |
 | **Adapters** | the trainer console is done. Then one per system |
 
-## 10. Decisions
+## 11. Decisions
 
 **Decided (16 Dec 2026):** systems connect through a small adapter each and one shared gateway. Adapters use their own references; addressing work by activity and member was dropped, because in SCN05 it matches several reviews at once.
 
 | Question | Decision |
 | --- | --- |
 | On-time work that arrives late | arrival time decides, with an optional `grace` per adapter, off by default (§7) |
-| Where models and rules live | models are saved through the API, as versions that never change. Who may do what is set by the operator, outside the API; routes and completion are saved with the model (§7) (17 Dec 2026) |
+| Where models and rules live | models are saved through the API, as versions that never change. Who may do what is set by the operator, outside the API; routes and completion are saved with the model (§7, §8) (17 Dec 2026) |
 | Which agent did the work | the external system may say so, with `agent`; the engine only records it (§4) (17 Dec 2026) |
-| Who completes the work | not a matter for LPMN. Work is complete when the engine accepts `work.complete`; who may send it is engine policy (§7) |
+| Who completes the work | not a matter for LPMN. Work is complete when the engine accepts `work.complete`; who may send it is engine policy (§8) |
 | An agent fails | `onError` runs, with code `AGENT_FAILED`. Adapters retry first, and `check_v5.py` warns if there is no handler. Added to the v5 specification |
 | Wrong enrolment data | not a matter for LPMN either: provided attributes stay fixed in the model's semantics (runtime §3.1). A correction would be an audited engine command that affects only later decisions; `person.correct` is reserved, not designed |
 | What a dashboard shows of a course | `course` also gives `competences`, `progress` and `runs`, computed from the state, which is unchanged (§2) (20 Dec 2026) |

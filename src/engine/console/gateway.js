@@ -1,4 +1,4 @@
-// The console's connection to the gateway (docs/lpmn-api.md §8): its access, queries, commands and the
+// The console's connection to the gateway (docs/lpmn-api.md §9): its access, queries, commands and the
 // event feed. The console is one adapter; the gateway knows it by its token.
 import { $, el } from "./dom.js";
 import { time, words } from "./values.js";

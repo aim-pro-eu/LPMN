@@ -23,7 +23,7 @@ async function textOf(file) {
 const processNames = text => [...text.matchAll(/^\s*-\s*process:\s*([A-Za-z_][\w]*)\s*$/gm)].map(m => m[1]);
 
 /** Default deployment rules (research R5): the chosen process is the course, all work comes to this
-    console, and `completion` is left out so the engine's default, TRAINER, applies (api §7). */
+    console, and `completion` is left out so the engine's default, TRAINER, applies (api §8). */
 const defaultRules = (process, to) => `course: ${process}\nroutes:\n  - { to: ${to} }\n`;
 
 // ------------------------------------------------------------------------------------------ upload
