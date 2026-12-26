@@ -1,0 +1,5 @@
+course: main
+routes:
+  - { activity: writeEssay, to: campus-lms }
+  - { kind: AGENT, to: essay-grader }
+  - { to: trainer-console }

@@ -1,69 +1,43 @@
-# The `lpmn_engine` package
+# Running LPMN from Python
 
-How to use the LPMN engine as a Python library: its functions, classes and methods, with examples.
+How to run courses inside a Python program, without a server, with examples.
 
-**Status:** reference of the Python package in [src/engine/lpmn_engine](../src/engine/lpmn_engine/), Dec 2026. It is **not normative**. What a model means is defined in [lpmn-metamodel.md](lpmn-metamodel.md), [lpmn-notation.md](lpmn-notation.md), [lpmn-expressions.md](lpmn-expressions.md) and [lpmn-runtime.md](lpmn-runtime.md), and the messages in [lpmn-api.md](lpmn-api.md). If this document disagrees with them, they are right.
+**Status:** guide and reference of [lpmn_local.py](../src/engine/lpmn_local.py) and of the Python package [lpmn_engine](../src/engine/lpmn_engine/), Dec 2026. It is **not normative**. What a model means is defined in [lpmn-metamodel.md](lpmn-metamodel.md), [lpmn-notation.md](lpmn-notation.md), [lpmn-expressions.md](lpmn-expressions.md) and [lpmn-runtime.md](lpmn-runtime.md), and the messages in [lpmn-api.md](lpmn-api.md). If this document disagrees with them, they are right.
 
 | You want to | Read |
 | --- | --- |
-| run a course from Python | [§2](#2-quick-start), [§3](#3-embedding-it-in-an-application) and [§4](#4-courseapi) |
+| run a course: a test, a simulation, an experiment | [§2](#2-quick-start) and [§3](#3-the-local-engine) |
+| build an application that keeps courses in its own database | [§4](#4-your-own-storage-courseapi) |
 | check or inspect models | [§5](#5-models) |
-| drive the engine with Python objects, for tests or simulations | [§6](#6-engine) and [§7](#7-runtime-records) |
-| work on expressions, types or validation | [§8](#8-expressions-and-types) and [§9](#9-the-other-modules) |
-| handle errors | [§10](#10-errors) |
+| handle errors | [§6](#6-errors) |
+| connect another system to an engine that runs as a server | [lpmn-adapters.md](lpmn-adapters.md) |
+| work on the engine itself | [lpmn-engine-internals.md](lpmn-engine-internals.md) |
 
-## 1. Overview
+## 1. Which one to use
 
-The package executes one course at a time in memory. It has **no clock, threads, network or files**. The program that uses it, the *host*, passes commands and the time, and reads what is open. The same commands at the same times always give the same execution.
+| | `LocalEngine` | `CourseApi` |
+| --- | --- | --- |
+| Is | a whole engine in your program: models, many courses, deadlines, files | one course in memory |
+| You call | the methods of a client, the same as for a server | `submit` with messages in the form of JSON |
+| Time | the engine deals with every deadline | you say when time has passed |
+| Storage | in memory or in a file, by itself | you store the state, the events and the receipts |
+| Use it | **unless you have a reason not to** | if courses must be in your own database |
 
-```text
-YAML text ──► check_model / load_model ──► Model ──► CourseApi ──► Engine
-                                                     JSON in/out   Python objects
-```
-
-| Module | Content |
-| --- | --- |
-| [api.py](../src/engine/lpmn_engine/api.py) | `CourseApi`: one course through JSON-shaped messages. **The recommended entry point** |
-| [model.py](../src/engine/lpmn_engine/model.py) | reading and checking models; the classes of a model |
-| [engine.py](../src/engine/lpmn_engine/engine.py) | `Engine`: executes one course; the completion policy |
-| [state.py](../src/engine/lpmn_engine/state.py) | runtime records, `Refused`, the typing of values that enter |
-| [expr.py](../src/engine/lpmn_engine/expr.py) | the parser and evaluator of expressions |
-| [types.py](../src/engine/lpmn_engine/types.py) | types, and the static type of an expression |
-| [validate.py](../src/engine/lpmn_engine/validate.py) | the validation rules |
-| [soundness.py](../src/engine/lpmn_engine/soundness.py) | whether a generated fragment can always end |
-| [snapshot.py](../src/engine/lpmn_engine/snapshot.py) | the state of a course as JSON, and back |
-| [progress.py](../src/engine/lpmn_engine/progress.py) | what has run, and what can still start |
-
-### What the package exports
-
-```python
-from lpmn_engine import (CourseApi, Engine, ModelError, Refused, ValidationIssue,
-                         check_model, load_model, read_model)
-```
-
-Everything else is imported from its module, for example `from lpmn_engine.api import encode`. Only the eight names above are exported by the package itself. Names that start with `_` are internal.
-
-### Setting it up
-
-It needs Python 3.13 or later and PyYAML. It is **not an installable package** yet, so `src/engine` must be on the import path. From the repository root:
+Both need Python 3.13 or later and PyYAML. They are **not an installable package** yet, so `src/engine` must be on the import path. From the repository root:
 
 ```bash
 uv sync
 PYTHONPATH=src/engine uv run python my_program.py
 ```
 
+The Python examples of this document are one program: each uses what the ones before it defined. `# →` shows the value of the expression before it. The tests run them all.
+
 ## 2. Quick start
 
-The examples of §2 to §9 are one program: each uses what the ones before it defined. `# →` shows the value of the expression on that line.
+`course.yaml` is a model: one lecture, a service that prepares a sandbox, an exercise with a time limit for each learner, a grade, and a choice.
 
-### A model
-
-One lecture, a service that prepares a sandbox, an exercise with a time limit for each learner, a grade, and a choice.
-
-```python
-import json
-
-TEXT = """
+```yaml
+# course.yaml
 model: sqlCourse
 competences:
   - { name: sqlSelect, title: "Writing SELECT queries" }
@@ -107,14 +81,164 @@ processes:
         by: people(TRAINER)
         timeout: 1d
         default: finish
-"""
-
-model, issues = check_model(TEXT)
-issues                                            # → []
-model.name                                        # → 'sqlCourse'
 ```
 
-### Start the course
+This program runs a course of it from beginning to end:
+
+```python
+from lpmn_local import LocalEngine
+
+engine = LocalEngine(start="2027-01-11T09:00:00Z")
+me = engine.client()
+me.save_model(open("course.yaml").read())
+me.start("c-1", "sqlCourse", {"TRAINER": ["T"], "LEARNER": ["L1", "L2"]})
+
+me.work(activity="lecture")[0].complete(by="T")
+me.serve_once(lambda work: {"ready": True}, "SERVICE")          # the sandbox
+me.work(activity="solve")[0].complete({"query": {"rows": 12, "content": "urn:store:1"}}, by="L1")
+engine.advance("2d")                                            # L2 hands in nothing, and runs out of time
+for work in me.work(activity="grade"):
+    work.complete({"points": 0.8 if work.member == "L1" else 0.3}, by="T")
+me.work(kind="CHOOSE")[0].complete({"option": "finish"}, by="T")
+
+course = me.course("c-1")
+course["status"]                                                # → 'COMPLETED'
+course["state"]["members"]["L1"]                                # → {'score': 0.8, 'mastery': {'sqlSelect': 0.8}}
+```
+
+There is no server, token or configuration file. The [deployment rules](lpmn-api.md#default-rules) are left out too, so all work comes to this program. By default the trainer completes what a trainer takes part in, such as the lecture ([API §8](lpmn-api.md#completion-policy)).
+
+## 3. The local engine
+
+```text
+LocalEngine(path=None, config=None, start=None)
+```
+
+| Parameter | Meaning | If left out |
+| --- | --- | --- |
+| `path` | the file that keeps models and courses | in memory, lost at the end |
+| `config` | the text of an [engine configuration](lpmn-api.md#7-engine-configuration) | one adapter, `local`, that may do everything |
+| `start` | the time at the beginning, as ISO 8601 text or `datetime`. Time then stands still, and moves only by `advance` | the time of this computer |
+
+| Member | Does |
+| --- | --- |
+| `client(adapter=None)` | the client of an adapter. Without a name if there is only one |
+| `now` | the time, a `datetime` in UTC |
+| `advance(to=None)` | moves time, and returns it |
+| `close()`, or `with` | closes the file |
+
+### Asking and answering
+
+`client()` gives the `Client` of [lpmn_client.py](../src/engine/lpmn_client.py), the one that [adapters](lpmn-adapters.md) use with a server. So a program can later work with a server: only the line that makes the client changes.
+
+| Method | Does |
+| --- | --- |
+| `save_model(model, rules=None)` | saves a model, as a new version if it has changed |
+| `start(course, model, people, version=None, members=None, attributes=None, inputs=None)` | starts a course. `members` and `attributes` are the provided attributes of people and of the course |
+| `enrol(course, person, roles, attributes=None)` | adds a person |
+| `work(course=None, kind=None, activity=None, performer=None)` | the open work, as a list |
+| `course(course)`, `courses()`, `model(name, version=None)`, `models()` | what the engine knows, as dictionaries ([API §2](lpmn-api.md#2-interfaces)) |
+| `events(after=None, limit=None)` | what has happened ([API §6](lpmn-api.md#6-events)). `after=0` gives all that was not deleted |
+| `serve_once(function, kind)` | lets a function do all open work of the kind `AGENT`, `SERVICE` or `GENERATE` |
+| `follow_once(function)` | passes each new event to a function |
+
+Work has the [keys of a work item](lpmn-api.md#the-keys) as attributes, and is answered with `complete(outputs, by)`, `contribute(outputs, by)` or `fail(code, message, by)`:
+
+```python
+me.start("c-2", "sqlCourse", {"TRAINER": ["T"], "LEARNER": ["L1"]})["status"]           # → 'ACCEPTED'
+lecture = me.work("c-2")[0]
+lecture.kind, lecture.activity, lecture.completeBy              # → ('PERFORM', 'lecture', ['T'])
+lecture.performers                                              # → {'TRAINER': ['T'], 'LEARNER': ['L1']}
+```
+
+What the engine does not accept is an exception, and changes nothing. A refused start or enrolment has all problems, by path:
+
+```python
+from lpmn_client import Refused
+
+def refusal(call, *arguments, **named):
+    try:
+        call(*arguments, **named)
+    except Refused as e:
+        return e
+
+e = refusal(lecture.complete, by="L1")
+e.code, e.message                                               # → ('NOT_ALLOWED', 'L1 may not complete lecture#1')
+e = refusal(me.start, "c-3", "sqlCourse", {"LEARNER": ["L1"], "GUEST": ["G"]})
+e.code, e.details
+# → ('INVALID_VALUE', {'problems': {'people.GUEST': 'unknown role GUEST', 'people.TRAINER': 'main needs 1..1 TRAINER, not 0'}})
+```
+
+### Time
+
+All that is due takes effect before the engine answers anything, so there is nothing to call when a deadline passes. `advance` takes a duration, a moment, or nothing: then time goes to the next moment at which something happens by itself.
+
+```python
+lecture.complete(by="T")["status"]                              # → 'ACCEPTED'
+me.serve_once(lambda work: {"ready": True}, "SERVICE")          # → 1
+solve = me.work("c-2")[0]
+engine.now.isoformat(), solve.dueAt                             # → ('2027-01-13T09:00:00+00:00', '2027-01-15T09:00:00Z')
+engine.advance("1d").isoformat()                                # → '2027-01-14T09:00:00+00:00'
+engine.advance().isoformat()                                    # → '2027-01-15T09:00:00+00:00'
+refusal(solve.complete, by="L1").details                        # → {'reason': 'TIMED_OUT'}
+```
+
+Time never goes back: asking for that raises `ValueError`. Without `start` the engine uses the time of the computer, and `advance` puts it ahead of that.
+
+### A file
+
+With `path`, everything is kept in a file, and the next run goes on from there. The time that `advance` reached is kept too. One program at a time can use the file; it can also be the store of a [server](../src/engine/README.md#running-it) later.
+
+```python
+with LocalEngine("courses.db", start="2027-01-11T09:00:00Z") as first:
+    first.client().save_model(open("course.yaml").read())
+    first.client().start("c-1", "sqlCourse", {"TRAINER": ["T"], "LEARNER": ["L1"]})
+
+again = LocalEngine("courses.db")
+[w.id for w in again.client().work()]                           # → ['lecture#1']
+again.close()
+```
+
+### Several adapters
+
+To try out an adapter, or permissions, give a configuration, and rules that send the work to the adapters. Each client then sees only its own work, and may do only what its adapter may:
+
+```python
+several = LocalEngine(config="""
+adapters:
+  console: { authors: true, manages: true }
+  sandboxes: {}
+""", start="2027-01-11T09:00:00Z")
+console, sandboxes = several.client("console"), several.client("sandboxes")
+rules = """
+course: main
+routes:
+  - { kind: SERVICE, to: sandboxes }
+  - { to: console }
+"""
+console.save_model(open("course.yaml").read(), rules)["status"]                         # → 'ACCEPTED'
+console.start("c-1", "sqlCourse", {"TRAINER": ["T"], "LEARNER": ["L1"]})["status"]      # → 'ACCEPTED'
+console.work()[0].complete(by="T")["status"]                    # → 'ACCEPTED'
+[w.activity for w in console.work()], [w.activity for w in sandboxes.work()]            # → ([], ['prepare'])
+refusal(sandboxes.enrol, "c-1", "L2", ["LEARNER"]).code         # → 'NOT_ALLOWED'
+```
+
+## 4. Your own storage: `CourseApi`
+
+`lpmn_engine.CourseApi` executes one course at a time in memory. It has **no clock, threads, network or files**. The program that uses it, the *host*, passes commands and the time, and reads what is open. The same commands at the same times always give the same execution.
+
+Messages are dictionaries that can be written as JSON. Their full definition is in the API: [work items](lpmn-api.md#3-the-work-item), [commands and receipts](lpmn-api.md#4-commands), [events](lpmn-api.md#6-events).
+
+```python
+import json
+from lpmn_engine import CourseApi, ModelError, check_model, load_model
+
+TEXT = open("course.yaml").read()
+model, issues = check_model(TEXT)
+issues                                                          # → []
+```
+
+### Starting the course
 
 ```python
 course = CourseApi(model, "c-2027-01")
@@ -130,7 +254,7 @@ receipt["status"]                                 # → 'ACCEPTED'
 
 ### Answer the work
 
-By default the trainer completes what a trainer takes part in ([§4](#who-may-complete-the-work)):
+By default the trainer completes what a trainer takes part in ([below](#who-may-complete-the-work)):
 
 ```python
 def answer(id, at, work, actor=None, **outputs):
@@ -192,7 +316,7 @@ course.status                                     # → 'COMPLETED'
 course.course()["state"]["members"]["L1"]         # → {'score': 0.8, 'mastery': {'sqlSelect': 0.8}}
 ```
 
-## 3. Embedding it in an application
+### What the host must do
 
 The library decides what a command means for the course. The [gateway](lpmn-api.md#1-the-idea) of this repository does the rest; without it, the host must:
 
@@ -245,10 +369,6 @@ host.submit(start, "2027-01-11T09:05:00Z")["seq"]               # → 3
 
 It restores the course for each command, which is the simplest correct way. An application with much traffic keeps the object in memory, and restores it only after a restart or an exception. A real host also compares the content of a repeated `id`, as `submit` does.
 
-## 4. `CourseApi`
-
-`lpmn_engine.api.CourseApi` is one course. Messages are dictionaries that can be written as JSON. Their full definition is in the API: [work items](lpmn-api.md#3-the-work-item), [commands and receipts](lpmn-api.md#4-commands), [events](lpmn-api.md#6-events).
-
 ### Creating one
 
 ```text
@@ -274,10 +394,10 @@ Applies one command that arrived at `at`, an ISO 8601 time, and returns its rece
 | `course.enrol` | | **`person`**, **`roles`**, `attributes` |
 | `work.contribute` | `work`, `actor` | **`outputs`**: hands them in, and the work stays open. Only for `PERFORM` and `AGENT` |
 | `work.complete` | `work`, `actor` | `outputs`: hands in the rest and completes the work |
-| `work.fail` | `work`, for agents also `actor` | **`code`**, `message`. Not for the work of people, nor for choices |
+| `work.fail` | `work`, `actor` | **`code`**, `message`. Not for the work of people, nor for choices |
 
 - `work` and `actor` are `{"id": "..."}`. The `ref` form of the API is resolved by the gateway and does not exist here; neither do `work.link`, `person.link` and `model.save`.
-- `actor` is needed for `PERFORM`, `CHOOSE` and `AGENT`. For `AGENT` it is the name of the agent profile.
+- `actor` is needed for `PERFORM` and `CHOOSE`. For `AGENT` it is the name of the agent profile, and may be left out if there is only one.
 - `agent`, optional, is the identifier of the agent that did the work, for work done for an agent profile.
 - For `CHOOSE` the only output is `option`; for `GENERATE` it is `process`.
 
@@ -305,7 +425,7 @@ Says that it is now `at`. Every timer due by then fires, in order. Returns `seq`
 | `now` | `datetime` or `None` | the course's time |
 | `next_wakeup` | `str` or `None` | when the next timer is due; `None` if there is none, or the course is not running |
 | `seq` | `int` | the number of the last event |
-| `model`, `course_id`, `engine` | | the model, the name, and the [`Engine`](#6-engine) underneath |
+| `model`, `course_id`, `engine` | | the model, the name, and the [`Engine`](lpmn-engine-internals.md#1-engine) underneath |
 
 ### `work(kind=None, activity=None, performer=None) → dict`
 
@@ -319,7 +439,7 @@ item["kind"], item["performers"]                                # → ('PERFORM'
 item["completeBy"]                                              # → ['T']
 ```
 
-A performer may only take part: whether they may complete the work is in `completeBy`. `accepts` has a JSON Schema for each output, from which a form can be built.
+Every item has the same [keys](lpmn-api.md#the-keys), but `refs` and `people` are added by the gateway. A performer may only take part: whether they may complete the work is in `completeBy`. `accepts` has a JSON Schema for each output, from which a form can be built.
 
 ### `course() → dict`
 
@@ -367,25 +487,6 @@ strict.work()["items"][0]["completeBy"]                         # → ['T', 'L1'
 ```
 
 If nobody plays the roles of a rule in an activity, any performer may act. That is why `solve`, which has no trainer, was completed by the learner. The class behind it is `lpmn_engine.engine.CompletionPolicy(model, raw)`, with the methods `completers(instance)`, `contributors(instance)` and `needs_all(instance)`.
-
-### Functions of the module
-
-| Function | Returns |
-| --- | --- |
-| `encode(value)` | a runtime value as JSON: people, groups and artifacts become ids, times become ISO 8601 in UTC, durations seconds such as `"90s"`. `TypeError` if it has no JSON form |
-| `schema(model, type, create=False, given=())` | the JSON Schema of a value of that type. With `create`, artifacts and groups are new ones, written out; otherwise they are ids. `given` names attributes that the model fills in |
-| `due(frame)` | the deadline that would end this work: its own or one around it |
-| `agent_id(command)` | the `agent` of a command, checked. Raises `Refused` |
-
-```python
-from datetime import timedelta
-from lpmn_engine.api import encode, schema
-from lpmn_engine.types import Type
-
-encode(timedelta(minutes=1, seconds=30))                        # → '90s'
-schema(model, Type.parse("Set<Human>"))
-# → {'type': 'array', 'items': {'type': 'string', 'description': 'id of a person', 'x-lpmn-type': 'Human'}}
-```
 
 ### Generated fragments
 
@@ -490,7 +591,7 @@ main.roles                                                      # → {'TRAINER'
 
 ### The nodes of a process
 
-All are dataclasses. Every node has `name`, `title` and `description`. Attributes that hold an expression have its parsed tree ([§8](#8-expressions-and-types)), durations are `timedelta`, and what is left out is `None` or empty.
+All are dataclasses. Every node has `name`, `title` and `description`. Attributes that hold an expression have its parsed tree ([internals §3](lpmn-engine-internals.md#3-expressions-and-types)), durations are `timedelta`, and what is left out is `None` or empty.
 
 | Class | Its own attributes |
 | --- | --- |
@@ -529,231 +630,30 @@ from lpmn_engine.model import activities
 [a.name for a in activities(main.sequence) if a.timeout]        # → ['solve']
 ```
 
-## 6. `Engine`
-
-`lpmn_engine.Engine` executes one course with Python calls instead of messages. `CourseApi` is built on it and is the better choice for applications. The engine alone is shorter in tests and simulations: it has no receipts, command ids or numbered events.
-
-```text
-Engine(model, agents=None, completion=None)
-```
-
-### Commands
-
-Each is applied completely, or raises [`Refused`](#10-errors) and changes nothing, except that a refused fragment is recorded. All but `start` need a running course.
-
-| Method | Does |
-| --- | --- |
-| `start(process, people, members=None, course=None, inputs=None, now="2027-01-11T09:00:00Z")` | starts the root process. `people` is role → ids; `members` and `course` give provided attributes |
-| `add_person(person, roles, data=None)` | enrols someone. Blocks already reached get no run for them |
-| `contribute(instance, outputs, by, agent_id=None)` | hands in outputs, all or none |
-| `complete(instance, outputs, by, agent_id=None)` | hands in the rest and completes |
-| `hand_in(instance, output, value, by)` | `contribute` with one output |
-| `done(instance, by)` | `complete` with nothing more to hand in |
-| `choose(choice, option, by)` | makes a choice |
-| `advance(to)` | moves the clock to a time, or by a duration such as `"7d"`. Unlike `tick`, it refuses to go back |
-| `service_succeeded(instance, outputs)`, `service_failed(instance, code)` | the answer of a service. A value of the wrong type is not refused: it is an error of the activity |
-| `agent_failed(instance, code, agent_id=None)` | the agents of an activity without performers give up |
-| `provide_fragment(instance, process, agent_id=None)` | a generated process. `instance` is the activity instance, `practice#1`, not the work item, `practice#1/1` |
-| `generation_failed(instance, detail="", agent_id=None)` | the generator gives up |
-
-### What is pending
-
-| Method | Returns |
-| --- | --- |
-| `tasks(person)` | the activity instances that this person performs. `KeyError` if unknown |
-| `open_instances(waiting_for=None)` | those that wait, for `PEOPLE`, `AGENTS`, `SERVICE`, `FRAGMENT`, `PROCESS` or `RESOURCES` |
-| `open_choices(person=None)` | the choices that are open, for everyone or one person |
-| `instance(id)` | one activity instance, also after it has ended, unless the course was restored since |
-| `next_timer()` | when the next timer is due, or `None` |
-
-### Attributes to read
-
-| Attribute | Content |
-| --- | --- |
-| `status`, `now` | as in `CourseApi`; `now` is a `datetime` |
-| `humans`, `groups`, `artifacts` | id → [record](#7-runtime-records) |
-| `course.attributes` | the course's own state |
-| `root` | the root process: `people`, `inputs`, `outputs`, `error` (code and detail, if it failed) |
-| `history` | the log, as `LogEntry` objects. `CourseApi.take_events()` empties it |
-| `work`, `closed` | the open work items; those that ended, with the reason |
-| `generated` | the fragments received, as `GeneratedFragment` objects |
-
-Change them only through commands: the engine does not notice other changes.
-
-```python
-from lpmn_engine import Engine
-
-engine = Engine(model)
-engine.start("main", {"TRAINER": ["T"], "LEARNER": ["L1", "L2"]})
-engine.done("lecture#1", by="T")
-engine.service_succeeded("prepare#1", {"ready": True})
-engine.tasks("L1")                                              # → [solve#1]
-engine.complete("solve#1", {"query": {"rows": 12}}, by="L1")
-engine.advance("2d")                                            # L2 runs out of time
-engine.closed["solve#2"]                                        # → 'TIMED_OUT'
-engine.artifacts["Query#1"].authors                             # → [L1]
-print(engine.history[0])
-```
-
-### Inside
-
-The rest of the module is internal. Running work is a tree of *frames*, one for each executing node: `Frame` and its subclasses `ProcessFrame`, `SeqFrame`, `ActivityFrame`, `ChoiceFrame`, `IfFrame`, `ParallelFrame`, `ForEachFrame`, `RunFrame`, `RepeatFrame`, `WaitFrame` and `UpdateFrame`. Cancelling a frame cancels all below it. Other public-looking methods of `Engine`, such as `post`, `timer`, `log`, `jump`, `prepare`, `apply`, `register`, `navigate` and `fn_…`, are for frames and expressions. Do not call them from a host.
-
-## 7. Runtime records
-
-In `lpmn_engine.state`. They are the records of [runtime §1](lpmn-runtime.md). Two records are equal only if they are the same object, except `Prerequisite`, `LogEntry` and `Mastery`, which compare by content.
-
-| Class | Attributes |
-| --- | --- |
-| `Human` | `id`, `attributes`, `mastery` (competence → level) |
-| `Group` | `id`, `label`, `members`, `attributes` |
-| `Artifact` | `id`, `type`, `attributes`, `authors`, `agents`, `activity`, `produced_in`, `created_at`, `previous`, `content`, `agent_id` |
-| `Course` | `attributes` |
-| `Instance` | an activity instance: `id`, `activity`, `process`, `attempt`, `subject` (the member), `group`, `state`, `assignments` (role → people), `people`, `agents`, `uses`, `outputs`, `done_by`, `waiting_for`, `timed_out`, `agent_id`, `started_at`, `ended_at` |
-| `ChoiceInstance` | `id`, `options`, `choosers`, `subject`, `group`, `offered_at`, `state`, `branch`, `chosen_by` |
-| `GeneratedFragment` | `instance`, `uses`, `iteration`, `attempt`, `process`, `state`, `issues`, `status` (`BOUND` or `DISCARDED`), `valid`, `generator`, `agent_id`, `created_at` |
-| `LogEntry` | `at`, `action`, `target`, `actor`, `details`, `agent_id` |
-| `Prerequisite` | `index`, `goal` |
-| `Mastery` | a `dict`: the whole mastery map as a value of an expression |
-
-An `Instance` has the `state` `READY`, `RUNNING`, `COMPLETED`, `FAILED`, `SKIPPED` or `CANCELLED`. One that timed out is `COMPLETED`, with `timed_out` true.
-
-**Values that enter**
-
-| Name | Does |
-| --- | --- |
-| `Intake(model, humans, groups, artifacts)` | turns JSON-like values into runtime values. `value(type, raw, create=False)` converts one; with `create`, artifacts and groups are new ones |
-| `conform(model, type, value)` | returns a runtime value if it fits the type, with the promotions of metamodel §11 |
-| `timestamp(raw)` | an ISO 8601 text as a `datetime`. Without a time zone it is UTC |
-| `UNSET` | marks an attribute of a new group that will take its default |
-
-`value`, `conform` and `timestamp` raise `EvalError` for a value that does not fit.
-
-## 8. Expressions and types
-
-### `lpmn_engine.expr`
-
-| Function | Returns |
-| --- | --- |
-| `parse(source)` | the tree of an expression. A list is a set literal. Raises `ExprSyntaxError` |
-| `parse_effect(text)` | (target, `SET` or `ADD`, value) of an effect line |
-| `parse_path(text)` | (root, attribute, competence or `None`) of a state path |
-| `parse_duration(text)` | a `timedelta`, from `45min` or `7d`. Units: `s`, `min`, `h`, `d`, `w` |
-| `evaluate(tree, env)` | the value. Raises `EvalError` |
-| `evaluate_condition(tree, env)` | `True` or `False`; `null` counts as false |
-| `walk(tree)` | every part of a tree |
-| `outputs_read(tree)` | the names read as `$output.<name>` |
-| `depth(tree)` | how deep the tree is |
-| `as_set(value)` | the value as an `LSet`: `null` is the empty set, one value a set of one |
-| `is_number(value)`, `is_usable(number)` | whether it is a number, which a `Bool` is not; whether it can be stored |
-
-A tree is a tuple whose first item is its kind, such as `("lit", 3)`. Its form is internal.
-
-| Class | Is |
-| --- | --- |
-| `Env(host, process=None, member=None, group=None, variables=None)` | where an expression is evaluated. `host` is the engine; `variables` has names without `$`. `bind(name, value)` gives a copy with one more name |
-| `LSet(items)` | an immutable set that keeps its order. Two with the same elements are equal, whatever the order. `LSet.merge(values)` flattens sets and drops `null` |
-| `ElementRef(name)` | the value of `@name` |
-
-An expression without state needs no engine. For one that reads the course, a frame gives the environment:
-
-```python
-from lpmn_engine.expr import Env, LSet, evaluate, parse, parse_duration, parse_effect
-
-evaluate(parse("round(7 / 2) + 1"), Env(None))                  # → 5
-evaluate(parse("$attempt > 2"), Env(None, variables={"attempt": 3}))                # → True
-evaluate(parse("collect(m.score for m in people(LEARNER))"), engine.root.env())     # → []
-evaluate(parse("size(people(LEARNER))"), engine.root.env())     # → 2
-
-parse_effect("course.total += 1")                               # → (('course', 'total', None), 'ADD', ('lit', 1))
-parse_duration("1.5h")                                          # → datetime.timedelta(seconds=5400)
-LSet([1, 2, 2]) == LSet([2, 1])                                 # → True
-```
-
-`parse` checks only the grammar. Whether the names exist and the types fit is found by `Typing`.
-
-### `lpmn_engine.types`
-
-| Name | Is |
-| --- | --- |
-| `Type(base, is_set=False, optional=False)` | a type. `Type.parse("Set<Human>")` reads the notation, and `str(type)` writes it |
-| `Scope(roots, process, variables, output)` | what an expression may refer to where it stands. `bind(name, type)` gives a copy with one more name |
-| `Typing(model, kinds)` | the static types of one model. `kinds` is `model.source.kinds` |
-| `ENUMERATIONS`, `PRIMITIVES`, `ELEMENTS`, `BUILT_IN_TYPES` | the types that exist without being declared |
-| `PARAMETERS` | the functions of the language, with the types of their arguments |
-
-`typing.check(tree, scope, want=None)` returns the problems of an expression where the type `want` is expected, as texts. `typing.infer(tree, scope)` returns its type, or `None`. `typing.fits(found, want)` says whether one type can be used for another.
-
-```python
-from lpmn_engine.types import Scope, Typing
-
-typing = Typing(model, model.source.kinds)
-scope = Scope(roots=frozenset({"member", "course"}))
-str(typing.infer(parse("member.score"), scope))                 # → 'Real | null'
-typing.check(parse("member.score + 1"), scope, Type("Bool"))    # → ['expected Bool, found Real | null']
-typing.check(parse("member.grade"), scope)                      # → ['`member` has no attribute `grade`']
-```
-
-## 9. The other modules
-
-Hosts seldom need these: `check_model` and `CourseApi` call them.
-
-| Function | Does |
-| --- | --- |
-| `validate.validate(model, processes, source, fragment=False)` | the problems of a model that was read, by the rules of metamodel §12 |
-| `soundness.check(model, fragment, people, free)` | the reasons why a valid fragment could get stuck. `people` is role → people; `free` is how many of each limited resource and agent are free. It explores at most `MAX_STATES` states |
-| `snapshot.save(engine)` | the state of an engine as JSON. Unlike `CourseApi.save`, without `seq` |
-| `snapshot.restore(engine, document)` | puts it into a **new** `Engine` with the same model and settings |
-| `progress.progress(engine)` | how far each activity is ([API §2](lpmn-api.md#the-state-of-a-course)) |
-| `progress.runs(engine)` | the process instances that are running, other than the root |
-| `progress.reachable(engine)` | the names of the activities that can still start |
-| `progress.listed(model, root)` | the activities of a process and those it calls, with process and depth |
-| `progress.instances(engine, activity)` | how each instance of an activity stands |
-
-```python
-from lpmn_engine import snapshot
-from lpmn_engine.progress import reachable
-
-copy = Engine(model)
-snapshot.restore(copy, json.loads(json.dumps(snapshot.save(engine))))
-copy.now == engine.now                                          # → True
-sorted(reachable(copy))                                         # → ['discuss', 'grade']
-```
-
-## 10. Errors
+## 6. Errors
 
 | Exception | Is a | Raised by | Means |
 | --- | --- | --- | --- |
+| `lpmn_client.Refused` | `Exception` | the methods of a client that send a command | the engine refused it. Has `code`, `message`, `details`, and `ended` if the work or its course is over |
+| `lpmn_client.RequestError` | `Exception` | the methods of a client | the request itself is wrong, for example a course that does not exist, or a query that the adapter may not make. Has `status` and, for some, `code` |
+| `lpmn_client.Unavailable` | `Exception` | the same | the engine failed: the store cannot be written, or an unexpected error has occurred in the course. Has `command_id` |
+| `ValueError` | | `LocalEngine`, `client`, `advance` | a time or a name that is wrong, or an engine that is closed |
+| `lpmn_config.ConfigError` | `ValueError` | `LocalEngine` | the configuration is wrong |
+| `lpmn_store.StoreError` | `RuntimeError` | `LocalEngine`, `advance` | the file is in use or damaged, or cannot be written |
 | `ModelError` | `ValueError` | `load_model`, `read_model`, `read_fragment`, `load_yaml` | the model is not valid; see `issues` |
-| `Refused` | `Exception` | the methods of `Engine` | a command broke a rule. Has `code` and `details`. `CourseApi.submit` turns it into a receipt |
 | `ValueError` | | `CourseApi(...)`, `submit`, `tick`, `events` | a mistake of the host: a wrong completion policy, a time that is not ISO 8601, a position that is no longer in memory |
 | `snapshot.SnapshotError` | `ValueError` | `restore`, `save` | the document cannot be read, or the state cannot be saved |
-| `expr.ExprSyntaxError` | `ValueError` | the `parse…` functions | the text is not an expression |
-| `expr.EvalError` | `Exception` | `evaluate`, `conform`, `Intake`, `timestamp` | a value could not be computed or does not fit |
 
-```python
-try:
-    engine.done("grade#9", by="T")
-except Refused as e:
-    problem = e
-problem.code, str(problem)                                      # → ('NOT_OPEN', 'grade#9 is not open')
-
-engine.closed["lecture#1"]                                      # → 'COMPLETED'
-try:
-    engine.done("lecture#1", by="T")
-except Refused as e:
-    problem = e
-problem.code, problem.details                                   # → ('CLOSED', {'reason': 'COMPLETED'})
-```
+`CourseApi.submit` does not raise an exception for a refused command: it returns a receipt.
 
 An error **inside the course** is none of these. If an expression of the model cannot be evaluated or a service fails, the command is accepted, and the activity's `onError` runs. Without one the process fails, and `course()["error"]` says why.
 
-Any other exception is a bug of the engine. The object may then be half changed: discard it, and restore the last saved state.
+Any other exception of `CourseApi` is a bug of the engine. The object may then be half changed: discard it, and restore the last saved state.
 
-## 11. Limits
+## 7. Limits
 
-- One object is one course, used by one thread at a time.
-- Events and receipts stay in memory until `take_events()`.
+- A `CourseApi` is one course. It, and a client, are used by one thread at a time.
+- In a `CourseApi`, events and receipts stay in memory until `take_events()`.
 - A text is at most 1 MiB, and is nested at most 60 deep. An expression has at most 10,000 characters.
 - `save()` writes the whole state each time, not a difference.
 - Pausing, cancelling or changing a running course is not possible. What else is missing is in the [README of the engine](../src/engine/README.md#not-covered).

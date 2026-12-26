@@ -256,7 +256,16 @@ class Formats(unittest.TestCase):
                     api = CourseApi.restore(load_model(stored["model"]), "c", stored["snapshot"], completion=COMPLETION, agents={"bot": 1})
                     seq = api.seq
                     give(api, stored["after"], self, 100)
-                    self.assertEqual(api.events(after=seq), stored["events"])
+                    self.assertEqual(api.events(after=seq), [with_every_key(e) for e in stored["events"]])
+
+
+def with_every_key(event):
+    """Work items stored before 23 Dec 2026 lack the keys that did not apply to them (docs/lpmn-api.md §3, The keys)."""
+    if event["type"] != "work.opened":
+        return event
+    empty = {"uses": [], "resources": [], "agents": [], "capabilities": {}, "completeBy": [], "contributeBy": [], "doneBy": [],
+             "outputs": {}, "service": None, "input": None, "state": None}
+    return {**event, "data": {"work": {**empty, **event["data"]["work"]}}}
 
 
 def store_examples():

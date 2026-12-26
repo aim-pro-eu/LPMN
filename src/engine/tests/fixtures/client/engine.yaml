@@ -1,0 +1,5 @@
+adapters:
+  trainer-console: { authors: true, manages: true, observes: [facts] }
+  campus-lms:      {}
+  essay-grader:    {}
+  records:         { observes: [facts] }

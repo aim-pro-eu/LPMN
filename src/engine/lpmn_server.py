@@ -29,13 +29,12 @@ from lpmn_engine import Refused                                             # no
 from lpmn_engine.api import encode                                          # noqa: E402
 from lpmn_engine.state import timestamp                                     # noqa: E402
 from lpmn_config import ConfigError, EngineConfig                           # noqa: E402
-from lpmn_gateway import CourseStopped, Gateway                             # noqa: E402
+from lpmn_gateway import MAX_COMMAND, CourseStopped, Gateway                # noqa: E402
 from lpmn_store import Store, StoreError                                    # noqa: E402
 
 MODULES = ("app", "gateway", "dom", "values", "work", "courses", "models", "status", "artifacts")
 PAGES = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
          **{f"/{m}.js": (f"{m}.js", "text/javascript") for m in MODULES}}
-MAX_BODY = 1 << 20
 log = logging.getLogger("lpmn")
 
 
@@ -152,27 +151,12 @@ class Handler(BaseHTTPRequestHandler):
             return 200, kind, (pathlib.Path(__file__).resolve().parent / "console" / name).read_bytes()
         if path == "/console/access" and self.server.clock.demo:
             return 200, "application/json", self._access()
-        g, a, out = self.server.gateway, self._adapter(), None
-        def number(k):
-            if k in q and not (q[k].isdecimal() and len(q[k]) <= 18):
-                raise Problem(400, f"`{k}` is not a number")
-            return int(q[k]) if k in q else None
-
-        if path == "/events":
-            out = g.events(a, number("after"), number("limit"))
-        elif path == "/work":
-            out = g.work(a, **{k: q[k] for k in ("course", "kind", "activity", "performer") if k in q})
-        elif path == "/courses":
-            out = g.courses(a)
-        elif path.startswith("/courses/"):
-            out = g.course(a, unquote(path[len("/courses/"):]))
-        elif path == "/models":
-            out = g.models(a)
-        elif path.startswith("/models/"):
-            out = g.model(a, unquote(path[len("/models/"):]), number("version"))
-        elif path == "/clock":
-            out = {"now": self.server.clock.now(), "demo": self.server.clock.demo, "nextWakeup": g.next_wakeup}
-        else:
+        g, a = self.server.gateway, self._adapter()
+        if path == "/clock":
+            return 200, "application/json", {"now": self.server.clock.now(), "demo": self.server.clock.demo, "nextWakeup": g.next_wakeup}
+        kind, slash, name = path[1:].partition("/")
+        out = g.query(a, (kind, unquote(name)) if slash else (kind,), q)
+        if out is None:
             raise Problem(404, "no such page")
         return 200, "application/json", out
 
@@ -187,8 +171,8 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self, path, q):
         g, a = self.server.gateway, self._adapter()
         length = self.headers.get("Content-Length", "")
-        if not length.isdigit() or int(length) > MAX_BODY:
-            raise Problem(413 if length.isdigit() else 411, f"send at most {MAX_BODY} bytes, with a Content-Length")
+        if not length.isdigit() or int(length) > MAX_COMMAND:
+            raise Problem(413 if length.isdigit() else 411, f"send at most {MAX_COMMAND} bytes, with a Content-Length")
         body = self.rfile.read(int(length))
         if path == "/commands":
             try:

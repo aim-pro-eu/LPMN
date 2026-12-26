@@ -1,7 +1,5 @@
 """Interruptions at random points lose nothing and repeat nothing (SC-004). Slow: LPMN_SLOW_TESTS=1."""
 import contextlib
-import http.client
-import json
 import os
 import pathlib
 import random
@@ -14,6 +12,7 @@ import unittest
 
 from support import EXAMPLES, ROOT, check_store, slow, store_path
 import simulate
+from lpmn_client import Unavailable, connect
 from lpmn_engine import load_model
 from lpmn_gateway import Gateway
 from lpmn_store import Store
@@ -141,33 +140,25 @@ processes:
         self.server = subprocess.Popen([sys.executable, str(ROOT / "src/engine/lpmn_server.py"), "--config", str(self.config), "--store", self.path, "--port", "0"],
                                        stdout=subprocess.PIPE, text=True)
         line = self.server.stdout.readline()
-        self.port, self.token = re.search(r":(\d+)/#token=(\S+)", line).groups()
-
-    def ask(self, path, body=None):
-        c = http.client.HTTPConnection("127.0.0.1", int(self.port), timeout=10)
-        try:
-            c.request("POST" if body else "GET", path, body and json.dumps(body), {"Authorization": "Bearer " + self.token})
-            return json.loads(c.getresponse().read())
-        finally:
-            c.close()
+        port, token = re.search(r":(\d+)/#token=([^&\s]+)", line).groups()
+        self.client = connect(f"http://127.0.0.1:{port}", token, attempts=1)      # the test has to notice each lost answer
 
     def test_kills(self):
         rng = random.Random(1)
         self.run_server()
         learners = [f"L{i}" for i in range(self.PEOPLE)]
-        receipt = self.ask("/commands", {"id": "start", "type": "course.start", "course": "c", "data": {"model": {"name": "queue"}, "people": {"LEARNER": learners}}})
-        self.assertEqual(receipt["status"], "ACCEPTED", receipt)
-        work = [(i["id"], i["member"]) for i in self.ask("/work")["items"]]
+        self.client.start("c", "queue", {"LEARNER": learners}, id="start")
+        work = [(w.id, w.member) for w in self.client.work()]
         accepted, kills, repeated = [], 0, 0
         for n, (id, person) in enumerate(work):
-            command = {"id": f"done-{id}", "type": "work.complete", "course": "c", "work": {"id": id}, "actor": {"id": person}, "data": {"outputs": {"v": n}}}
+            def hand_in(): return self.client.by_id("c", id).complete({"v": n}, by=person, id=f"done-{id}")["status"]
             if kills < self.KILLS and n % (self.PEOPLE // self.KILLS) == 0:
                 killer = subprocess.Popen([sys.executable, "-c", f"import os, time; time.sleep({rng.random() * 0.02}); os.kill({self.server.pid}, {signal.SIGKILL})"])
                 while True:                                                   # go on until it dies, then repeat the last one
                     try:
-                        self.assertEqual(self.ask("/commands", command)["status"], "ACCEPTED")
-                        self.ask("/work?performer=" + person)
-                    except (OSError, http.client.HTTPException):
+                        self.assertEqual(hand_in(), "ACCEPTED")
+                        self.client.work(performer=person)
+                    except Unavailable:
                         break
                     repeated += 1
                 killer.wait()
@@ -175,13 +166,13 @@ processes:
                 self.server.stdout.close()
                 kills += 1
                 self.run_server()
-            self.assertEqual(self.ask("/commands", command)["status"], "ACCEPTED")
+            self.assertEqual(hand_in(), "ACCEPTED")
             accepted.append(id)
         self.assertEqual(kills, self.KILLS)
-        closed = [e for e in self.ask("/events?after=0") if e["type"] == "work.closed"]
+        closed = [e for e in self.client.events(after=0) if e["type"] == "work.closed"]
         self.assertEqual(sorted(e["data"]["work"] for e in closed), sorted(accepted))     # every one, and once
         self.assertEqual({e["cause"] for e in closed}, {f"trainer-console/done-{id}" for id in accepted})
-        self.assertEqual(self.ask("/courses/c")["status"], "COMPLETED")
+        self.assertEqual(self.client.course("c")["status"], "COMPLETED")
         self.server.terminate()
         self.server.wait()
         self.server.stdout.close()

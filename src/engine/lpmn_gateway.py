@@ -21,6 +21,8 @@ import threading
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+import yaml
+
 from lpmn_engine import CourseApi, ModelError, Refused, check_model, read_model
 from lpmn_engine import model as M
 from lpmn_engine.api import agent_id, encode, schema
@@ -33,6 +35,7 @@ from lpmn_store import Store, StoreError, fingerprint, reduced
 WORK = ("work.opened", "work.updated", "work.closed")
 LINKS = ("work.link", "person.link")
 TICK = timedelta(microseconds=1)
+MAX_COMMAND = 1 << 20                                                        # bytes of JSON; checked by the host
 log = logging.getLogger("lpmn")
 
 
@@ -242,6 +245,28 @@ class Gateway:
                                           for m in self._store.models() if m["name"] == name],
                     "start": self._about(name, saved["version"])}
 
+    def query(self, adapter: str, path: Tuple[str, ...], given: Dict[str, str]) -> Any:
+        """A query by its path and parameters, all of them text, as in the transport binding (§9), such as
+        `("courses", name)`. None if there is no such query."""
+        def number(k):
+            if k in given and not (given[k].isdecimal() and len(given[k]) <= 18):
+                raise ValueError(f"`{k}` is not a number")
+            return int(given[k]) if k in given else None
+
+        if path == ("events",):
+            return self.events(adapter, number("after"), number("limit"))
+        if path == ("work",):
+            return self.work(adapter, **{k: given[k] for k in ("course", "kind", "activity", "performer") if k in given})
+        if path == ("courses",):
+            return self.courses(adapter)
+        if path == ("models",):
+            return self.models(adapter)
+        if len(path) == 2 and path[0] == "courses":
+            return self.course(adapter, path[1])
+        if len(path) == 2 and path[0] == "models":
+            return self.model(adapter, path[1], number("version"))
+        return None
+
     def _about(self, name: str, version: int) -> Optional[dict]:
         """None if this engine cannot read the version any more."""
         try:
@@ -269,10 +294,15 @@ class Gateway:
         """The store failed: nothing more is accepted until the gateway is opened again."""
         return self._broken
 
-    def tick(self, at: str) -> Optional[str]:
-        """Time has passed. To be called at `next_wakeup`, which it returns."""
+    def tick(self, at: str, keep: bool = False) -> Optional[str]:
+        """Time has passed. To be called at `next_wakeup`, which it returns. The store has the time of the last
+        thing that happened; with `keep` it gets this time also if nothing did."""
         with self._guard():
-            self._run(self._time(at))
+            now = self._time(at)
+            self._run(now)
+            if keep:
+                with self._step(now):
+                    pass
             return self.next_wakeup
 
     @property
@@ -468,12 +498,27 @@ class Gateway:
 
     def _save_model(self, e: _Entry):
         data = e.command.get("data")
-        if set(e.command) & {"course", "work", "actor"} or not isinstance(data, dict) or set(data) != {"model", "rules"}:
-            raise _invalid("the data of model.save is `model` and `rules`, and it names no course, work or actor")
-        texts = [_text(data[k], f"data.{k}") for k in ("model", "rules")]
-        model, _, warnings = checked(*texts, self.config)
-        version, new = self._store.save_model(model.name, *texts, encode(self.now), e.adapter, warnings)
-        self._finish(e, {**self._accepted(e), "model": {"name": model.name, "version": version, "new": new}, "warnings": warnings})
+        if set(e.command) & {"course", "work", "actor"} or not isinstance(data, dict) or not {"model"} <= set(data) <= {"model", "rules"}:
+            raise _invalid("the data of model.save is `model` and, if wanted, `rules`, and it names no course, work or actor")
+        given = {k: _text(v, f"data.{k}") for k, v in data.items()}
+        model, warnings = checked_model(given["model"])
+        made = {} if "rules" in given else {"rules": self._default_rules(model, e.adapter)}
+        texts = {**given, **made}
+        checked_rules(model, texts["rules"], self.config)
+        version, new = self._store.save_model(model.name, texts["model"], texts["rules"], encode(self.now), e.adapter, warnings)
+        self._finish(e, {**self._accepted(e), "model": {"name": model.name, "version": version, "new": new}, "warnings": warnings, **made})
+
+    def _default_rules(self, model: M.Model, adapter: str) -> str:
+        """The rules of a model that was sent without any (docs/lpmn-api.md §8, Default rules)."""
+        root, latest = _root(model), self._store.model(model.name)
+        if latest:
+            course = _course_of_default_rules(latest["rules"], adapter)
+            if course is None:
+                raise _no_default_rules(f"the latest version of {model.name} has rules of its own, which would be lost: send `rules`")
+            if course == root:
+                return latest["rules"]                                       # written differently, they would make a new version
+        name = yaml.safe_dump(adapter, default_style='"', allow_unicode=True, width=float("inf")).strip()
+        return yaml.safe_dump({"course": root}) + f"routes:\n  - {{ to: {name} }}\n"
 
     def _course(self, e: _Entry) -> _Course:
         name = _text(e.command.get("course"), "course")
@@ -511,8 +556,8 @@ class Gateway:
             saved = None
         if not saved:
             raise Refused(f"there is no model {name}" + ("" if version is None else f" with version {version}"), "UNKNOWN_MODEL")
-        model, rules, _ = checked(saved["model"], saved["rules"], self.config)
-        return saved["version"], model, rules
+        model, _ = checked_model(saved["model"])
+        return saved["version"], model, checked_rules(model, saved["rules"], self.config)
 
     def _answer(self, e: _Entry, early: bool = False):
         """Find the work and the person, then queue the command; or hold it while a link is missing."""
@@ -663,7 +708,7 @@ class Gateway:
             self._store.add_log(c.name, n, at, e["type"], e["cause"], e)
             if e["type"] == "work.opened":
                 w = e["data"]["work"]
-                route = c.rules.route(w["kind"], w["activity"], w.get("service"))
+                route = c.rules.route(w["kind"], w["activity"], w["service"])
                 self._store.open_work({"course": c.name, "id": w["id"], "activity": w["activity"], "member": w["member"], "group": w["group"],
                                        "kind": w["kind"], "adapter": route["to"], "hold": route["hold"],
                                        "opened_at": timestamp(w["openedAt"]), "due_at": timestamp(w["dueAt"]) if w["dueAt"] else None})
@@ -686,17 +731,46 @@ class Gateway:
         return item
 
 
-def checked(model: str, rules: str, config: EngineConfig) -> tuple:
-    """The model and the rules of two texts, and the warnings. Refused if they break a rule of this engine."""
-    parsed, issues = check_model(model)
+def checked_model(text: str) -> Tuple[M.Model, List[dict]]:
+    """The model of a text, and the warnings. Refused if it breaks a rule of this engine."""
+    model, issues = check_model(text)
     problems = [i.as_json() for i in issues]
     errors = [str(i) for i in issues if i.severity == "ERROR"]
     if errors:
         raise Refused(f"the model has {len(errors)} problems, such as: {errors[0]}", "INVALID_MODEL", problems=problems)
+    return model, problems
+
+
+def checked_rules(model: M.Model, text: str, config: EngineConfig) -> DeploymentRules:
     try:
-        return parsed, DeploymentRules(parsed, rules, config), problems
+        return DeploymentRules(model, text, config)
     except ConfigError as e:
         raise Refused(str(e), "INVALID_RULES", problems=e.problems) from e
+
+
+def _root(model: M.Model) -> str:
+    """The only process that no other process of the model uses."""
+    used = {name for p in model.processes.values() for a in M.activities(p.sequence)
+            for name in (a.calls, a.adaptive and a.adaptive.fallback)}
+    candidates = [name for name in model.processes if name not in used]
+    if len(candidates) != 1:
+        found = f"several processes can be the course ({', '.join(candidates)})" if candidates else "every process is used by another one"
+        raise _no_default_rules(f"{found}: send `rules` that name the course")
+    return candidates[0]
+
+
+def _course_of_default_rules(text: str, adapter: str) -> Optional[str]:
+    """The root process, if these rules say no more than the default rules of this adapter do."""
+    try:
+        rules = M.load_yaml(text)
+    except ModelError:                                                       # an older engine may have accepted it
+        return None
+    if isinstance(rules, dict) and set(rules) == {"course", "routes"} and rules["routes"] == [{"to": adapter}]:
+        return rules["course"]
+    return None
+
+
+def _no_default_rules(message: str) -> Refused: return Refused(message, "INVALID_RULES", problems=[message])
 
 
 def _named(value, name) -> Tuple[str, str]:

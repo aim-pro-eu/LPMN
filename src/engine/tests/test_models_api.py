@@ -1,7 +1,9 @@
 """Saving, listing and fetching models through the API (docs/lpmn-api.md §2, §4 and §8; FR-018, FR-019)."""
+import contextlib
+import json
 import unittest
 
-from support import FIXTURES, MINIMAL, check_store
+from support import EXAMPLES, FIXTURES, MINIMAL, check_store
 from test_gateway import t
 from lpmn_config import EngineConfig
 from lpmn_engine import Refused, check_model
@@ -101,9 +103,72 @@ class Models(unittest.TestCase):
         self.refused(self.send("designer", "course.start", course="c", data={"model": {"name": "minimal"}}), "NOT_ALLOWED")
 
     def test_malformed(self):
-        for data in (None, 3, {}, {"model": MINIMAL}, {"model": MINIMAL, "rules": 3}, {"model": MINIMAL, "rules": RULES, "name": "x"}):
+        for data in (None, 3, {}, {"rules": RULES}, {"model": MINIMAL, "rules": None}, {"model": MINIMAL, "rules": 3}, {"model": MINIMAL, "rules": RULES, "name": "x"}):
             self.refused(self.send("designer", "model.save", data=data), "INVALID_COMMAND")
         self.refused(self.send("designer", "model.save", course="c", data={"model": MINIMAL, "rules": RULES}), "INVALID_COMMAND")
+
+    # -- without rules (docs/lpmn-api.md §8, Default rules)
+
+    def save_alone(self, model=MINIMAL, adapter="designer", id=None):
+        return self.send(adapter, "model.save", id, data={"model": model})
+
+    def test_default_rules(self):
+        """`designer` has no other permission than `authors`."""
+        rules = 'course: main\nroutes:\n  - { to: "designer" }\n'
+        first = self.save_alone(id="s")
+        self.assertEqual(first, {"command": "s", "status": "ACCEPTED", "warnings": [], "rules": rules,
+                                 "model": {"name": "minimal", "version": 1, "new": True}})
+        self.assertEqual(self.save_alone(id="s"), first)
+        self.assertEqual(self.g.model("designer", "minimal")["rules"], rules)
+        self.assertNotIn("rules", self.save(rules=rules))
+        self.assertEqual(self.start("c", {"name": "minimal"})["status"], "ACCEPTED")
+        self.assertEqual([i["activity"] for i in self.g.work("designer")["items"]], ["study"])
+        check_store(self, self.store)
+
+    def test_default_rules_saved_again(self):
+        """No new version, also if the latest one has the default rules in another form; its text is kept."""
+        written = "routes: [ to: designer ]  # everything\ncourse: main\n"
+        self.save(rules=written)
+        receipt = self.save_alone()
+        self.assertEqual((receipt["model"], receipt["rules"]), ({"name": "minimal", "version": 1, "new": False}, written))
+        self.assertEqual(self.save_alone(MINIMAL + "# second")["model"]["version"], 2)
+        renamed = self.save_alone(MINIMAL.replace("process: main", "process: other"))
+        self.assertEqual((renamed["model"]["version"], renamed["rules"].splitlines()[0]), (3, "course: other"))
+
+    def test_rules_that_someone_wrote_are_not_lost(self):
+        for rules in (RULES, "course: main\nroutes: [ { kind: PERFORM, to: designer }, { to: designer } ]",
+                      "course: main\nroutes: [ { to: designer, holdEarly: 1d } ]",
+                      "course: main\nroutes: [ { to: designer } ]\ncompletion: { default: ANY }"):
+            with self.subTest(rules):
+                self.save(rules=rules)
+                versions = len(self.store.models())
+                self.assertIn("latest version", self.refused(self.save_alone(), "INVALID_RULES")["message"])
+                self.assertEqual(len(self.store.models()), versions)
+
+    def test_the_root_process(self):
+        """The only one that no other process uses. Otherwise the message names the candidates."""
+        two = MINIMAL + "  - process: spare\n    sequence:\n      - { activity: read, type: STUDY, performers: [LEARNER] }\n"
+        receipt = self.refused(self.save_alone(two), "INVALID_RULES")
+        self.assertIn("main, spare", receipt["message"])
+        self.assertEqual(receipt["details"]["problems"], [receipt["message"]])
+        called = two.replace("{ activity: study, type: STUDY, performers: [LEARNER] }", "{ activity: study, calls: spare }")
+        self.assertEqual(self.save_alone(called)["status"], "ACCEPTED")
+        for path in [*EXAMPLES, FIXTURES / "adaptive.yaml"]:                 # fallbacks and handlers too
+            with self.subTest(path.name):
+                self.assertEqual(self.save_alone(path.read_text())["status"], "ACCEPTED")
+
+    def test_a_model_with_problems_is_no_matter_of_rules(self):
+        for bad in ("model: [", "model: m", MINIMAL.replace("type: STUDY", "colour: red")):
+            self.refused(self.save_alone(bad), "INVALID_MODEL")
+        self.refused(self.save_alone(adapter="console"), "NOT_ALLOWED")
+
+    def test_the_name_of_the_adapter_is_quoted(self):
+        for name in ("a: b", 'say "hi" # now', "null", "7", "é\\n🙂", "- x"):
+            with self.subTest(name), contextlib.closing(Store()) as store:
+                g = Gateway(EngineConfig(json.dumps({"adapters": {name: {"authors": True}}}, ensure_ascii=False)), store)
+                for n in (1, 2):
+                    receipt = g.submit(name, {"id": str(n), "type": "model.save", "data": {"model": MINIMAL}}, t("09:00:00"))
+                    self.assertEqual((receipt["status"], receipt["model"]["version"]), ("ACCEPTED", 1), receipt)
 
     def test_a_course_from_a_named_and_from_the_latest_version(self):
         self.save(), self.save(MINIMAL.replace("activity: study", "activity: read"))

@@ -3,6 +3,7 @@ import os
 import pathlib
 import sys
 import tempfile
+import threading
 import unittest
 
 TESTS = pathlib.Path(__file__).resolve().parent
@@ -47,3 +48,24 @@ def store_path(test: unittest.TestCase) -> str:
     folder = tempfile.TemporaryDirectory()
     test.addCleanup(folder.cleanup)
     return folder.name + "/courses.db"
+
+
+class FixedClock:
+    """A server's time that only the test moves."""
+    demo = False
+
+    def __init__(self, at: str): self.at = at
+
+    def now(self) -> str: return self.at
+
+
+def serving(test: unittest.TestCase, gateway, clock=None) -> str:
+    """Serve the gateway until the test ends, with the token `token-of-<adapter>` for each adapter; the address."""
+    from lpmn_server import Server                                           # not every user of this file needs it
+    server = Server(gateway, {a: f"token-of-{a}" for a in gateway.config.adapters})
+    server.clock = clock or server.clock
+    thread = threading.Thread(target=server.serve)
+    thread.start()
+    test.addCleanup(thread.join)
+    test.addCleanup(server.shutdown)
+    return f"http://127.0.0.1:{server.server_port}"

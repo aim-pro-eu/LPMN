@@ -78,7 +78,7 @@ class Load(unittest.TestCase):
     def run_server(self):
         self.server = subprocess.Popen([sys.executable, str(ROOT / "src/engine/lpmn_server.py"), "--config", str(self.config),
                                         "--store", self.path, "--port", "0"], stdout=subprocess.PIPE, text=True)
-        self.port, self.token = re.search(r":(\d+)/#token=(\S+)", self.server.stdout.readline()).groups()
+        self.port, self.token = re.search(r":(\d+)/#token=([^&\s]+)", self.server.stdout.readline()).groups()
         self.here, self.connections = threading.local(), []                  # one for each thread
 
     def stop(self):

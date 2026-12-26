@@ -1,0 +1,38 @@
+model: essayCourse
+agents:
+  - { name: grader, capabilities: [grading] }
+artifactTypes:
+  - { name: Essay, attributes: [ { name: words, type: Int } ] }
+state:
+  member:
+    - { name: essay, type: Essay | null }
+    - { name: score, type: Real | null }
+processes:
+  - process: main
+    roles: { TRAINER: 1, LEARNER: 1..* }
+    sequence:
+      - name: essays
+        forEach: people(LEARNER)
+        sequence:
+          - activity: writeEssay
+            title: "Write a short essay"
+            type: EXERCISE
+            performers: { LEARNER: member }
+            outputs: [ { name: text, type: Essay } ]
+            effects: [ member.essay = $output.text ]
+          - activity: gradeEssay
+            title: "Grade the essay from 0 to 1"
+            type: ASSESSMENT
+            agents: [grader]
+            uses: [member.essay]
+            outputs: [ { name: mark, type: Real } ]
+            effects: [ member.score = $output.mark ]
+            onError:
+              do:
+                activity: gradeByHand
+                title: "Grade the essay by hand"
+                type: ASSESSMENT
+                performers: [TRAINER]
+                uses: [member.essay]
+                outputs: [ { name: handMark, type: Real } ]
+                effects: [ member.score = $output.handMark ]

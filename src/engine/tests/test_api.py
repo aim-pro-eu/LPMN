@@ -157,6 +157,82 @@ class Commands(unittest.TestCase):
             self.assertEqual(a.submit(c, T0)["code"], "INVALID_COMMAND")
 
 
+class RefusedPeople(unittest.TestCase):
+    """Every problem of a start or an enrolment, by path (docs/lpmn-api.md §4)."""
+    TEXT = HEAD.replace("provided: true, default: false }", "provided: true, default: false }\n    - { name: hired, type: Int, provided: true }").replace(
+        "  course:\n", "  course:\n    - { name: site, type: String, provided: true }\n") + """
+  - process: main
+    roles: { TRAINER: 1, LEARNER: 1..2 }
+    inputs: [ { name: level, type: Int }, { name: pace, type: EModality, default: ONLINE_ASYNC }, { name: note, type: String | null } ]
+    sequence: [ { activity: a, type: STUDY, performers: [LEARNER] } ]
+"""
+    GOOD = {"process": "main", "people": {"TRAINER": ["T"], "LEARNER": ["L1"]},
+            "members": {"T": {"hired": 1}, "L1": {"hired": 2}}, "course": {"site": "s"}, "inputs": {"level": 1}}
+
+    def created(self):
+        a = CourseApi(load_model(self.TEXT), "c")
+        a.n = 0
+        return a
+
+    def problems(self, a, type_, data):
+        """After checking that the message has them all, and that nothing has changed."""
+        before = a.seq, a.course(), a.work()
+        r = send(a, type_, data=data)
+        self.assertEqual((r["status"], r["code"]), ("REFUSED", "INVALID_VALUE"), r)
+        self.assertEqual(r["message"], "; ".join(r["details"]["problems"].values()))
+        self.assertEqual((a.seq, a.course(), a.work()), before)
+        return r["details"]["problems"]
+
+    def test_start(self):
+        a = self.created()
+        people, members = self.GOOD["people"], self.GOOD["members"]
+        for change, path, message in (
+                ({"people": {**people, "BOSS": ["B"]}, "members": {**members, "B": {"hired": 1}}}, "people.BOSS", "unknown role BOSS"),
+                ({"people": {"TRAINER": ["T"]}}, "people.LEARNER", "main needs 1..2 LEARNER, not 0"),
+                ({"people": {**people, "TRAINER": ["T", "L1"]}}, "people.TRAINER", "main needs 1..1 TRAINER, not 2"),
+                ({"members": {**members, "L1": {"hired": 1, "n": 3}}}, "members.L1.n", "n is not a provided attribute of L1"),
+                ({"members": {"T": {"hired": 1}}}, "members.L1.hired", "L1 has no value for the provided attribute hired"),
+                ({"members": {**members, "L1": {"hired": "x"}}}, "members.L1.hired", "hired of L1: 'x' is not a Int"),
+                ({"course": {"site": "s", "x": 1}}, "course.x", "x is not a provided attribute of the course"),
+                ({"course": {}}, "course.site", "the course has no value for the provided attribute site"),
+                ({"course": {"site": 1}}, "course.site", "site of the course: 1 is not a String"),
+                ({"inputs": {}}, "inputs.level", "the input level is required"),
+                ({"inputs": {"level": "x"}}, "inputs.level", "the input level: 'x' is not a Int")):
+            with self.subTest(path=path, message=message):
+                self.assertEqual(self.problems(a, "course.start", {**self.GOOD, **change}), {path: message})
+        self.assertEqual(send(a, "course.start", data=self.GOOD)["status"], "ACCEPTED")
+
+    def test_several_at_once(self):
+        found = self.problems(self.created(), "course.start", {"process": "main", "people": {"LEARNER": ["L1", "a.b"], "BOSS": []}, "members": {"L1": {"vip": 1}}})
+        self.assertEqual(list(found), ["people.BOSS", "people.TRAINER", "members.L1.vip", "members.L1.hired", "members.a.b.hired", "course.site", "inputs.level"])
+
+    def test_enrol(self):
+        a = self.created()
+        send(a, "course.start", data=self.GOOD)
+        good = {"person": "L2", "roles": ["LEARNER"], "attributes": {"hired": 1}}
+        for change, problems in (
+                ({"person": "L1"}, {"person": "L1 already takes part"}),
+                ({"roles": ["BOSS"]}, {"roles.BOSS": "unknown role BOSS"}),
+                ({"roles": ["TRAINER"]}, {"roles.TRAINER": "there is no place for another TRAINER"}),
+                ({"attributes": {}}, {"attributes.hired": "L2 has no value for the provided attribute hired"}),
+                ({"attributes": {"hired": "x", "n": 1}, "roles": ["LEARNER", "BOSS"]},
+                 {"roles.BOSS": "unknown role BOSS", "attributes.n": "n is not a provided attribute of L2", "attributes.hired": "hired of L2: 'x' is not a Int"})):
+            with self.subTest(change=change):
+                self.assertEqual(self.problems(a, "course.enrol", {**good, **change}), problems)
+        self.assertEqual(send(a, "course.enrol", data=good)["status"], "ACCEPTED")
+
+    def test_a_wrong_form_has_no_problems(self):
+        a = self.created()
+        for change in ({"people": []}, {"people": {"LEARNER": "L1"}}, {"members": {"L1": 3}}, {"inputs": 7}):
+            r = send(a, "course.start", data={**self.GOOD, **change})
+            self.assertEqual((r["code"], "details" in r), ("INVALID_COMMAND", False))
+
+    def test_what_is_ignored(self):
+        """As before: an input that the process does not have, and attributes of someone who does not take part."""
+        r = send(self.created(), "course.start", data={**self.GOOD, "inputs": {"level": 1, "other": 2}, "members": {**self.GOOD["members"], "X": {"no": 1}}})
+        self.assertEqual(r["status"], "ACCEPTED")
+
+
 class Policy(unittest.TestCase):
     def test_the_trainer_by_default(self):
         a = api(BOTH)
@@ -233,6 +309,62 @@ class Kinds(unittest.TestCase):
         self.assertEqual(send(a, "work.fail", "g#1", "L1", data={"code": "X"})["code"], "NOT_ALLOWED")
         send(a, "work.fail", "g#1", "bot", data={"code": "X"})
         self.assertEqual(ids(a), ["r#1"])
+
+    def test_the_actor_may_be_left_out_for_one_profile(self):
+        """docs/lpmn-api.md §4, Actor"""
+        body = "- { activity: g, type: ASSESSMENT, agents: [%s], outputs: [ { name: s, type: Real }, { name: u, type: Real } ], effects: [ course.x = 1 ], onError: { do: { activity: r, type: STUDY, performers: [TRAINER] } } }"
+        for commands in ([("work.contribute", {"outputs": {"s": 0.5}}), ("work.complete", {"outputs": {"u": 1}})], [("work.fail", {"code": "X"})]):
+            without, named = api(body % "bot", 1), api(body % "bot", 1)
+            for type_, data in commands:
+                with self.subTest(type_):
+                    self.assertEqual(send(without, type_, "g#1", agent="model-7", data=data)["status"], "ACCEPTED")
+                    send(named, type_, "g#1", "bot", agent="model-7", data=data)
+            self.assertEqual(without.events(), named.events())
+
+    def test_the_actor_is_needed_otherwise(self):
+        head = HEAD.replace("agents: [ ", "agents: [ { name: second }, ")
+        def course(body):
+            a = CourseApi(load_model(head + "  - process: main\n    sequence: [ " + body + " ]"), "c")
+            a.n = 0
+            send(a, "course.start", data={"process": "main", "people": {"TRAINER": ["T"], "LEARNER": ["L1"]}})
+            return a
+        out = "outputs: [ { name: s, type: Real } ]"
+        for body, work, outputs in (("{ activity: g, type: ASSESSMENT, agents: [bot, second], %s }" % out, "g#1", {"s": 1}),
+                                    ("{ activity: g, type: ASSESSMENT, performers: [LEARNER], agents: [bot], %s }" % out, "g#1", {"s": 1}),
+                                    ("{ name: pick, choice: { Yes: [], No: [] }, by: people(TRAINER) }", "pick#1", {"option": "Yes"})):
+            a = course(body)
+            for type_, data in (("work.complete", {"outputs": outputs}), ("work.contribute", {"outputs": outputs}), ("work.fail", {"code": "X"})):
+                with self.subTest(body, type=type_):
+                    r = send(a, type_, work, data=data)
+                    self.assertEqual((r["status"], r["code"]), ("REFUSED", "NOT_ALLOWED" if type_ == "work.fail" and "second" not in body else "INVALID_COMMAND"))
+        a = course("{ activity: g, type: ASSESSMENT, agents: [bot] }")
+        self.assertEqual(send(a, "work.complete", "g#1", actor=None)["code"], "INVALID_COMMAND")     # it was not left out
+        self.assertEqual(send(a, "work.complete", "g#1", "second")["code"], "NOT_ALLOWED")
+
+    def test_every_kind_has_the_same_keys(self):
+        """docs/lpmn-api.md §3, The keys. The gateway adds `refs` and `people`."""
+        a = api("""
+- parallel:
+    one: [ { activity: p, type: STUDY, performers: [LEARNER] } ]
+    two: [ { activity: g, type: ASSESSMENT, agents: [bot] } ]
+    three: [ { activity: s, invokes: lms, with: { sent: "1" } } ]
+    four: [ { activity: f, goals: [G1], performers: [LEARNER], adaptive: { generator: bot, until: course.x > 0 } } ]
+    five: [ { name: pick, choice: { Yes: [], No: [] }, by: people(TRAINER) } ]
+""")
+        items = {i["kind"]: i for i in a.work()["items"]}
+        self.assertEqual(set(items), {"PERFORM", "AGENT", "SERVICE", "GENERATE", "CHOOSE"})
+        empty = {"agents": [], "capabilities": {}, "completeBy": [], "contributeBy": [], "doneBy": [], "outputs": {}, "service": None, "input": None, "state": None}
+        applies = {"PERFORM": {"completeBy", "contributeBy"}, "AGENT": {"agents", "capabilities", "completeBy", "contributeBy", "state"},
+                   "SERVICE": {"service", "input"}, "GENERATE": {"capabilities", "input"}, "CHOOSE": {"completeBy"}}
+        always = {"id", "course", "kind", "activity", "title", "description", "attempt", "openedAt", "accepts", "member", "group", "dueAt",
+                  "performers", "uses", "resources"}
+        for kind, item in items.items():
+            with self.subTest(kind):
+                self.assertEqual(set(item), always | set(empty))
+                self.assertEqual({k for k in empty if item[k] != empty[k]}, applies[kind])
+        self.assertEqual({e["data"]["work"]["id"]: e["data"]["work"] for e in of(a, "work.opened")}, {i["id"]: i for i in items.values()})
+        items["CHOOSE"]["uses"].append("x")
+        self.assertEqual(a.work(kind="CHOOSE")["items"][0]["uses"], [], "each item has values of its own")
 
     def test_agent_sees_only_the_state_of_its_work(self):
         """runtime §3.4.2"""

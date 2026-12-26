@@ -29,22 +29,21 @@ export async function aboutModel({ name, version }) {
   return state.models.get(key);
 }
 
-/** Where a refusal belongs: the field its message names (`course.start` gives no `details`, but its
-    message names the role, the person, "the course" or `course`), or null for above the buttons. */
-function placeOf(message, places) {
-  const said = new Set(message.split(/[^\w-]+/));
-  for (const [names, node] of places) if (names.some(n => /^[\w-]+$/.test(n) ? said.has(n) : message.includes(n))) return node;
-  return null;
+/** Show each problem, by its path (docs/lpmn-api.md §4), at the field it belongs to; those without one above
+    the buttons. `places` are pairs of a path, or the beginning of one, and a node. What was typed stays. */
+function refuse(problems, places, note) {
+  for (const old of document.querySelectorAll("#dialog .field-error")) old.remove();
+  const rest = [];
+  for (const [path, message] of Object.entries(problems).reverse()) {              // each goes before the one placed last
+    const [, node] = places.find(([start]) => path === start || path.startsWith(start + ".")) || [];
+    if (node) node.after(el("p", { className: "bad field-error", role: "alert" }, message));
+    else rest.unshift(message);
+  }
+  throw new Error(rest.join("; ") || note);
 }
 
-/** Show `message` after `node`, or throw it so the dialog shows it above the buttons; what was typed stays. */
-function refuse(message, places) {
-  for (const old of document.querySelectorAll("#dialog .field-error")) old.remove();
-  const node = placeOf(message, places);
-  if (!node) throw new Error(message);
-  node.after(el("p", { className: "bad field-error", role: "alert" }, message));
-  throw new Error("Not started: see the note above.");
-}
+/** The problems of a refused start or enrolment; one that has no path is about the message as a whole. */
+const problemsOf = receipt => (receipt.details || {}).problems || { [receipt.code === "ALREADY_STARTED" ? "name" : ""]: explain(receipt) };
 
 /** Start a course of a model version (the latest if none is given). */
 export async function startDialog(chosen, version) {
@@ -74,11 +73,12 @@ export async function startDialog(chosen, version) {
     ...roleFields.map(([, node]) => node), table.node, ownBox, inputBox,
   ], "Start", async () => {
     const name = course.value.trim(), [own, inputs] = extra.map(([, parts]) => collect(parts) || {});
-    const places = [[["`course`", "already started"], nameField], ...roleFields.map(([r, node]) => [[r], node]),
-      [all().map(p => p.id), table.node], [["the course"], ownBox], [["input", "inputs"], inputBox]];
-    if (!name) refuse("Give the course a name.", places);
+    const places = [["name", nameField], ...roleFields.map(([r, node]) => ["people." + r, node]),
+      ["members", table.node], ["course", ownBox], ["inputs", inputBox]];
+    const note = "Not started: see the notes above.";
+    if (!name) refuse({ name: "Give the course a name." }, places, note);
     const receipt = await send("course.start", { course: name, data: { model, people: Object.fromEntries(roles.map(([r, , , area]) => [r, parsePeople(area.value).map(p => p.id)]).filter(([, ps]) => ps.length)), members: table.get(), course: own, inputs } });
-    if (receipt.status !== "ACCEPTED") refuse(explain(receipt), places);
+    if (receipt.status !== "ACCEPTED") refuse(problemsOf(receipt), places, note);
     remember(name, all());
     if (state.course !== name) state.selected = null;
     state.course = name;
@@ -89,12 +89,13 @@ export function enrolDialog() {
   const who = el("input", { id: "person", placeholder: "L9 Anna", oninput: () => table.draw() });
   const role = el("select", { id: "role" }, ...Object.keys(state.about.roles).map(r => el("option", { value: r, selected: r === "LEARNER" }, words(r))));
   const one = () => parsePeople(who.value).slice(0, 1), table = attributesTable(state.about, one);
-  dialog("Add a person", [el("div", { className: "field" }, el("label", { htmlFor: "person" }, "Id, then the name"), who),
-    el("div", { className: "field" }, el("label", { htmlFor: "role" }, "Role"), role), table.node], "Add", async () => {
+  const whoField = el("div", { className: "field" }, el("label", { htmlFor: "person" }, "Id, then the name"), who);
+  const roleField = el("div", { className: "field" }, el("label", { htmlFor: "role" }, "Role"), role);
+  dialog("Add a person", [whoField, roleField, table.node], "Add", async () => {
     const [p] = one();
     if (!p) throw new Error("Give an id.");
     const receipt = await send("course.enrol", { data: { person: p.id, roles: [role.value], attributes: table.get()[p.id] || {} } });
-    if (receipt.status === "REFUSED") throw new Error(explain(receipt));
+    if (receipt.status === "REFUSED") refuse(problemsOf(receipt), [["person", whoField], ["roles", roleField], ["attributes", table.node]], "Not added: see the notes above.");
     remember(state.course, [p]);
   });
 }

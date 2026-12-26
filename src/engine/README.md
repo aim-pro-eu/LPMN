@@ -76,20 +76,26 @@ The measured results are in the [quickstart](../../specs/001-lpmn-execution-engi
 | [lpmn_config.py](lpmn_config.py) | the engine configuration and the deployment rules |
 | [lpmn_gateway.py](lpmn_gateway.py) | many courses and adapters: references, early and late commands, routes, permissions, clock |
 | [lpmn_store.py](lpmn_store.py) | the SQLite file |
+| [lpmn_client.py](lpmn_client.py) | the client for adapters in Python: commands, work, events, sending again, serving work with a function. Standard library only, so it can be copied alone |
+| [lpmn_local.py](lpmn_local.py) | the local engine: a gateway with its store and time inside a program, used through the same client |
 | [lpmn_server.py](lpmn_server.py), [lpmn_admin.py](lpmn_admin.py) | HTTP, and the operator's commands |
 | [console/](console/app.js) | the trainer console, a web page without dependencies, in ES modules: `app.js` the page and its views, `gateway.js` access, calls and the event feed, `dom.js` elements and form controls, `values.js` values as the API writes them, `work.js` open work, `courses.js` starting courses and adding people, `models.js` upload and versions, `status.js` the status of a course, `artifacts.js` its artifacts |
 | [simulate.py](simulate.py) | plays the scenarios through the gateway, with synthetic people, agents and LMS |
 
-The package `lpmn_engine` has no clock, threads, network or database. It can be used alone:
+The same engine runs inside a Python program, without a server, configuration or tokens:
 
 ```python
-api = CourseApi(load_model(text), "c-2027-01", completion={"default": "TRAINER"})
-api.submit({"id": "1", "type": "course.start", "data": {"process": "main", "people": {"TRAINER": ["T"], "LEARNER": ["L1"]}}},
-           at="2027-01-11T09:00:00Z")                 # → receipt
-api.work(performer="L1")["items"]                     # what L1 can do now
-api.tick("2027-01-18T09:00:00Z")                      # time has passed; due timers fire in order
-saved = api.save()                                    # JSON; CourseApi.restore(model, course, saved, completion=...) goes on from it
+from lpmn_local import LocalEngine
+
+with LocalEngine(start="2027-01-11T09:00:00Z") as engine:             # in memory; with a path, in a file
+    me = engine.client()
+    me.save_model(open("course.yaml").read())
+    me.start("c-1", "sqlCourse", {"TRAINER": ["T"], "LEARNER": ["L1"]})
+    me.work(activity="lecture")[0].complete(by="T")
+    engine.advance("7d")                                              # due timers fire in order
 ```
+
+How to use it is in the [library guide](../../docs/lpmn-engine-library.md), which also describes `CourseApi`, for programs that store courses themselves. The package `lpmn_engine` has no clock, threads, network or database; its modules are described in [the inside of the engine](../../docs/lpmn-engine-internals.md). To connect another system to a server, read the [adapters guide](../../docs/lpmn-adapters.md).
 
 - **Commands** are accepted completely or refused with a code.
 - **Each command is one transaction** of the gateway: the state of the course, its events, the work items and the receipt are written together, or not at all.
@@ -111,6 +117,7 @@ saved = api.save()                                    # JSON; CourseApi.restore(
 - **The Coloured Petri Net** of runtime §4 is not built. The engine is meant to behave like it, which is tested rule by rule and not proved.
 - **Stored fragments** are kept for audit. No command or page shows them.
 - Pausing or cancelling a course, changing the model or the rules of a running one, and erasing one person from a course. The API does not define them.
+- **The client** is only for Python, and for one thread at a time. Neither it nor the engine is an installable package.
 - TLS, accounts for several trainers, and more than one server. Put a web server with TLS in front of it.
 
 ## What the engine had to decide

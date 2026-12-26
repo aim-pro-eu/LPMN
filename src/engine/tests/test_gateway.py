@@ -364,6 +364,38 @@ class Commands(Case):
         self.assertIn("solve_1", [i["activity"] for i in g.work("console")["items"]])
 
 
+class Shorter(Case):
+    """What may be left out, and what a refusal says (docs/lpmn-api.md §3, §4)."""
+    AGENT = "- { activity: a, type: ASSESSMENT, agents: [bot], outputs: [ { name: v, type: Int } ], effects: [ course.x = $output.v ] }\n- { activity: z, type: STUDY, performers: [TRAINER] }"
+
+    def test_an_agents_work_without_an_actor(self):
+        """Held until its reference is linked, and sent again after that."""
+        self.open(self.AGENT)
+        command = dict(work={"ref": "q"}, data={"outputs": {"v": 5}})
+        self.ok(self.send("lms", "work.complete", "09:00:01", id="x", **command), "HELD")
+        self.ok(self.link("a#1", "q", "09:00:02"))
+        self.assertEqual(self.settled(), [("x", "ACCEPTED", None)])
+        self.assertEqual(self.state()["x"], 5)
+        again = self.ok(self.send("lms", "work.complete", "09:00:03", id="x", **command))
+        self.assertEqual(self.ok(self.send("lms", "work.complete", "09:00:04", id="x", **command)), again)
+        self.assertEqual([e["data"].get("actor") for e in self.g.events("records", 0) if e["type"] == "state.changed" and e["cause"]][-1:], ["bot"])
+
+    def test_the_keys_that_the_gateway_adds(self):
+        self.open(self.AGENT)
+        item, = self.g.work("lms")["items"]
+        self.assertEqual((item["refs"], item["people"], item["service"]), ([], {}, None))
+        self.assertEqual(self.g.events("lms", 0)[0]["data"]["work"], item)
+
+    def test_why_people_were_refused(self):
+        self.open(QUIZ)
+        r = self.send("console", "course.start", "09:00:01", course="d", data={"model": {"name": "testModel"}, "people": {"LEARNER": ["L1"]},
+                                                                                "members": {"L1": {"vip": 3}}, "course": {"x": 1}})
+        self.ok(r, "REFUSED", "INVALID_VALUE")
+        self.assertEqual(set(r["details"]["problems"]), {"members.L1.vip", "course.x"})
+        r = self.send("console", "course.enrol", "09:00:02", course="c", data={"person": "L1", "roles": ["BOSS"]})
+        self.assertEqual(self.ok(r, "REFUSED", "INVALID_VALUE")["details"], {"problems": {"person": "L1 already takes part", "roles.BOSS": "unknown role BOSS"}})
+
+
 class Storage(Case):
     def test_a_failed_write_stops_the_gateway(self):
         """The adapter gets no receipt, sends the command again, and it is applied once (FR-021)."""
@@ -390,6 +422,14 @@ class Storage(Case):
         self.assertEqual([e["seq"] for e in self.g.events("lms")], [1, 2])
         self.g.events("lms", 1)
         self.assertEqual([e["seq"] for e in Gateway(self.config, self.store).events("lms")], [2])
+
+    def test_a_limit_of_0_only_confirms(self):
+        """docs/lpmn-api.md §9"""
+        self.open(QUIZ)
+        self.assertEqual(self.g.events("lms", 0, limit=0), [])
+        self.assertEqual([e["seq"] for e in self.g.events("lms")], [1, 2])
+        self.assertEqual(self.g.events("lms", 1, limit=0), [])
+        self.assertEqual([e["seq"] for e in self.g.events("lms")], [2])
 
 
 if __name__ == "__main__":

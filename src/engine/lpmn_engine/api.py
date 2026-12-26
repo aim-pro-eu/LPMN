@@ -213,13 +213,13 @@ class CourseApi:
         outputs = _shape(d.get("outputs"), dict, "outputs")
         if not outputs:
             raise Refused("no outputs", "INVALID_COMMAND")
-        self.engine.contribute(work, outputs, self._actor(c), self._agent(c, kind))
+        self.engine.contribute(work, outputs, self._actor(c, kind), self._agent(c, kind))
 
     def _work_complete(self, c, d):
         work, kind = self._target(c)
         outputs, agent = _shape(d.get("outputs", {}), dict, "outputs"), self._agent(c, kind)
         if kind in ("PERFORM", "AGENT"):
-            return self.engine.complete(work, outputs, self._actor(c), agent)
+            return self.engine.complete(work, outputs, self._actor(c, kind), agent)
         if kind == "SERVICE":
             return self.engine.service_succeeded(work, outputs)
         name = "option" if kind == "CHOOSE" else "process"
@@ -229,7 +229,7 @@ class CourseApi:
         if outputs.get(name) is None:
             raise Refused(f"still to hand in: {name}", "INCOMPLETE", missing=[name])
         if kind == "CHOOSE":
-            self.engine.choose(work, outputs["option"], self._actor(c))
+            self.engine.choose(work, outputs["option"], self._actor(c, kind))
         else:
             self.engine.provide_fragment(self.engine.work[work].instance.id, outputs["process"], agent)
 
@@ -240,8 +240,9 @@ class CourseApi:
         if kind == "SERVICE":
             self.engine.service_failed(work, detail)
         elif kind == "AGENT":
-            if self._actor(c) not in self.engine.work[work].instance.agents:
-                raise Refused(f"{self._actor(c)} does not do {work}", "NOT_ALLOWED")
+            actor = self._actor(c, kind)
+            if actor not in self.engine.work[work].instance.agents:
+                raise Refused(f"{actor} does not do {work}", "NOT_ALLOWED")
             self.engine.agent_failed(work, detail, agent)
         elif kind == "GENERATE":
             self.engine.generation_failed(self.engine.work[work].instance.id, detail, agent)
@@ -256,15 +257,19 @@ class CourseApi:
         frame = self.engine._open(work)
         return work, self._kind(frame)
 
-    @staticmethod
-    def _actor(c) -> str:
+    def _actor(self, c, kind) -> str:
+        """Who did the work. It may be left out if only one agent profile can have done it (API §4)."""
+        if "actor" not in c and kind == "AGENT":
+            profiles = self.engine.work[c["work"]["id"]].instance.agents
+            if len(profiles) == 1:
+                return profiles[0]
         return _shape(_shape(c.get("actor"), dict, "actor").get("id"), str, "actor.id")
 
     def _agent(self, c, kind) -> Optional[str]:
         """Who did the work, if it was done for an agent profile (API §4)."""
         agent = agent_id(c)
         if agent is not None and kind not in ("AGENT", "GENERATE"):
-            if kind != "PERFORM" or self._actor(c) not in self.engine.work[c["work"]["id"]].instance.agents:
+            if kind != "PERFORM" or self._actor(c, kind) not in self.engine.work[c["work"]["id"]].instance.agents:
                 raise Refused("`agent` is only for work that is done for an agent profile", "INVALID_COMMAND")
         return agent
 
@@ -373,11 +378,14 @@ class CourseApi:
         kind, eng, node = self._kind(frame), self.engine, frame.node
         item = {"id": id, "course": self.course_id, "kind": kind, "activity": node.name, "title": node.title,
                 "description": node.description, "member": encode(frame.member), "group": encode(frame.group),
-                "dueAt": encode(due(frame))}
+                "dueAt": encode(due(frame)),
+                # what does not apply to the kind stays empty (API §3, The keys)
+                "uses": [], "resources": [], "agents": [], "capabilities": {}, "completeBy": [], "contributeBy": [],
+                "doneBy": [], "outputs": {}, "service": None, "input": None, "state": None}
         if kind == "CHOOSE":
             c = frame.choice
             return {**item, "attempt": 1, "performers": {"CHOOSER": encode(c.choosers)},
-                    "completeBy": encode(c.choosers), "uses": [], "openedAt": encode(c.offered_at),
+                    "completeBy": encode(c.choosers), "openedAt": encode(c.offered_at),
                     "accepts": {"option": {"type": "String", "required": True,
                                            "schema": {"type": "string", "enum": c.options}}}}
         i = frame.instance

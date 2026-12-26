@@ -80,6 +80,10 @@ class Http(unittest.TestCase):
         closed = [e for e in self.ask("/events?after=0")[1] if e["type"] == "work.closed"]
         self.assertEqual([e["cause"] for e in closed], ["trainer-console/2"])
         self.assertEqual(len(self.ask("/events?after=0&limit=2")[1]), 2)
+        self.assertEqual([self.ask("/work?performer=" + p)[1]["items"] == [] for p in ("L1", "nobody")], [False, True])
+        first = self.ask("/events?limit=1")[1][0]["seq"]
+        self.assertEqual(self.ask(f"/events?after={first}&limit=0"), (200, []))
+        self.assertGreater(self.ask("/events?limit=1")[1][0]["seq"], first)
 
     def test_who_may(self):
         self.start()

@@ -104,7 +104,7 @@ class Rules(unittest.TestCase):
         blocks = [re.sub(f"^{indent}", "", text, flags=re.M) for indent, text in found]
         configs = [EngineConfig(b) for b in blocks if b.startswith("adapters:")]
         rules = [b.replace("agents: { grader: 5 }", "#") for b in blocks if b.startswith("course:")]
-        self.assertEqual((len(configs), len(rules)), (2, 2))
+        self.assertEqual((len(configs), len(rules)), (2, 3))
         model = load_model((ROOT / "docs/examples/SCN01-lpmn.yaml").read_text())
         for text in rules:
             DeploymentRules(model, text, configs[-1])                            # the one with all the adapters

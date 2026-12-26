@@ -14,7 +14,7 @@ import heapq
 import itertools
 from collections import Counter, deque
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import expr as X
 from . import model as M
@@ -734,12 +734,22 @@ def natural(text: str):
             for p in ("".join(g) for _, g in itertools.groupby(text, str.isdigit))]
 
 
+def cardinality_problems(definition: M.Process, people: Dict[str, LSet]) -> Dict[str, str]:
+    """By role: what is wrong with the number of its people."""
+    return {role: f"{definition.name} needs {lo}..{'*' if hi is None else hi} {role}, not {n}"
+            for role, (lo, hi) in definition.roles.items() for n in [len(people.get(role, ()))]
+            if n < lo or (hi is not None and n > hi)}
+
+
 def cardinality_problem(definition: M.Process, people: Dict[str, LSet]) -> Optional[str]:
-    for role, (lo, hi) in definition.roles.items():
-        n = len(people.get(role, ()))
-        if n < lo or (hi is not None and n > hi):
-            return f"{definition.name} needs {lo}..{'*' if hi is None else hi} {role}, not {n}"
-    return None
+    """The first one."""
+    return next(iter(cardinality_problems(definition, people).values()), None)
+
+
+def refuse_if(problems: Dict[str, str]):
+    """Problems of values, by path (docs/lpmn-api.md §4): all of them in one refusal."""
+    if problems:
+        raise Refused("; ".join(problems.values()), "INVALID_VALUE", problems=problems)
 
 
 # ---------------------------------------------------------------------------------------- policy
@@ -838,29 +848,24 @@ class Engine:
     @command
     def start(self, process: str, people: Dict[str, List[str]], members: Optional[Dict[str, dict]] = None,
               course: Optional[dict] = None, inputs: Optional[dict] = None, now: str = "2027-01-11T09:00:00Z"):
-        """Start the root process. `members` and `course` give the provided attributes."""
+        """Start the root process. `members` and `course` give the provided attributes. Refused with every
+        problem of people, attributes and inputs, by path."""
         if self.status != "CREATED":
             raise Refused("already started", "ALREADY_STARTED")
         if process not in self.model.processes:
             raise Refused(f"no process {process}")
-        definition, data = self.model.processes[process], members or {}
-        for role in people:
-            if role not in self.model.roles:
-                raise Refused(f"unknown role {role}")
-        began = timestamp(now)
+        definition, data, began = self.model.processes[process], members or {}, timestamp(now)
         ids = list(dict.fromkeys(p for ps in people.values() for p in ps))
-        made = {p: self._person(p, data.get(p, {})) for p in ids}
+        found = {p: self._provided("member", data.get(p, {}), p) for p in ids}
+        made = {p: Human(p, values) for p, (values, _) in found.items()}
         cast = {r: LSet(made[p] for p in ps) for r, ps in people.items()}
-        problem = cardinality_problem(definition, cast)
-        if problem:
-            raise Refused(problem)
-        attributes = self._provided(self.model.state["course"], course or {}, "the course")
-        values = {}
-        for k, f in definition.inputs.items():
-            if k in (inputs or {}):
-                values[k] = self._intake.value(f.type, inputs[k])
-            elif f.default is None and not f.type.optional:
-                raise Refused(f"the input {k} is required")
+        attributes, wrong = self._provided("course", course or {}, "the course")
+        values, wrong_inputs = self._inputs(definition, inputs or {})
+        refuse_if({**{f"people.{r}": f"unknown role {r}" for r in people if r not in self.model.roles},
+                   **{f"people.{r}": problem for r, problem in cardinality_problems(definition, cast).items()},
+                   **{f"members.{p}.{k}": problem for p, (_, problems) in found.items() for k, problem in problems.items()},
+                   **{f"course.{k}": problem for k, problem in wrong.items()},
+                   **{f"inputs.{k}": problem for k, problem in wrong_inputs.items()}})
         self.root = ProcessFrame(self, None, definition, cast, values)
         self.now, self.status = began, "RUNNING"
         self.humans.update(made)
@@ -872,17 +877,18 @@ class Engine:
 
     @command
     def add_person(self, person: str, roles: List[str], data: Optional[dict] = None):
-        """Add someone to the root process. Blocks already reached get no run for them (§3.3)."""
-        if person in self.humans:
-            raise Refused(f"{person} already takes part")
+        """Add someone to the root process. Blocks already reached get no run for them (§3.3). Refused with
+        every problem, by path."""
+        problems = {"person": f"{person} already takes part"} if person in self.humans else {}
         for r in roles:
-            if r not in self.model.roles:
-                raise Refused(f"unknown role {r}")
             hi = self.root.node.roles.get(r, (0, None))[1]
-            if hi is not None and len(self.root.people.get(r, ())) >= hi:
-                raise Refused(f"there is no place for another {r}")
-        human = self._person(person, data or {})
-        self.humans[person] = human
+            if r not in self.model.roles:
+                problems[f"roles.{r}"] = f"unknown role {r}"
+            elif hi is not None and len(self.root.people.get(r, ())) >= hi:
+                problems[f"roles.{r}"] = f"there is no place for another {r}"
+        values, wrong = self._provided("member", data or {}, person)
+        refuse_if({**problems, **{f"attributes.{k}": problem for k, problem in wrong.items()}})
+        human = self.humans[person] = Human(person, values)
         for r in roles:
             self.root.people[r] = LSet([*self.root.people.get(r, ()), human])
         self.log("PERSON_ENROLLED", person, roles=roles)
@@ -1163,22 +1169,34 @@ class Engine:
 
     # -- helpers of the commands
 
-    def _person(self, id: str, data: dict) -> Human:
-        return Human(id, self._provided(self.model.state["member"], data, id))
-
-    def _provided(self, fields: Dict[str, M.Field], data: dict, owner: str) -> Dict[str, Any]:
-        for k in data:
-            if k not in fields or not fields[k].provided:
-                raise Refused(f"{k} is not a provided attribute of {owner}")
-        out = {}
+    def _provided(self, root: str, data: dict, owner: str) -> Tuple[Dict[str, Any], Dict[str, str]]:
+        """The first values of someone's or the course's attributes, and the problems of those given, by attribute."""
+        fields, out = self.model.state[root], {}
+        problems = {k: f"{k} is not a provided attribute of {owner}" for k in data if k not in fields or not fields[k].provided}
         for k, f in fields.items():
-            if data.get(k) is not None:
-                out[k] = self._intake.value(f.type, data[k])
-            elif f.provided and f.default is None and not f.type.optional:
-                raise Refused(f"{owner} has no value for the provided attribute {k}")
-            else:
-                out[k] = self.default(f)
-        return out
+            if k in problems:
+                continue
+            if data.get(k) is None and f.provided and f.default is None and not f.type.optional:
+                problems[k] = f"{owner} has no value for the provided attribute {k}"
+                continue
+            try:
+                out[k] = self.default(f) if data.get(k) is None else self._intake.value(f.type, data[k])
+            except EvalError as e:
+                problems[k] = f"{k} of {owner}: {e}"
+        return out, problems
+
+    def _inputs(self, definition: M.Process, given: dict) -> Tuple[Dict[str, Any], Dict[str, str]]:
+        """The inputs of the root process that were given, and the problems, by input. Others are ignored."""
+        out, problems = {}, {}
+        for k, f in definition.inputs.items():
+            if k in given:
+                try:
+                    out[k] = self._intake.value(f.type, given[k])
+                except EvalError as e:
+                    problems[k] = f"the input {k}: {e}"
+            elif f.default is None and not f.type.optional:
+                problems[k] = f"the input {k} is required"
+        return out, problems
 
     def _log_provided(self, root: str, target: str, attributes: Dict[str, Any], **whose):
         """The values of provided attributes are logged once, when they are filled (§1.10)."""
@@ -1238,8 +1256,7 @@ class Engine:
                 self._complete_artifacts(fields[name], made[name])
             except EvalError as e:
                 problems[name] = str(e)
-        if problems:
-            raise Refused("; ".join(problems.values()), "INVALID_VALUE", problems=problems)
+        refuse_if(problems)
         return made
 
     def _contribute(self, instance, outputs, by, agent_id=None):

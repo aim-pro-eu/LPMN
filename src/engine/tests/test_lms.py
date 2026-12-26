@@ -7,6 +7,7 @@ import threading
 import unittest
 
 from support import ROOT, check_store, store_path
+from lpmn_client import Refused, connect
 from lpmn_config import EngineConfig
 from lpmn_gateway import Gateway
 from lpmn_server import Server
@@ -32,7 +33,9 @@ completion:
 
 
 class Client:
-    """An adapter. It keeps its token and its place in the feed, and nothing about LPMN."""
+    """An adapter. It keeps its token and its place in the feed, and nothing about LPMN.
+
+    It does not use lpmn_client.py: *Example* shows that the document alone is enough to write an adapter."""
 
     def __init__(self, port, token, rng):
         self.port, self.token, self.rng, self.sent, self.after = port, token, rng, 0, None
@@ -174,40 +177,43 @@ class Example(Http):
 
 
 class Acceptance(Http):
-    """The six acceptance scenarios of User Story 4."""
+    """The six acceptance scenarios of User Story 4, with the client of lpmn_client.py."""
 
     def setUp(self):
         super().setUp()
-        self.trainer, self.lms = self.prepare(2), self.client("campus-lms")
+        self.prepare(2)
+        self.trainer, self.lms = self.adapter("trainer"), self.adapter("campus-lms")
 
-    def submission(self, ref, id="x"):
-        return {"id": id, "type": "work.complete", "work": {"ref": ref}, "actor": {"id": "L1"}, "data": {"outputs": {"card": {"movesTicked": 3}}}}
+    def adapter(self, name): return connect(f"http://127.0.0.1:{self.server.server_port}", f"token-of-{name}")
 
-    def link(self, ref): return self.lms.receipts[self.lms.send("work.link", course="c", work={"id": "tickMovesCard#1"}, data={"ref": ref})]
+    def submit(self, ref): return self.lms.by_ref(ref).complete({"card": {"movesTicked": 3}}, by="L1", id="x")
+
+    def link(self, ref): return self.lms.by_id("c", "tickMovesCard#1").link(ref)
 
     def test_1_work_goes_to_its_adapter_only(self):
-        mine, theirs = self.lms.ask("/work")[1]["items"], self.trainer.ask("/work")[1]["items"]
-        self.assertEqual([i["id"] for i in mine], ["tickMovesCard#1", "tickMovesCard#2"])
-        self.assertEqual([i["activity"] for i in theirs], ["adviserLiveDemo"])
-        self.assertEqual([e["data"]["work"]["id"] for e in self.lms.ask("/events?after=0")[1]], [i["id"] for i in mine])
-        self.assertEqual(self.client("designer").ask("/work")[1]["items"], [])
+        mine = [w.id for w in self.lms.work()]
+        self.assertEqual(mine, ["tickMovesCard#1", "tickMovesCard#2"])
+        self.assertEqual([w.activity for w in self.trainer.work()], ["adviserLiveDemo"])
+        self.assertEqual([e["data"]["work"]["id"] for e in self.lms.events(after=0)], mine)
+        self.assertEqual(self.adapter("designer").work(), [])
 
     def test_2_held_until_linked(self):
-        receipt = self.lms.ask("/commands", self.submission("a-1"))[1]
-        self.assertEqual((receipt["status"], "until" in receipt), ("HELD", True))
+        receipt = self.submit("a-1")
+        self.assertEqual((receipt.held, "until" in receipt), (True, True))
         self.assertEqual(self.link("a-1")["status"], "ACCEPTED")
-        self.assertEqual(self.lms.ask("/events?after=0")[1][-1]["data"]["receipt"]["status"], "ACCEPTED")
+        self.assertEqual(self.lms.events(after=0)[-1]["data"]["receipt"]["status"], "ACCEPTED")
 
     def test_3_the_same_command_again(self):
         self.link("a-1")
-        first = self.lms.ask("/commands", self.submission("a-1"))[1]
-        before = self.lms.ask("/events?after=0")[1]
-        self.assertEqual((self.lms.ask("/commands", self.submission("a-1"))[1], first["status"]), (first, "ACCEPTED"))
-        self.assertEqual(self.lms.ask("/events?after=0")[1], before)
+        first = self.submit("a-1")
+        before = self.lms.events(after=0)
+        self.assertEqual((self.submit("a-1"), first["status"]), (first, "ACCEPTED"))
+        self.assertEqual(self.lms.events(after=0), before)
 
     def test_4_not_allowed_to_start(self):
-        receipt = self.lms.receipts[self.lms.send("course.start", course="d", data={"model": {"name": "scn01FirstBusinessPrompt"}, "people": {}})]
-        self.assertEqual((receipt["status"], receipt["code"]), ("REFUSED", "NOT_ALLOWED"))
+        with self.assertRaises(Refused) as e:
+            self.lms.start("d", "scn01FirstBusinessPrompt", {})
+        self.assertEqual(e.exception.code, "NOT_ALLOWED")
 
     def test_5_no_token_no_information(self):
         stranger = self.client("stranger", token="guess")
@@ -216,12 +222,10 @@ class Acceptance(Http):
         self.assertEqual({(status, json.dumps(body)) for status, body in answers}, {(401, json.dumps(answers[0][1]))})       # all the same
 
     def test_6_a_lost_place(self):
-        self.lms.after = None
-        known = {e["data"]["work"]["id"] for e in self.lms.news()}
-        for client, id, actor, outputs in ((self.lms, "tickMovesCard#1", "L1", {"card": {"movesTicked": 1}}), (self.trainer, "adviserLiveDemo#1", "T", {"transcript": {"versions": 2, "includesWorseningChange": True}})):
-            receipt = client.receipts[client.send("work.complete", course="c", work={"id": id}, actor={"id": actor}, data={"outputs": outputs})]
-            self.assertEqual(receipt["status"], "ACCEPTED", receipt)
-        self.assertEqual([(e["type"], e["data"]["work"]) for e in self.lms.news()], [("work.closed", "tickMovesCard#1")])
+        known = self.lms.work()                                              # and its position in the feed (§2)
+        self.lms.by_id("c", "tickMovesCard#1").complete({"card": {"movesTicked": 1}}, by="L1")
+        self.trainer.by_id("c", "adviserLiveDemo#1").complete({"transcript": {"versions": 2, "includesWorseningChange": True}}, by="T")
+        self.assertEqual([(e["type"], e["data"]["work"]) for e in self.lms.events(after=known.seq)], [("work.closed", "tickMovesCard#1")])
         self.assertEqual(len(known), 2)
 
 
