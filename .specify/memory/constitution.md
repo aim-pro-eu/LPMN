@@ -7,8 +7,7 @@ activities, together with its execution engine and a set of AI Literacy training
 
 ### I. The Specification Is the Authority (NON-NEGOTIABLE)
 
-Five documents form the specification. The first four define the language, the last one how its
-engine is connected to other systems. Each is normative for its own area:
+Four documents form the specification of the language. Each is normative for its own area:
 
 | Document | Normative for |
 | --- | --- |
@@ -16,12 +15,11 @@ engine is connected to other systems. Each is normative for its own area:
 | `docs/lpmn-notation.md` | how models are written in YAML, and what each shorthand stands for |
 | `docs/lpmn-expressions.md` | expressions and effect lines |
 | `docs/lpmn-runtime.md` | how models execute |
-| `docs/lpmn-api.md` | the APIs and interfaces for implementing the engine and integrating it with other systems |
 
 - Every implementation (engine, gateway, adapters, validators, tools, generators) MUST adhere to
   these documents.
-- Code MUST NOT add, drop or reinterpret a feature of the language or of the API. A new feature
-  enters the specification first.
+- Code MUST NOT add, drop or reinterpret a feature of the language. A new feature enters the
+  specification first.
 - When code and specification disagree, the code is wrong until the specification is amended.
 - When the specification is silent or contradicts itself, the choice made in code MUST be recorded
   as an open question in the component's README, and raised for a decision in the specification.
@@ -123,7 +121,7 @@ Every review MUST also confirm that:
 ## Governance
 
 - **Authority.** This constitution prevails over other development practices in the repository. On
-  the meaning of the language and the API, the specification documents prevail.
+  the meaning of the language, the specification documents prevail.
 - **Amendments.** An amendment is a change to this file that states its reason and its effect on
   existing work. It MUST be approved by the project maintainer. If existing code
   no longer complies, the amendment MUST include a plan to adapt it.
@@ -134,4 +132,4 @@ Every review MUST also confirm that:
   principles. A deviation MUST be justified in writing in the plan or the change description,
   with the simpler compliant alternative and why it was rejected. Principle I admits no deviation.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
+**Version**: 2.0.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-27
